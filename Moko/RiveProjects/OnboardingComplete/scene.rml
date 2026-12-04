@@ -1,0 +1,383 @@
+<Rive version="1" kind="fragment">
+    <Artboard defaultStateMachineId="0:10" styleId="0:3" width="393" height="852" name="Onboarding Complete" id="0:2">
+        <LayoutComponentStyle name="Artboard Style" id="0:3"/>
+
+        <!-- White page. Everything else floats on top of it. -->
+        <Fill name="Background">
+            <SolidColor colorValue="FFFFFFFF" name="Color"/>
+        </Fill>
+
+        <!-- 1. The greeting that slowly comes down from above. -->
+        <Text x="196.5" y="88" sizingValue="autoWidth" originX="0.5" originY="0.5"
+              name="Headline" id="0:30">
+            <TextStylePaint fontSize="42" letterSpacing="-0.5" fontAssetId="0:34" name="Headline Style" id="0:31">
+                <Fill name="Fill">
+                    <SolidColor colorValue="FF1E2D23" name="Color"/>
+                </Fill>
+            </TextStylePaint>
+            <TextValueRun styleId="0:31" text="All set to start" name="Run"/>
+        </Text>
+
+        <!-- 2. A quiet second line, so the screen has a next step. -->
+        <Text x="196.5" y="138" sizingValue="autoWidth" originX="0.5" originY="0.5"
+              name="Subtitle" id="0:32">
+            <TextStylePaint fontSize="16" fontAssetId="0:35" name="Subtitle Style" id="0:33">
+                <Fill name="Fill">
+                    <SolidColor colorValue="FF5E6D63" name="Color"/>
+                </Fill>
+            </TextStylePaint>
+            <TextValueRun styleId="0:33" text="Your first quest is waiting" name="Run"/>
+        </Text>
+
+        <!-- 3. Three little confetti dots that drift near Moko. -->
+        <Node name="Confetti" id="0:100">
+            <Shape x="288" y="292" name="Dot A" id="0:101">
+                <Ellipse width="10" height="10" name="Path" originX="0" originY="0"/>
+                <Fill name="Fill"><SolidColor colorValue="FFA3E635" name="Color"/></Fill>
+            </Shape>
+            <Shape x="312" y="258" name="Dot B" id="0:102">
+                <Ellipse width="7" height="7" name="Path" originX="0" originY="0"/>
+                <Fill name="Fill"><SolidColor colorValue="FFA855F7" name="Color"/></Fill>
+            </Shape>
+            <Shape x="76" y="300" name="Dot C" id="0:103">
+                <Ellipse width="8" height="8" name="Path" originX="0" originY="0"/>
+                <Fill name="Fill"><SolidColor colorValue="FFF59E0B" name="Color"/></Fill>
+            </Shape>
+        </Node>
+
+        <!-- 4. Moko riding the scooter. The whole group bobs up and down. -->
+        <Node name="Ride" id="0:40">
+
+            <!-- Front of the scooter. First here means it draws on top. -->
+            <Shape x="46" y="470" name="Handlebar" id="0:46">
+                <Rectangle width="300" height="32" cornerRadiusTL="16" cornerRadiusTR="16"
+                           cornerRadiusBL="16" cornerRadiusBR="16" name="Path" originX="0" originY="0"/>
+                <Fill name="Fill"><SolidColor colorValue="FFFFC93C" name="Color"/></Fill>
+                <Stroke thickness="7" join="round" name="Outline">
+                    <SolidColor colorValue="FF3A2A22" name="Color"/>
+                </Stroke>
+            </Shape>
+
+            <Shape x="42" y="468" name="Grip Left" id="0:47">
+                <Rectangle width="58" height="36" cornerRadiusTL="18" cornerRadiusTR="18"
+                           cornerRadiusBL="18" cornerRadiusBR="18" name="Path" originX="0" originY="0"/>
+                <Fill name="Fill"><SolidColor colorValue="FF3A2A22" name="Color"/></Fill>
+            </Shape>
+
+            <Shape x="292" y="468" name="Grip Right" id="0:48">
+                <Rectangle width="58" height="36" cornerRadiusTL="18" cornerRadiusTR="18"
+                           cornerRadiusBL="18" cornerRadiusBR="18" name="Path" originX="0" originY="0"/>
+                <Fill name="Fill"><SolidColor colorValue="FF3A2A22" name="Color"/></Fill>
+            </Shape>
+
+            <Shape x="88" y="500" name="Leg Shield" id="0:41">
+                <Rectangle width="216" height="160" cornerRadiusTL="44" cornerRadiusTR="44"
+                           cornerRadiusBL="64" cornerRadiusBR="64" name="Path" originX="0" originY="0"/>
+                <Fill name="Fill"><SolidColor colorValue="FFFFC93C" name="Color"/></Fill>
+                <Stroke thickness="7" join="round" name="Outline">
+                    <SolidColor colorValue="FF3A2A22" name="Color"/>
+                </Stroke>
+            </Shape>
+
+            <!-- Cream hub first, then the tyre, so the hub shows on top. -->
+            <Shape x="182" y="678" name="Wheel Hub" id="0:43">
+                <Ellipse width="30" height="30" name="Path" originX="0" originY="0"/>
+                <Fill name="Fill"><SolidColor colorValue="FFF1E7DA" name="Color"/></Fill>
+            </Shape>
+
+            <Shape x="191" y="687" name="Hub Bolt" id="0:44">
+                <Ellipse width="12" height="12" name="Path" originX="0" originY="0"/>
+                <Fill name="Fill"><SolidColor colorValue="FF3A2A22" name="Color"/></Fill>
+            </Shape>
+
+            <Shape x="170" y="630" name="Wheel" id="0:42">
+                <Ellipse width="54" height="110" name="Path" originX="0" originY="0"/>
+                <Fill name="Fill"><SolidColor colorValue="FF4A3B33" name="Color"/></Fill>
+                <Stroke thickness="7" name="Outline">
+                    <SolidColor colorValue="FF3A2A22" name="Color"/>
+                </Stroke>
+            </Shape>
+
+            <!-- Moko, cut off at the waist so the scooter hides his legs. -->
+            <Node name="Moko" id="0:50">
+                <Shape name="Moko Mask" id="0:51">
+                    <Rectangle width="393" height="500" name="Path" originX="0" originY="0"/>
+                </Shape>
+                <Image x="46.5" y="168" assetId="0:200" originX="0" originY="0"
+                       scaleX="0.5282" scaleY="0.5282" name="Moko" id="0:52"/>
+                <ClippingShape sourceId="0:51" name="Clip"/>
+            </Node>
+        </Node>
+
+        <Node name="Dashes" id="0:70">
+            <Shape x="-48" y="716" name="Dash 1" id="0:71">
+                <Rectangle width="30" height="12" cornerRadiusTL="6" cornerRadiusTR="6"
+                           cornerRadiusBL="6" cornerRadiusBR="6" name="Path" originX="0" originY="0"/>
+                <Fill name="Fill"><SolidColor colorValue="FFFFFFFF" name="Color"/></Fill>
+            </Shape>
+            <Shape x="0" y="716" name="Dash 2" id="0:72">
+                <Rectangle width="30" height="12" cornerRadiusTL="6" cornerRadiusTR="6"
+                           cornerRadiusBL="6" cornerRadiusBR="6" name="Path" originX="0" originY="0"/>
+                <Fill name="Fill"><SolidColor colorValue="FFFFFFFF" name="Color"/></Fill>
+            </Shape>
+            <Shape x="48" y="716" name="Dash 3" id="0:73">
+                <Rectangle width="30" height="12" cornerRadiusTL="6" cornerRadiusTR="6"
+                           cornerRadiusBL="6" cornerRadiusBR="6" name="Path" originX="0" originY="0"/>
+                <Fill name="Fill"><SolidColor colorValue="FFFFFFFF" name="Color"/></Fill>
+            </Shape>
+            <Shape x="96" y="716" name="Dash 4" id="0:74">
+                <Rectangle width="30" height="12" cornerRadiusTL="6" cornerRadiusTR="6"
+                           cornerRadiusBL="6" cornerRadiusBR="6" name="Path" originX="0" originY="0"/>
+                <Fill name="Fill"><SolidColor colorValue="FFFFFFFF" name="Color"/></Fill>
+            </Shape>
+            <Shape x="144" y="716" name="Dash 5" id="0:75">
+                <Rectangle width="30" height="12" cornerRadiusTL="6" cornerRadiusTR="6"
+                           cornerRadiusBL="6" cornerRadiusBR="6" name="Path" originX="0" originY="0"/>
+                <Fill name="Fill"><SolidColor colorValue="FFFFFFFF" name="Color"/></Fill>
+            </Shape>
+            <Shape x="192" y="716" name="Dash 6" id="0:76">
+                <Rectangle width="30" height="12" cornerRadiusTL="6" cornerRadiusTR="6"
+                           cornerRadiusBL="6" cornerRadiusBR="6" name="Path" originX="0" originY="0"/>
+                <Fill name="Fill"><SolidColor colorValue="FFFFFFFF" name="Color"/></Fill>
+            </Shape>
+            <Shape x="240" y="716" name="Dash 7" id="0:77">
+                <Rectangle width="30" height="12" cornerRadiusTL="6" cornerRadiusTR="6"
+                           cornerRadiusBL="6" cornerRadiusBR="6" name="Path" originX="0" originY="0"/>
+                <Fill name="Fill"><SolidColor colorValue="FFFFFFFF" name="Color"/></Fill>
+            </Shape>
+            <Shape x="288" y="716" name="Dash 8" id="0:78">
+                <Rectangle width="30" height="12" cornerRadiusTL="6" cornerRadiusTR="6"
+                           cornerRadiusBL="6" cornerRadiusBR="6" name="Path" originX="0" originY="0"/>
+                <Fill name="Fill"><SolidColor colorValue="FFFFFFFF" name="Color"/></Fill>
+            </Shape>
+            <Shape x="336" y="716" name="Dash 9" id="0:79">
+                <Rectangle width="30" height="12" cornerRadiusTL="6" cornerRadiusTR="6"
+                           cornerRadiusBL="6" cornerRadiusBR="6" name="Path" originX="0" originY="0"/>
+                <Fill name="Fill"><SolidColor colorValue="FFFFFFFF" name="Color"/></Fill>
+            </Shape>
+            <Shape x="384" y="716" name="Dash 10" id="0:80">
+                <Rectangle width="30" height="12" cornerRadiusTL="6" cornerRadiusTR="6"
+                           cornerRadiusBL="6" cornerRadiusBR="6" name="Path" originX="0" originY="0"/>
+                <Fill name="Fill"><SolidColor colorValue="FFFFFFFF" name="Color"/></Fill>
+            </Shape>
+            <Shape x="432" y="716" name="Dash 11" id="0:81">
+                <Rectangle width="30" height="12" cornerRadiusTL="6" cornerRadiusTR="6"
+                           cornerRadiusBL="6" cornerRadiusBR="6" name="Path" originX="0" originY="0"/>
+                <Fill name="Fill"><SolidColor colorValue="FFFFFFFF" name="Color"/></Fill>
+            </Shape>
+
+            <Shape x="-24" y="756" name="Dash B1" id="0:82">
+                <Rectangle width="30" height="12" cornerRadiusTL="6" cornerRadiusTR="6"
+                           cornerRadiusBL="6" cornerRadiusBR="6" name="Path" originX="0" originY="0"/>
+                <Fill name="Fill"><SolidColor colorValue="FFFFFFFF" name="Color"/></Fill>
+            </Shape>
+            <Shape x="24" y="756" name="Dash B2" id="0:83">
+                <Rectangle width="30" height="12" cornerRadiusTL="6" cornerRadiusTR="6"
+                           cornerRadiusBL="6" cornerRadiusBR="6" name="Path" originX="0" originY="0"/>
+                <Fill name="Fill"><SolidColor colorValue="FFFFFFFF" name="Color"/></Fill>
+            </Shape>
+            <Shape x="72" y="756" name="Dash B3" id="0:84">
+                <Rectangle width="30" height="12" cornerRadiusTL="6" cornerRadiusTR="6"
+                           cornerRadiusBL="6" cornerRadiusBR="6" name="Path" originX="0" originY="0"/>
+                <Fill name="Fill"><SolidColor colorValue="FFFFFFFF" name="Color"/></Fill>
+            </Shape>
+            <Shape x="120" y="756" name="Dash B4" id="0:85">
+                <Rectangle width="30" height="12" cornerRadiusTL="6" cornerRadiusTR="6"
+                           cornerRadiusBL="6" cornerRadiusBR="6" name="Path" originX="0" originY="0"/>
+                <Fill name="Fill"><SolidColor colorValue="FFFFFFFF" name="Color"/></Fill>
+            </Shape>
+            <Shape x="168" y="756" name="Dash B5" id="0:86">
+                <Rectangle width="30" height="12" cornerRadiusTL="6" cornerRadiusTR="6"
+                           cornerRadiusBL="6" cornerRadiusBR="6" name="Path" originX="0" originY="0"/>
+                <Fill name="Fill"><SolidColor colorValue="FFFFFFFF" name="Color"/></Fill>
+            </Shape>
+            <Shape x="216" y="756" name="Dash B6" id="0:87">
+                <Rectangle width="30" height="12" cornerRadiusTL="6" cornerRadiusTR="6"
+                           cornerRadiusBL="6" cornerRadiusBR="6" name="Path" originX="0" originY="0"/>
+                <Fill name="Fill"><SolidColor colorValue="FFFFFFFF" name="Color"/></Fill>
+            </Shape>
+            <Shape x="264" y="756" name="Dash B7" id="0:88">
+                <Rectangle width="30" height="12" cornerRadiusTL="6" cornerRadiusTR="6"
+                           cornerRadiusBL="6" cornerRadiusBR="6" name="Path" originX="0" originY="0"/>
+                <Fill name="Fill"><SolidColor colorValue="FFFFFFFF" name="Color"/></Fill>
+            </Shape>
+            <Shape x="312" y="756" name="Dash B8" id="0:89">
+                <Rectangle width="30" height="12" cornerRadiusTL="6" cornerRadiusTR="6"
+                           cornerRadiusBL="6" cornerRadiusBR="6" name="Path" originX="0" originY="0"/>
+                <Fill name="Fill"><SolidColor colorValue="FFFFFFFF" name="Color"/></Fill>
+            </Shape>
+            <Shape x="360" y="756" name="Dash B9" id="0:90">
+                <Rectangle width="30" height="12" cornerRadiusTL="6" cornerRadiusTR="6"
+                           cornerRadiusBL="6" cornerRadiusBR="6" name="Path" originX="0" originY="0"/>
+                <Fill name="Fill"><SolidColor colorValue="FFFFFFFF" name="Color"/></Fill>
+            </Shape>
+            <Shape x="408" y="756" name="Dash B10" id="0:91">
+                <Rectangle width="30" height="12" cornerRadiusTL="6" cornerRadiusTR="6"
+                           cornerRadiusBL="6" cornerRadiusBR="6" name="Path" originX="0" originY="0"/>
+                <Fill name="Fill"><SolidColor colorValue="FFFFFFFF" name="Color"/></Fill>
+            </Shape>
+        </Node>
+
+        <!-- Soft shadow so the scooter sits on the road, not above it. -->
+        <Shape x="126" y="738" name="Ground Shadow" id="0:62">
+            <Ellipse width="140" height="18" name="Path" originX="0" originY="0"/>
+            <Fill name="Fill"><SolidColor colorValue="1A000000" name="Color"/></Fill>
+        </Shape>
+
+        <!-- 5. The road: white on top and below, grey strip with white dashes. -->
+        <Shape x="0" y="690" name="Road" id="0:60">
+            <Rectangle width="393" height="110" name="Path" originX="0" originY="0"/>
+            <Fill name="Fill"><SolidColor colorValue="FFE6EBE9" name="Color"/></Fill>
+        </Shape>
+
+        <Shape x="0" y="690" name="Road Edge" id="0:61">
+            <Rectangle width="393" height="5" name="Path" originX="0" originY="0"/>
+            <Fill name="Fill"><SolidColor colorValue="FFD3DBD7" name="Color"/></Fill>
+        </Shape>
+
+        <!-- Intro plays once, then the machine settles into the looping ride. -->
+        <StateMachine name="Ride Machine" id="0:10">
+            <StateMachineLayer name="Layer 1" id="0:11">
+                <AnyState x="200" y="-120"/>
+                <ExitState x="520" y="-120"/>
+                <EntryState>
+                    <StateTransition stateToId="0:12"/>
+                </EntryState>
+                <AnimationState x="200" y="0" animationId="0:20" id="0:12">
+                    <StateTransition stateToId="0:13" duration="350"
+                                     enableExitTime="true" exitTimeIsPercetange="true" exitTime="100"/>
+                </AnimationState>
+                <AnimationState x="400" y="0" animationId="0:21" id="0:13"/>
+            </StateMachineLayer>
+        </StateMachine>
+
+        <!-- First 1.2 seconds: the words drop in, the character pops up. -->
+        <LinearAnimation duration="72" loopValue="oneShot" name="Intro" id="0:20">
+            <KeyedObject objectId="0:30">
+                <KeyedProperty property="y">
+                    <KeyFrameDouble value="-90" frame="0" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.16" y1="0.85" x2="0.3" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="88" frame="52" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.33" y1="1" x2="0.68" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="88" frame="72" interpolationType="linear"/>
+                </KeyedProperty>
+                <KeyedProperty property="opacity">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="linear"/>
+                    <KeyFrameDouble value="1" frame="24" interpolationType="linear"/>
+                </KeyedProperty>
+            </KeyedObject>
+
+            <KeyedObject objectId="0:32">
+                <KeyedProperty property="opacity">
+                    <KeyFrameDouble value="0" frame="20" interpolationType="linear"/>
+                    <KeyFrameDouble value="1" frame="60" interpolationType="linear"/>
+                </KeyedProperty>
+                <KeyedProperty property="y">
+                    <KeyFrameDouble value="150" frame="20" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.16" y1="0.85" x2="0.3" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="138" frame="72" interpolationType="linear"/>
+                </KeyedProperty>
+            </KeyedObject>
+
+            <KeyedObject objectId="0:100">
+                <KeyedProperty property="opacity">
+                    <KeyFrameDouble value="0" frame="28" interpolationType="linear"/>
+                    <KeyFrameDouble value="1" frame="64" interpolationType="linear"/>
+                </KeyedProperty>
+            </KeyedObject>
+
+            <KeyedObject objectId="0:40">
+                <KeyedProperty property="scaleX">
+                    <KeyFrameDouble value="0.9" frame="0" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.16" y1="0.85" x2="0.3" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="46" interpolationType="linear"/>
+                </KeyedProperty>
+                <KeyedProperty property="scaleY">
+                    <KeyFrameDouble value="0.9" frame="0" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.16" y1="0.85" x2="0.3" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="46" interpolationType="linear"/>
+                </KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+
+        <!-- The endless part: gentle bob, road sliding, confetti drifting. -->
+        <LinearAnimation duration="120" loopValue="loop" name="Ride Idle" id="0:21">
+            <KeyedObject objectId="0:30">
+                <KeyedProperty property="y">
+                    <KeyFrameDouble value="88" frame="0" interpolationType="linear"/>
+                    <KeyFrameDouble value="88" frame="120" interpolationType="linear"/>
+                </KeyedProperty>
+                <KeyedProperty property="opacity">
+                    <KeyFrameDouble value="1" frame="0" interpolationType="linear"/>
+                    <KeyFrameDouble value="1" frame="120" interpolationType="linear"/>
+                </KeyedProperty>
+            </KeyedObject>
+
+            <KeyedObject objectId="0:32">
+                <KeyedProperty property="opacity">
+                    <KeyFrameDouble value="1" frame="0" interpolationType="linear"/>
+                    <KeyFrameDouble value="1" frame="120" interpolationType="linear"/>
+                </KeyedProperty>
+            </KeyedObject>
+
+            <KeyedObject objectId="0:40">
+                <KeyedProperty property="y">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="-7" frame="30" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="60" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="-7" frame="90" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="120" interpolationType="linear"/>
+                </KeyedProperty>
+                <KeyedProperty property="rotation">
+                    <KeyFrameDouble value="-0.012" frame="0" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="0.012" frame="60" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="-0.012" frame="120" interpolationType="linear"/>
+                </KeyedProperty>
+            </KeyedObject>
+
+            <KeyedObject objectId="0:70">
+                <KeyedProperty property="x">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="linear"/>
+                    <KeyFrameDouble value="-96" frame="120" interpolationType="linear"/>
+                </KeyedProperty>
+            </KeyedObject>
+
+            <KeyedObject objectId="0:100">
+                <KeyedProperty property="opacity">
+                    <KeyFrameDouble value="1" frame="0" interpolationType="linear"/>
+                    <KeyFrameDouble value="1" frame="120" interpolationType="linear"/>
+                </KeyedProperty>
+                <KeyedProperty property="y">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="-14" frame="60" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="120" interpolationType="linear"/>
+                </KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+    </Artboard>
+
+    <ImageAsset file="moko.png" name="Moko" id="0:200"/>
+    <FontAsset file="Nunito-ExtraBold.ttf" name="Nunito ExtraBold" id="0:34"/>
+    <FontAsset file="Nunito-ExtraBold.ttf" name="Nunito ExtraBold Sub" id="0:35"/>
+</Rive>

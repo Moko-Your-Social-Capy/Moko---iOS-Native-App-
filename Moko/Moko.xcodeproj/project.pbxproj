@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		1760FDB830AB2EAA00B224D3 /* Lottie in Frameworks */ = {isa = PBXBuildFile; productRef = 1760FDB730AB2EAA00B224D3 /* Lottie */; };
+		17D1F5D430BC4895001F1873 /* RiveRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000021 /* RiveRuntime */; };
 		2979228A3089E3990016BAEE /* Auth in Frameworks */ = {isa = PBXBuildFile; productRef = 297922893089E3990016BAEE /* Auth */; };
 		297922943089E3990016BAEE /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = 297922933089E3990016BAEE /* Supabase */; };
 		297922A33089EFF00016BAEE /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = 297922A23089EFF00016BAEE /* GoogleSignIn */; };
@@ -73,6 +74,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				17D1F5D430BC4895001F1873 /* RiveRuntime in Frameworks */,
 				1760FDB830AB2EAA00B224D3 /* Lottie in Frameworks */,
 				297922943089E3990016BAEE /* Supabase in Frameworks */,
 				297922A53089EFF00016BAEE /* GoogleSignInSwift in Frameworks */,
@@ -135,6 +137,7 @@
 				297922A23089EFF00016BAEE /* GoogleSignIn */,
 				297922A43089EFF00016BAEE /* GoogleSignInSwift */,
 				1760FDB730AB2EAA00B224D3 /* Lottie */,
+				A10000000000000000000021 /* RiveRuntime */,
 			);
 			productName = Moko;
 			productReference = 177E22F33089D968002C18EB /* Moko.app */;
@@ -193,6 +196,7 @@
 				297922803089E1680016BAEE /* XCRemoteSwiftPackageReference "supabase-swift" */,
 				297922A13089EFF00016BAEE /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */,
 				1760FDB630AB2EAA00B224D3 /* XCRemoteSwiftPackageReference "lottie-ios" */,
+				A10000000000000000000020 /* XCRemoteSwiftPackageReference "rive-ios" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 177E22F43089D968002C18EB /* Products */;
@@ -559,6 +563,14 @@
 				minimumVersion = 10.0.0;
 			};
 		};
+		A10000000000000000000020 /* XCRemoteSwiftPackageReference "rive-ios" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/rive-app/rive-ios";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 6.31.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -586,6 +598,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 297922A13089EFF00016BAEE /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */;
 			productName = GoogleSignInSwift;
+		};
+		A10000000000000000000021 /* RiveRuntime */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A10000000000000000000020 /* XCRemoteSwiftPackageReference "rive-ios" */;
+			productName = RiveRuntime;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
