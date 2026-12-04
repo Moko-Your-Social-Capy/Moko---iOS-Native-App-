@@ -1,5 +1,7 @@
 # Changelog
 
+- 2026-12-04 — Refactor group 8 (Onboarding screen): Merged the `Onboarding` and `Onboarding_Questions` files (Welcome, Familiar, NameEntry, OnboardingFlowContainer, MicrophonePermission, FlowView, Questions, Reflection, SwipeQuestionCard, SharedUI, Done, ReflectionService) into `Screens/Onboarding.swift`. Deleted the unused generic `OnboardingFlow` component and its debug `OnboardingFlowTestView` (zero references). Added a `Color = SwiftUI.Color` typealias because RiveRuntime also exports a `Color`. Net 15 → 1 file. Simulator build passed.
+
 - 2026-12-04 — Refactor group 7 (Start screen): Merged `SplashScreenView`, `OnboardingIntroView`, `OnboardingAuthView` and `MokoAuthBackdrop` into `Screens/Start.swift` (moved verbatim, shared imports). Net 4 → 1 file. Simulator build passed.
 
 - 2026-12-04 — Refactor group 6 (Coach): Merged all `Features/AFM` files (`MokoAFM`, `AFMDebriefCoach`, `DebriefScoring`, `DebriefCalibrationStore`, `DynamicParameterAnalysisStore`, `DailyMissionService`, `MokoMissionBank`, `MokoMissionInvention`, `MokoServices`) into `Services/Coach.swift` (moved verbatim, shared imports). Net 9 → 1 file. Simulator build passed.
