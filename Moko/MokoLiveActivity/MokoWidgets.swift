@@ -1,5 +1,82 @@
-import WidgetKit
+//
+//  MokoWidgets.swift
+//  MokoWidgets
+//
+//  The home-screen streak widget, the live-activity widget and the shared
+//  activity attributes they need. Merged into one file for the widget target.
+//
+
+import ActivityKit
+import Foundation
 import SwiftUI
+import WidgetKit
+
+
+// ==========================================================================
+// MARK: - MokoActivityAttributes
+// ==========================================================================
+
+
+struct MokoActivityAttributes: ActivityAttributes {
+    struct ContentState: Codable, Hashable {
+        var message: String
+        var startedAt: Date
+        var updatedAt: Date
+    }
+
+    var title: String
+}
+
+// ==========================================================================
+// MARK: - MokoStreakWidgetSnapshot
+// ==========================================================================
+
+
+/// Small widget-only snapshot format shared with the main app’s saved JSON.
+struct MokoStreakWidgetSnapshot: Codable, Sendable {
+    struct Day: Codable, Sendable, Identifiable {
+        var id: String { isoDate }
+        let isoDate: String
+        let shortLabel: String
+        let status: Status
+
+        enum Status: String, Codable, Sendable {
+            case completed
+            case missed
+            case upcoming
+            case todayPending
+        }
+    }
+
+    let currentStreak: Int
+    let longestStreak: Int
+    let totalActiveDays: Int
+    let lastUpdated: Date
+    let week: [Day]
+
+    static let empty = MokoStreakWidgetSnapshot(
+        currentStreak: 0,
+        longestStreak: 0,
+        totalActiveDays: 0,
+        lastUpdated: .now,
+        week: []
+    )
+
+    private static let defaults = UserDefaults.standard
+    private static let key = "moko.streak.widget.snapshot.v1"
+
+    static func load() -> MokoStreakWidgetSnapshot {
+        guard let data = defaults.data(forKey: key),
+              let snapshot = try? JSONDecoder().decode(MokoStreakWidgetSnapshot.self, from: data)
+        else { return .empty }
+        return snapshot
+    }
+}
+
+// ==========================================================================
+// MARK: - MokoStreakWidget
+// ==========================================================================
+
 
 // Home Screen streak widget. Uses the same streak snapshot source written by the app.
 // Flame in widget is a static symbol/image representation (WidgetKit cannot run Lottie continuously).
@@ -272,4 +349,88 @@ struct MokoStreakWidget: Widget {
         .description("Current streak and this week’s activity.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
+}
+
+// ==========================================================================
+// MARK: - MokoLiveActivityWidget
+// ==========================================================================
+
+
+@main
+struct MokoLiveActivityBundle: WidgetBundle {
+    var body: some Widget {
+        MokoLiveActivityWidget()
+        MokoStreakWidget()
+    }
+}
+
+struct MokoLiveActivityWidget: Widget {
+    private let forest = Color(red: 37 / 255, green: 76 / 255, blue: 60 / 255)
+    private let sage = Color(red: 203 / 255, green: 230 / 255, blue: 211 / 255)
+
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: MokoActivityAttributes.self) { context in
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Image(systemName: "leaf.fill")
+                        .foregroundStyle(forest)
+                    Text(context.attributes.title)
+                        .font(.headline)
+                        .foregroundStyle(forest)
+                    Spacer()
+                    Text(context.state.startedAt, style: .timer)
+                        .font(.headline.monospacedDigit())
+                        .foregroundStyle(forest)
+                }
+
+                Text(context.state.message)
+                    .font(.subheadline)
+                    .foregroundStyle(forest.opacity(0.75))
+                    .lineLimit(2)
+            }
+            .padding()
+            .activityBackgroundTint(sage)
+            .activitySystemActionForegroundColor(forest)
+        } dynamicIsland: { context in
+            DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) {
+                    Label("Moko", systemImage: "leaf.fill")
+                        .font(.headline)
+                        .foregroundStyle(sage)
+                }
+                DynamicIslandExpandedRegion(.trailing) {
+                    Text(context.state.startedAt, style: .timer)
+                        .font(.headline.monospacedDigit())
+                        .foregroundStyle(sage)
+                }
+                DynamicIslandExpandedRegion(.center) {
+                    Text(context.state.message)
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.85))
+                        .lineLimit(2)
+                }
+            } compactLeading: {
+                Image(systemName: "leaf.fill")
+                    .foregroundStyle(sage)
+            } compactTrailing: {
+                Text(context.state.startedAt, style: .timer)
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(sage)
+            } minimal: {
+                Image(systemName: "leaf.fill")
+                    .foregroundStyle(sage)
+            }
+            .keylineTint(sage)
+        }
+    }
+}
+
+#Preview("Lock Screen", as: .content, using: MokoActivityAttributes(title: "Moko session")) {
+    MokoLiveActivityWidget()
+} contentStates: {
+    MokoActivityAttributes.ContentState(
+        message: "Your Moko session is active.",
+        startedAt: .now,
+        updatedAt: .now
+    )
 }
