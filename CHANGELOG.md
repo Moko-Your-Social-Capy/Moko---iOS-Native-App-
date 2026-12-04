@@ -1,5 +1,7 @@
 # Changelog
 
+- 2026-12-04 — Refactor group 7 (Start screen): Merged `SplashScreenView`, `OnboardingIntroView`, `OnboardingAuthView` and `MokoAuthBackdrop` into `Screens/Start.swift` (moved verbatim, shared imports). Net 4 → 1 file. Simulator build passed.
+
 - 2026-12-04 — Refactor group 6 (Coach): Merged all `Features/AFM` files (`MokoAFM`, `AFMDebriefCoach`, `DebriefScoring`, `DebriefCalibrationStore`, `DynamicParameterAnalysisStore`, `DailyMissionService`, `MokoMissionBank`, `MokoMissionInvention`, `MokoServices`) into `Services/Coach.swift` (moved verbatim, shared imports). Net 9 → 1 file. Simulator build passed.
 
 - 2026-12-04 — Refactor group 5 (Mascot): Collapsed the four body-mascot views (`LayeredMokoMascot`/`SimpleMokoMascot`, `WavingMokoMascot`, `MokoAnimatedMascotView`) into one enum-driven `MokoMascot(mood:size:)` in `Design/Mascot.swift`, using the real `MokoBody` + `moko_arm` layered assets. Moved the auth `MokoBlinkingHead` into the same file. Updated the two call sites (`WelcomeView`, `SimulationScreen`). Deleted the four originals. Simulator build passed.
