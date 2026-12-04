@@ -1,5 +1,7 @@
 # Changelog
 
+- 2026-12-04 — Refactor group 3a (Auth service): Merged `SupabaseManager`, `AuthService` and `GoogleAuthService` into `Services/Auth.swift` (moved verbatim, shared imports). Net 3 → 1 file. Simulator build passed.
+
 - 2026-12-04 — Refactor group 2 (Models): Merged all 13 files in `Models/` (Profile, QuestModels, QuestProgress, QuestLibraryModels, InsightsModel, Onboarding_Question/Response/State, OverviewData, ActivityRecord, CalmDownModel, DebriefDraft, MokoTab) into a single `Models/Models.swift`, moved verbatim with one shared import block. Net 13 → 1 file. No SwiftData model or field changed. Simulator build passed.
 
 - 2026-12-04 — Refactor group 1b (Theme completed): Finished folding the theme into a single `Design/Theme.swift` — merged `MokoScreenTheme`, `MokoTheme`, `MokoThemePalette`, `MokoThemeManager`, `MokoAnimatedBackground` (MokoWaterFlowBackground/MokoAnimatedBackdrop) and `MokoButtonStyle` (only the used `mokoPrimaryCTA`). Deleted all six source files; `Design/Theme.swift` is now the one theme file. Removed dead code found during the merge: the unused `MokoPrimaryButtonStyle`, the no-op `Animation.respectReduceMotion`, and the entire unused `MokoButtonStyle`/`MokoStyledButton`/`PrimaryButton`/`SecondaryButton`/`IconButton`/`mokoButtonStyle` set (zero call sites). Simulator build passed.
