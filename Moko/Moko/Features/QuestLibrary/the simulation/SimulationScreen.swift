@@ -71,7 +71,7 @@ struct SimulationScreen: View {
                     RoundedRectangle(cornerRadius: MokoScreenTheme.Radius.card)
                         .fill(MokoScreenTheme.Colors.surfaceWhite)
                         .frame(height: 320)
-                    MokoAnimatedMascotView(size: MokoScreenTheme.Size.mascotFlash)
+                    MokoMascot(mood: .waving, size: MokoScreenTheme.Size.mascotFlash)
                 }
                 .padding(.horizontal, MokoScreenTheme.Space.page)
 

@@ -2,98 +2,160 @@
 //  OnboardingIntroView.swift
 //  Moko
 //
-//  The welcome screen after the splash: the mascot says hello,
-//  a short line explains the app, and "Let's Begin" starts sign-in.
+//  One calm intro screen. Moko waves from the top third, a two-line headline
+//  and a short paragraph sit in the middle, and a forest-green pill closes
+//  the page. His eyes blink every three seconds.
 //
 
 import SwiftUI
-import Lottie
 
 struct OnboardingIntroView: View {
     /// Called when the user taps "Let's Begin".
     var onLetsBegin: () -> Void = {}
 
-    // False at the start, true once the text and button have faded in.
+    // True once the screen has faded in.
     @State private var hasAppeared = false
+    // Goes up on each tap so the haptic fires.
+    @State private var tapTick = 0
 
-    // The phone setting "Reduce Motion". If it is on, text fades but does not slide.
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    // Palette from the description: pale green to white, forest text, brown body.
+    private let topGreen = Color(hex: 0xCFE6C4)
+    private let forest = Color(hex: 0x1B422F)
+    private let brown = Color(hex: 0x5C4330)
 
     var body: some View {
-        // GeometryReader gives us the screen width, so the mascot fits small phones too.
-        GeometryReader { geometry in
+        GeometryReader { geo in
+            // Moko is about 55% of the screen width.
+            let imageWidth = min(geo.size.width * 0.55, 240)
+            let scale = imageWidth / 592
+
             VStack(spacing: 0) {
-                Spacer(minLength: 20)
+                Spacer(minLength: 24)
 
-                // Capybara mascot waving welcomes the user on the intro screen.
-                WavingMokoMascot(size: min(geometry.size.width * 0.62, 250))
-                    .padding(.bottom, 16)
+                // Moko stands and waves, fully visible, with a soft shadow.
+                wavingMoko(width: imageWidth, scale: scale)
 
-                Text("Hello, I'm Moko.")
+                // Two lines of headline, centred and roomy.
+                Text("Hello,\nI'm Moko.")
                     .font(.system(.largeTitle, design: .rounded, weight: .bold))
-                    .foregroundStyle(MokoScreenTheme.Colors.dataVioletDeep)
-                    .padding(.horizontal, MokoScreenTheme.Space.page)
-                    .modifier(RiseIn(isVisible: hasAppeared, distance: 12, reduceMotion: reduceMotion))
+                    .tracking(-0.5)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(forest)
+                    .padding(.top, 20)
 
-                Text("Small daily nudges, an honest chat\nafter, that's it!")
-                    .font(.system(.body, design: .rounded))
-                    .foregroundStyle(MokoScreenTheme.Colors.textBody)
-                    .lineSpacing(4)
-                    .padding(.top, 12)
-                    .padding(.horizontal, 32)
-                    .modifier(RiseIn(isVisible: hasAppeared, distance: 16, reduceMotion: reduceMotion))
+                // One short paragraph with generous line spacing.
+                Text("Small daily nudges,\nan honest chat after — that's it.")
+                    .font(.system(size: 16, weight: .medium, design: .rounded))
+                    .foregroundStyle(brown)
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(6)
+                    .padding(.top, 14)
+                    .padding(.horizontal, 24)
 
-                Spacer(minLength: 40)
+                Spacer(minLength: 24)
 
-                letsBeginButton
-                    .padding(.horizontal, MokoScreenTheme.Space.page)
-                    .padding(.bottom, 20)
-                    .modifier(RiseIn(isVisible: hasAppeared, distance: 20, reduceMotion: reduceMotion))
+                // Full-width pill, above the safe area.
+                beginButton
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 28)
             }
-            .multilineTextAlignment(.center)
-            // Phones without a notch or home bar get a little extra breathing room.
-            .padding(.top, geometry.safeAreaInsets.top > 0 ? 0 : 16)
-            .padding(.bottom, geometry.safeAreaInsets.bottom > 0 ? 0 : 16)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(MokoBackdrop())
-            // .onAppear runs when the screen first shows. It starts the fade-in.
-            .onAppear {
-                withAnimation(MokoScreenTheme.Motion.crossfade) {
-                    hasAppeared = true
-                }
-            }
+            .background(
+                LinearGradient(colors: [topGreen, .white], startPoint: .top, endPoint: .bottom)
+                    .ignoresSafeArea()
+            )
+            .opacity(hasAppeared ? 1 : 0)
+            .offset(y: hasAppeared ? 0 : 10)
+        }
+        // Fade the whole page in once.
+        .task {
+            withAnimation(.easeOut(duration: 0.45)) { hasAppeared = true }
         }
     }
 
-    private var letsBeginButton: some View {
+    // MARK: - Moko
+
+    /// The real mascot artwork with a soft ground shadow and a blink overlay.
+    private func wavingMoko(width: CGFloat, scale: CGFloat) -> some View {
+        ZStack {
+            // Soft shadow under his feet, so he stands on the page.
+            Ellipse()
+                .fill(Color.black.opacity(0.10))
+                .frame(width: 110 * scale, height: 14 * scale)
+                .offset(y: 362 * scale)
+
+            // The waving mascot image.
+            Image("MokoMascot")
+                .resizable()
+                .scaledToFit()
+                .frame(width: width)
+
+            // Blinking eyes. Fur covers the open eyes for a moment,
+            // then a calm closed line draws over it.
+            BlinkingEyes(scale: scale)
+        }
+        .frame(width: width, height: 758 * scale)
+        .accessibilityHidden(true)
+    }
+
+    // MARK: - Button
+
+    private var beginButton: some View {
         Button {
-            // A small tap you can feel, so the button feels pressed.
-            MokoTheme.playFeedback(.medium)
+            tapTick += 1
             onLetsBegin()
         } label: {
             Text("Let's Begin")
-                .font(.system(.headline, design: .rounded))
+                .font(.system(size: 17, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .frame(height: 56)
-                .background(MokoScreenTheme.Colors.dataVioletDeep, in: Capsule())
+                .background(forest, in: Capsule())
         }
-        .buttonStyle(MokoPrimaryButtonStyle())
+        .buttonStyle(.plain)
+        .sensoryFeedback(.impact(weight: .medium), trigger: tapTick)
     }
 }
 
-// MARK: - Rise-in modifier
+/// Covers the two eyes with fur and draws closed lids, once every 3 seconds.
+/// The offsets come from the eye positions in `MokoMascot.png`.
+private struct BlinkingEyes: View {
+    let scale: CGFloat
+    @State private var isBlinking = false
 
-/// Fades a view in and lifts it up a few points. With Reduce Motion it only fades.
-private struct RiseIn: ViewModifier {
-    let isVisible: Bool
-    let distance: CGFloat
-    let reduceMotion: Bool
+    // Fur colour matches the artwork around the eyes.
+    private let fur = Color(hex: 0xEA9D4F)
+    private let outline = Color(hex: 0x42221A)
 
-    func body(content: Content) -> some View {
-        content
-            .opacity(isVisible ? 1 : 0)
-            .offset(y: isVisible || reduceMotion ? 0 : distance)
+    var body: some View {
+        ZStack {
+            ForEach([-98.0, 139.0], id: \.self) { x in
+                ZStack {
+                    // Cover the open eye with the same fur colour.
+                    Ellipse()
+                        .fill(fur)
+                        .frame(width: 52 * scale, height: 74 * scale)
+
+                    // A soft closed eye line while blinking.
+                    Capsule()
+                        .fill(outline)
+                        .frame(width: 34 * scale, height: 4 * scale)
+                        .opacity(isBlinking ? 1 : 0)
+                }
+                .opacity(isBlinking ? 1 : 0)
+                .offset(x: x * scale, y: -214 * scale)
+            }
+        }
+        // Blink loop: wait 3s, close briefly, open again.
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(3))
+                withAnimation(.easeInOut(duration: 0.08)) { isBlinking = true }
+                try? await Task.sleep(for: .milliseconds(120))
+                withAnimation(.easeInOut(duration: 0.10)) { isBlinking = false }
+            }
+        }
+        .allowsHitTesting(false)
     }
 }
 

@@ -1,5 +1,7 @@
 # Changelog
 
+- 2026-12-04 — Refactor group 5 (Mascot): Collapsed the four body-mascot views (`LayeredMokoMascot`/`SimpleMokoMascot`, `WavingMokoMascot`, `MokoAnimatedMascotView`) into one enum-driven `MokoMascot(mood:size:)` in `Design/Mascot.swift`, using the real `MokoBody` + `moko_arm` layered assets. Moved the auth `MokoBlinkingHead` into the same file. Updated the two call sites (`WelcomeView`, `SimulationScreen`). Deleted the four originals. Simulator build passed.
+
 - 2026-12-04 — Refactor group 4 (Components): Merged all reusable UI pieces into `Design/Components.swift` — `MokoComponents`, `MokoProfileComponents`, `MokoSkeletonView`, `MokoAuthField`, `MokoInlineLoader`, `MokoFullScreenLoader`, `MokoLoadingView`, `MokoLottie` (MokoLottieView), `MokoAnimationAssets`, `CompletionCard`, `MokoCompletionAnimation`, `CelebrationOverlay`, `ScoreReveal`, `RevealModifier` and `MokoTickCompleteView`. Net 16 → 1 file. Removed the WebKit SVG/HTML animation engines per the map: rewrote `MokoTickCompleteView` to use the bundled `success_check` Lottie, rewrote `MokoFullScreenLoader` to use the native `MokoLoadingView`, deleted `MokoSVGAnimationView` and `MokoHTMLAnimationView`, and trimmed `MokoAnimationAssets` to only the members still used. Simulator build passed.
 
 - 2026-12-04 — Refactor group 3b (Store): Merged `SettingsStore`, `SettingsLabels`, `StreakService`, `StreakWidgetSnapshot` and `QuestLibraryService` into `Services/Store.swift` (moved verbatim, shared imports). Net 5 → 1 file. Simulator build passed.

@@ -50,7 +50,7 @@ struct WelcomeView: View {
                 Spacer(minLength: 22)
 
                 // Capybara mascot waving, hidden from VoiceOver.
-                WavingMokoMascot(size: 205)
+                MokoMascot(mood: .waving, size: 205)
                     .frame(maxWidth: .infinity)
                     .accessibilityHidden(true)
 
