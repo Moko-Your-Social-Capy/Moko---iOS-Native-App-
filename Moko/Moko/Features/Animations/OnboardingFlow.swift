@@ -100,7 +100,7 @@ struct OnboardingFlow<QuestionView: View>: View {
 
         // Animate step change
         if !reduceMotion {
-            DispatchQueue.main.async {
+            Task { @MainActor in
                 withAnimation(MokoMotion.snappy) {
                     step = nextStep
                 }
