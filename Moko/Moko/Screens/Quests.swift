@@ -1,28 +1,1224 @@
 //
-//  QuestDebrief.swift
+//  Quests.swift
 //  Moko
 //
-//  The debrief: a chat with the on-device coach after a quest.
-//  1. The coach asks how the quest went (the "opening story").
-//  2. AFM asks three follow-ups, targeting missing stats before weaker evidence.
-//  Accepted answers get separate evidence and scores for Courage, Clarity, Presence and Warmth.
-//  Unclear answers get a fresh AFM clarification and stay on the same question.
-//
-//  Who does what (good place to start debugging):
-//  - `DebriefSession` (@Observable) holds the whole conversation and drives each step.
-//  - `QuestDebriefScreen` draws it and saves the scores when it finishes.
-//  - `AFMDebriefCoach` always uses Apple Foundation Models; failures are shown with a retry.
-//  - Voice answers use AVFoundation + Speech for live microphone recording and real-time transcription.
-//  - Leaving with "Finish Later" saves a draft (`DebriefDraftStore`) so it can resume.
+//  The quest flow: the quest list, a quest detail, creating a quest, the
+//  guided simulation and the debrief afterwards. Merged from the former
+//  UIScreens/Quests files.
 //
 
-import SwiftUI
-import SwiftData
-import Observation
 import AVFoundation
-import Speech
-import OSLog
+import Foundation
 import Lottie
+import OSLog
+import Observation
+import Speech
+import SwiftData
+import SwiftUI
+
+
+// ==========================================================================
+// MARK: - Mokonavigation
+// ==========================================================================
+
+
+/// Which version of the Overview tab to show.
+enum OverviewMode: String {
+    case todo          // Overview: today's mission
+    case resume        // OverviewResumeScreen: pick up an unfinished debrief
+    case debriefDone   // OverviewDebriefDone: debrief finished
+}
+
+/// Why the signed-in session ended.
+enum SessionEndReason {
+    case signOut
+    case deleteAccount
+}
+
+// An `EnvironmentKey` is the "slot" a value lives in. `defaultValue` is used
+// when no parent view has filled the slot (for example in a #Preview).
+private struct EndSessionKey: EnvironmentKey {
+    static let defaultValue: ((SessionEndReason) -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    /// Ends the signed-in session and returns to the start of the app flow.
+    var endSession: ((SessionEndReason) -> Void)? {
+        get { self[EndSessionKey.self] }
+        set { self[EndSessionKey.self] = newValue }
+    }
+}
+
+private struct OpenOverviewKey: EnvironmentKey {
+    static let defaultValue: ((OverviewMode) -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    /// Switches to the Overview tab showing the given version. Nil when nothing provides it.
+    var openOverview: ((OverviewMode) -> Void)? {
+        get { self[OpenOverviewKey.self] }
+        set { self[OpenOverviewKey.self] = newValue }
+    }
+}
+
+/// Remembers the quest whose debrief was left unfinished, so "Slide to resume" can reopen it.
+/// Stored in UserDefaults, so it survives closing the app.
+enum PendingDebriefStore {
+    private static let key = "moko.pendingDebriefQuestID"
+
+    static var questID: UUID? {
+        guard let raw = UserDefaults.standard.string(forKey: key) else { return nil }
+        return UUID(uuidString: raw)
+    }
+
+    static func save(_ quest: Quest) {
+        UserDefaults.standard.set(quest.id.uuidString, forKey: key)
+    }
+
+    static func clear() {
+        UserDefaults.standard.removeObject(forKey: key)
+    }
+}
+
+// ==========================================================================
+// MARK: - Questsscreen
+// ==========================================================================
+
+
+/// Which full-screen cover is open. `Identifiable` lets us use `.fullScreenCover(item:)`.
+private enum QuestsRoute: Identifiable {
+    case newQuest
+    case edit(Quest)
+
+    var id: String {
+        switch self {
+        case .newQuest:           return "new"
+        case .edit(let quest):    return "edit-\(quest.id.uuidString)"
+        }
+    }
+}
+
+struct QuestsScreen: View {
+    // SwiftData's "save box". Used here to delete quests.
+    @Environment(\.modelContext) private var modelContext
+
+    /// Only this user's quests, soonest first. @Query keeps the list up to date.
+    @Query private var quests: [Quest]
+
+    // The selected category chip. nil means "All".
+    @State private var filter: QuestCategory?
+    // Shows placeholder cards while the quest list is loading.
+    @State private var isLoading = true
+    // The open full-screen cover (new or edit), or nil when none is open.
+    @State private var route: QuestsRoute?
+    // Setting this pushes the quest briefing. Clearing it pops back.
+    @State private var detailQuest: Quest?
+
+    /// "All" (nil) followed by every category.
+    private let chipOptions: [QuestCategory?] = [nil] + QuestCategory.allCases
+
+    init() {
+        // @Query filters can't read other properties directly, so copy the id into a local first.
+        let userID = CurrentUser.localID
+        _quests = Query(filter: #Predicate<Quest> { $0.ownerID == userID }, sort: \Quest.date)
+    }
+
+    /// One day's heading plus the quests on that day.
+    private struct DayGroup: Identifiable {
+        let day: Date
+        let quests: [Quest]
+        var id: Date { day }
+    }
+
+    private var customQuests: [Quest] {
+        // Library scenarios are started from Explore and should never appear
+        // in the Quests tab.
+        quests.filter { !$0.isFromLibrary }
+    }
+
+    private var filteredQuests: [Quest] {
+        guard let filter else { return customQuests }
+        return customQuests.filter { $0.category == filter }
+    }
+
+    /// Quests grouped by calendar day, earliest day first.
+    private var groups: [DayGroup] {
+        let calendar = Calendar.current
+        let byDay = Dictionary(grouping: filteredQuests) { calendar.startOfDay(for: $0.date) }
+        return byDay.keys.sorted().map { day in
+            DayGroup(day: day, quests: byDay[day] ?? [])   // already sorted by date
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack(alignment: .bottomTrailing) {
+                MokoBackdrop()
+
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Quest")
+                        .mokoText(MokoScreenTheme.Typeface.title1)
+                        .foregroundStyle(MokoScreenTheme.Colors.textTitle)
+                        .padding(.horizontal, MokoScreenTheme.Space.page)
+                        .padding(.top, 14)
+
+                    filterBar
+                        .padding(.top, 22)
+
+                    content
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+
+                addButton
+                    .padding(.trailing, 20)
+                    .padding(.bottom, 20)
+            }
+            .toolbar(.hidden, for: .navigationBar)
+            // Do not force the tab bar visible here: on iOS 26+ that overrides
+            // the hidden state declared by QuestDetailScreen, so the tab bar
+            // would stay on screen during the quest briefing and debrief.
+            // Pushes the briefing whenever `detailQuest` is set.
+            .navigationDestination(item: $detailQuest) { quest in
+                QuestDetailScreen(quest: quest)
+            }
+        }
+        .task {
+            isLoading = false
+        }
+        .fullScreenCover(item: $route) { destination in
+            switch destination {
+            case .newQuest:
+                NewQuestScreen()
+            case .edit(let quest):
+                NewQuestScreen(quest: quest)
+            }
+        }
+        // After a custom quest is added, show the full list so it is visible.
+        // Library scenarios are started from Explore and never affect this screen.
+        .onChange(of: customQuests.count) { oldCount, newCount in
+            if newCount > oldCount { filter = nil }
+        }
+    }
+
+    // MARK: Filter chips
+    private var filterBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(chipOptions, id: \.self) { option in
+                    chip(for: option)
+                }
+            }
+            .padding(.horizontal, MokoScreenTheme.Space.page)
+        }
+    }
+
+    private func chip(for option: QuestCategory?) -> some View {
+        let isSelected = filter == option
+        // A category keeps its own colour all the time; the "All" chip stays neutral.
+        let categoryColor = option.map(QuestStyle.categoryColor(for:))
+        // Words and icon share one colour, so each chip reads as a single calm pill.
+        let ink = categoryColor ?? (isSelected ? QuestStyle.title : QuestStyle.subtext)
+        // A selected chip gets a pale wash of its colour, never a heavy block.
+        let fill = isSelected
+            ? (option.map(QuestStyle.categoryTint(for:)) ?? QuestStyle.chipSelectedFill)
+            : Color.white
+        // The border only appears when selected, in the same colour as the words.
+        let border = isSelected
+            ? (categoryColor?.opacity(0.45) ?? QuestStyle.chipSelectedBorder)
+            : Color.clear
+
+        return Button {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                filter = option
+            }
+        } label: {
+            HStack(spacing: 5) {
+                if let option {
+                    Image(systemName: option.symbol)
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                Text(option?.rawValue ?? "All")
+                    .mokoText(MokoScreenTheme.Typeface.caption)
+            }
+            .foregroundStyle(ink)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 44)
+            .background(Capsule().fill(fill))
+            .overlay(Capsule().stroke(border, lineWidth: 1))
+            // A soft glow under the selected chip ties the colour to the screen.
+            // It is faint on purpose so it calms the eye instead of drawing a box.
+            .shadow(color: isSelected ? (categoryColor ?? Color.clear).opacity(0.22) : Color.clear, radius: 6, y: 3)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+    // MARK: Content
+    @ViewBuilder
+    private var content: some View {
+        if isLoading {
+            VStack(alignment: .leading, spacing: 16) {
+                MokoSkeletonView(style: MokoScreenTheme.Typeface.body, lines: 1)
+                MokoSkeletonView(style: MokoScreenTheme.Typeface.body, lines: 2)
+                MokoSkeletonView(style: MokoScreenTheme.Typeface.body, lines: 2)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        } else if customQuests.isEmpty {
+            emptyCard(
+                title: "No Active Quest",
+                message: "Tap below to add a Custom Quest, or use explore option to browse library of quests"
+            )
+        } else if filteredQuests.isEmpty {
+            emptyCard(
+                title: "No \(filter?.rawValue ?? "") Quests",
+                message: "Nothing here yet. Tap + to add a quest in this category."
+            )
+        } else {
+            questList
+        }
+    }
+
+    private func emptyCard(title: String, message: String) -> some View {
+        VStack(spacing: 14) {
+            Text(title)
+                .mokoText(MokoScreenTheme.Typeface.section)
+                .foregroundStyle(QuestStyle.title)
+
+            Text(message)
+                .mokoText(MokoScreenTheme.Typeface.body)
+                .foregroundStyle(QuestStyle.subtext)
+                .multilineTextAlignment(.center)
+                .lineSpacing(3)
+        }
+        .padding(MokoScreenTheme.Space.cardHorizontal)
+        .frame(maxWidth: .infinity, minHeight: 250)
+        .mokoCard()
+        .padding(.horizontal, MokoScreenTheme.Space.page)
+        .padding(.top, 70)
+    }
+
+    // A List (not a ScrollView) so rows get the native swipe-to-delete action.
+    private var questList: some View {
+        List {
+            ForEach(groups) { group in
+                Text(QuestFormat.groupTitle(group.day))
+                    .mokoText(MokoScreenTheme.Typeface.body)
+                    .foregroundStyle(QuestStyle.subtext)
+                    .listRowInsets(EdgeInsets(top: 18, leading: MokoScreenTheme.Space.page, bottom: 4, trailing: MokoScreenTheme.Space.page))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+
+                ForEach(group.quests, id: \.id) { quest in
+                    questCard(quest)
+                        .listRowInsets(EdgeInsets(top: 8, leading: MokoScreenTheme.Space.page, bottom: 8, trailing: MokoScreenTheme.Space.page))
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            Button(role: .destructive) {
+                                delete(quest)
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                            }.tint(.red)
+                        }
+                }
+            }
+
+            // Space so the last card can scroll clear of the add button.
+            Color.clear
+                .frame(height: 100)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+    }
+
+    private func questCard(_ quest: Quest) -> some View {
+        // A finished debrief is read-only: the card is muted and opens nothing.
+        let isDebriefed = quest.debriefRecorded
+
+        return HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(quest.title)
+                    .mokoText(MokoScreenTheme.Typeface.cardTitle)
+                    .foregroundStyle(isDebriefed ? QuestStyle.subtext : QuestStyle.title)
+                    .lineLimit(2)
+
+                HStack(spacing: 6) {
+                    Text("\(quest.awardedXP) XP")
+                        .mokoText(MokoScreenTheme.Typeface.caption)
+                        .foregroundStyle(isDebriefed ? QuestStyle.subtext : QuestStyle.xpColor(for: quest.awardedXP))
+
+                    if quest.debriefRecorded {
+                        Text("· Debrief done")
+                            .mokoText(MokoScreenTheme.Typeface.caption)
+                            .foregroundStyle(QuestStyle.subtext)
+                    } else if quest.isCompleted {
+                        Text("· Completed")
+                            .mokoText(MokoScreenTheme.Typeface.caption)
+                            .foregroundStyle(QuestStyle.subtext)
+                    }
+                }
+            }
+
+            Spacer(minLength: 8)
+
+            HStack(spacing: 10) {
+                cardButton(
+                    symbol: "pencil",
+                    filled: false,
+                    label: "Edit quest",
+                    isEnabled: !isDebriefed
+                ) {
+                    route = .edit(quest)
+                }
+
+                cardButton(
+                    symbol: "checkmark",
+                    filled: true,
+                    label: "Open quest",
+                    isEnabled: !isDebriefed
+                ) {
+                    detailQuest = quest
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .mokoCard(
+            fill: isDebriefed ? MokoScreenTheme.Colors.surfaceLavender : MokoScreenTheme.Colors.surfaceWhite,
+            lift: !isDebriefed
+        )
+        // Tapping the card itself still opens the quest briefing; the two buttons take priority.
+        .onTapGesture {
+            guard !isDebriefed else { return }
+            detailQuest = quest
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityHint(isDebriefed ? "Debrief complete" : "")
+    }
+
+    /// A round 44pt icon button. `filled` = green with a white icon (the main action).
+    private func cardButton(
+        symbol: String,
+        filled: Bool,
+        label: String,
+        isEnabled: Bool = true,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(
+                    isEnabled
+                        ? (filled ? Color.white : QuestStyle.title)
+                        : (filled ? Color.white.opacity(0.65) : QuestStyle.subtext)
+                )
+                .frame(width: 44, height: 44)
+                .background(
+                    Circle().fill(
+                        isEnabled
+                            ? (filled ? QuestStyle.accent : QuestStyle.screenBg)
+                            : MokoScreenTheme.Colors.dataGrid
+                    )
+                )
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .accessibilityLabel(label)
+    }
+
+    // MARK: Actions
+
+    private func delete(_ quest: Quest) {
+        withAnimation {
+            modelContext.delete(quest)
+            modelContext.saveOrLog("deleted quest")
+        }
+    }
+
+    // MARK: Add button
+    private var addButton: some View {
+        Button {
+            route = .newQuest
+        } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 24, weight: .medium))
+                .foregroundStyle(.white)
+                .frame(width: 62, height: 62)
+                .background(Circle().fill(QuestStyle.accent))
+                .shadow(color: MokoScreenTheme.Elevation.ambientColor, radius: MokoScreenTheme.Elevation.ambientRadius, x: 0, y: MokoScreenTheme.Elevation.ambientOffset)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Add quest")
+    }
+}
+
+#Preview {
+    QuestsScreen()
+        .modelContainer(MokoDatabase.preview)
+}
+
+// ==========================================================================
+// MARK: - Questdetailscreen
+// ==========================================================================
+
+
+// MARK: - Briefing (what the on-device model generates)
+
+/// The three parts of a quest briefing.
+struct QuestBrief: Equatable {
+    var scene: String
+    var who: String
+    var goal: String
+}
+
+/// Plain values the generator needs. Keeping it separate from the database object
+/// makes it easy to hand to a model prompt later.
+struct QuestBriefRequest {
+    var title: String
+    var notes: String
+    var category: QuestCategory
+    var intensity: QuestIntensity
+}
+
+/// Anything that can write a briefing. A protocol, so previews or tests can pass a fake one.
+protocol QuestBriefGenerating {
+    func brief(for request: QuestBriefRequest) async -> QuestBrief
+}
+
+// MARK: - AFM Quest Brief Generator
+
+/// Writes the briefing with Apple Foundation Models (falls back to a template inside `QuestCardService`).
+@MainActor
+final class AFMQuestBriefGenerator: QuestBriefGenerating {
+    func brief(for request: QuestBriefRequest) async -> QuestBrief {
+        let input = CustomQuestInput(
+            title: request.title,
+            notes: request.notes,
+            category: request.category,
+            difficulty: Difficulty(intensity: request.intensity),
+            date: .now
+        )
+        // `_` ignores the second value (where the card came from), which we don't need here.
+        let (card, _) = await QuestCardService.customCard(input)
+        return QuestBrief(scene: card.scene, who: card.who, goal: card.goal)
+    }
+}
+
+// MARK: - Category image
+extension QuestCategory {
+    /// Name of the image in Assets.xcassets. Add one per category and it covers the placeholder:
+    /// quest_work, quest_dating, quest_friends, quest_family, quest_others
+    var bannerImageName: String {
+        "quest_\(rawValue.lowercased())"
+    }
+}
+
+/// Gradient colours and an SF Symbol for the drawn placeholder banner of each category.
+private struct QuestCategoryArt {
+    let top: Color
+    let bottom: Color
+    let accent: Color
+    let symbol: String
+
+    static func art(for category: QuestCategory) -> QuestCategoryArt {
+        switch category {
+        case .work:
+            return QuestCategoryArt(
+                top: Color(red: 226/255, green: 238/255, blue: 252/255),
+                bottom: Color(red: 190/255, green: 212/255, blue: 240/255),
+                accent: Color(red: 52/255, green: 96/255, blue: 150/255),
+                symbol: "briefcase.fill"
+            )
+        case .dating:
+            return QuestCategoryArt(
+                top: Color(red: 253/255, green: 232/255, blue: 228/255),
+                bottom: Color(red: 247/255, green: 200/255, blue: 196/255),
+                accent: Color(red: 200/255, green: 80/255, blue: 90/255),
+                symbol: "heart.fill"
+            )
+        case .friends:
+            return QuestCategoryArt(
+                top: Color(red: 226/255, green: 244/255, blue: 232/255),
+                bottom: Color(red: 190/255, green: 226/255, blue: 202/255),
+                accent: Color(red: 54/255, green: 110/255, blue: 80/255),
+                symbol: "person.2.fill"
+            )
+        case .family:
+            return QuestCategoryArt(
+                top: Color(red: 252/255, green: 240/255, blue: 218/255),
+                bottom: Color(red: 244/255, green: 220/255, blue: 178/255),
+                accent: Color(red: 170/255, green: 112/255, blue: 40/255),
+                symbol: "person.3.fill"
+            )
+        case .others:
+            return QuestCategoryArt(
+                top: Color(red: 238/255, green: 232/255, blue: 252/255),
+                bottom: Color(red: 214/255, green: 204/255, blue: 244/255),
+                accent: Color(red: 104/255, green: 84/255, blue: 170/255),
+                symbol: "sparkles"
+            )
+        }
+    }
+}
+
+// MARK: - Detail screen
+
+struct QuestDetailScreen: View {
+    let quest: Quest
+    var generator: any QuestBriefGenerating = AFMQuestBriefGenerator()
+
+    /// When this quest was opened from the Quest Library, the artwork URL from
+    /// the library card, so the detail shows the same image instead of the
+    /// category placeholder. Nil for custom quests opened from the Quests tab.
+    var libraryArtworkURL: URL? = nil
+
+    // Pops this screen off the navigation stack.
+    @Environment(\.dismiss) private var dismiss
+    // SwiftData's "save box". Completing the quest writes through it.
+    @Environment(\.modelContext) private var modelContext
+    // Switches the Overview tab after the debrief. Provided by MokoRootView (see MokoNavigation.swift).
+    @Environment(\.openOverview) private var openOverview
+
+    // The generated briefing. nil while it is loading (grey placeholder lines show).
+    @State private var brief: QuestBrief?
+    // false = briefing, true = debrief chat. Both live on this one screen.
+    @State private var showingDebrief = false
+
+    // Timeline colours: lavender + violet for the scene and goal, blue for who.
+    private let sceneFill = MokoScreenTheme.Colors.surfaceLavender
+    private let sceneIcon = MokoScreenTheme.Colors.dataVioletDeep
+    private let whoFill = MokoScreenTheme.Colors.accentBlueTint
+    private let whoIcon = MokoScreenTheme.Colors.countdownValue
+    private let goalFill = MokoScreenTheme.Colors.surfaceLavender
+    private let goalIcon = MokoScreenTheme.Colors.dataVioletDeep
+
+    var body: some View {
+        ZStack {
+            // Swap between the briefing and the debrief with a sideways slide.
+            if showingDebrief {
+                QuestDebriefScreen(quest: quest) { outcome in
+                    finishDebrief(outcome)
+                }
+                .transition(.move(edge: .trailing))
+            } else {
+                detail
+                    .transition(.move(edge: .leading))
+            }
+        }
+        .background(MokoBackdrop())
+        // The NavigationStack supplies the default back button on the detail; the debrief is
+        // chat-only, so no bar (and no back button) sits above its conversation.
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(showingDebrief ? .hidden : .visible, for: .navigationBar)
+        .toolbar(.hidden, for: .tabBar)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        // `.task` runs when the screen appears. It loads the briefing from the on-device model.
+        .task {
+            // Only once: coming back from the debrief must not generate a new briefing.
+            guard brief == nil else { return }
+            let request = QuestBriefRequest(
+                title: quest.title,
+                notes: quest.notes,
+                category: quest.category,
+                intensity: quest.intensity
+            )
+            let result = await generator.brief(for: request)
+            withAnimation(.easeOut(duration: 0.4)) {
+                brief = result
+            }
+        }
+    }
+
+    // MARK: Detail content
+    private var detail: some View {
+        ZStack {
+            MokoBackdrop()
+
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Quest")
+                        .mokoText(MokoScreenTheme.Typeface.title1)
+                        .foregroundStyle(MokoScreenTheme.Colors.textTitle)
+                        .padding(.horizontal, MokoScreenTheme.Space.page)
+                        .padding(.top, 8)
+
+                    card
+                        .padding(.horizontal, MokoScreenTheme.Space.page)
+                        .padding(.top, 20)
+                        .padding(.bottom, 24)
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            QuestSlideButton(title: "Slide to debrief") {
+                markCompleted()
+                withAnimation(.easeInOut(duration: 0.35)) {
+                    showingDebrief = true
+                }
+            }
+            .padding(.horizontal, MokoScreenTheme.Space.page)
+            .padding(.bottom, 12)
+        }
+    }
+
+    /// Where the debrief sends the user: Continue, Finish Later and Leave each open a
+    /// different version of the Overview tab, then this whole screen closes.
+    private func finishDebrief(_ outcome: DebriefOutcome) {
+        switch outcome {
+        case .completed:
+            PendingDebriefStore.clear()
+            openOverview?(.debriefDone)
+        case .finishLater:
+            PendingDebriefStore.save(quest)
+            openOverview?(.resume)
+        case .leave:
+            PendingDebriefStore.clear()
+            openOverview?(.todo)
+        }
+        dismiss()
+    }
+
+    /// Sliding to debrief is what completes the quest and awards its XP/streak.
+    private func markCompleted() {
+        QuestProgress.complete(quest, in: modelContext)
+    }
+
+    // MARK: Card
+    private var card: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            banner
+
+            VStack(alignment: .leading, spacing: 0) {
+                // Title + XP
+                HStack(alignment: .top, spacing: 12) {
+                    Text(quest.title)
+                        .mokoText(MokoScreenTheme.Typeface.title2)
+                        .foregroundStyle(QuestStyle.titleBrown)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Spacer(minLength: 8)
+
+                    HStack(spacing: 4) {
+                        Image(systemName: "bolt.fill")
+                            .font(.system(size: 11, weight: .bold))
+                        Text("\(quest.awardedXP) XP")
+                            .mokoText(MokoScreenTheme.Typeface.slider)
+                    }
+                    .foregroundStyle(QuestStyle.xpColor(for: quest.awardedXP))
+                    .padding(.horizontal, 12)
+                    .frame(height: 32)
+                    .background(Capsule().fill(QuestStyle.chipSelectedFill))
+                }
+
+                // Category + intensity
+                HStack(spacing: 8) {
+                    categoryTag(quest.category)
+                    tag(icon: nil, text: quest.intensity.rawValue, dot: intensityColor)
+                }
+                .padding(.top, 14)
+
+                Rectangle()
+                    .fill(QuestStyle.divider)
+                    .frame(height: 1)
+                    .padding(.top, 20)
+                    .padding(.bottom, 22)
+
+                // Briefing label
+                HStack(spacing: 6) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 12, weight: .semibold))
+                    Text("Briefing")
+                        .mokoText(MokoScreenTheme.Typeface.caption)
+                }
+                .foregroundStyle(QuestStyle.accent)
+                .padding(.bottom, 18)
+
+                timelineRow(
+                    icon: "mappin.and.ellipse",
+                    fill: sceneFill, iconColor: sceneIcon,
+                    label: "The scene",
+                    text: brief?.scene,
+                    lineTo: whoFill
+                )
+
+                timelineRow(
+                    icon: "person.2.fill",
+                    fill: whoFill, iconColor: whoIcon,
+                    label: "Who",
+                    text: brief?.who,
+                    lineTo: goalFill
+                )
+
+                timelineRow(
+                    icon: "target",
+                    fill: goalFill, iconColor: goalIcon,
+                    label: "Your goal",
+                    text: brief?.goal,
+                    lineTo: nil
+                )
+            }
+            .padding(22)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .clipShape(RoundedRectangle(cornerRadius: MokoScreenTheme.Radius.card, style: .continuous))
+        .mokoCard()
+    }
+
+    // MARK: Card artwork
+    @ViewBuilder
+    private var banner: some View {
+        if let url = libraryArtworkURL {
+            // Quest opened from the Quest Library: show the card's own artwork
+            // instead of the category placeholder.
+            Color.clear
+                .frame(maxWidth: .infinity)
+                .frame(height: 190)
+                .overlay {
+                    // AsyncImage downloads the picture. `phase` tells us loading / done / failed.
+                    AsyncImage(url: url) { phase in
+                        switch phase {
+                        case .success(let image):
+                            image
+                                .resizable()
+                                .scaledToFill()
+                        case .empty:
+                            ZStack {
+                                Color.white.opacity(0.25)
+                                MokoInlineLoader(size: 36)
+                            }
+                        case .failure:
+                            categoryPlaceholder
+                        @unknown default:
+                            categoryPlaceholder
+                        }
+                    }
+                }
+                .clipped()
+        } else {
+            categoryPlaceholder
+        }
+    }
+
+    /// The category placeholder art shown for custom quests (opened from the
+    /// Quests tab), and as a fallback when a library quest's artwork fails to
+    /// load.
+    private var categoryPlaceholder: some View {
+        let art = QuestCategoryArt.art(for: quest.category)
+
+        // The base view fixes the size; the artwork sits in overlays so a large
+        // image can never make the card wider than the screen.
+        return Color.clear
+            .frame(maxWidth: .infinity)
+            .frame(height: 190)
+            .background {
+                LinearGradient(colors: [art.top, art.bottom], startPoint: .topLeading, endPoint: .bottomTrailing)
+            }
+            // Placeholder art, different for each category.
+            .overlay {
+                ZStack {
+                    Circle()
+                        .fill(Color.white.opacity(0.35))
+                        .frame(width: 170, height: 170)
+                        .offset(x: -110, y: 50)
+
+                    Circle()
+                        .fill(Color.white.opacity(0.25))
+                        .frame(width: 120, height: 120)
+                        .offset(x: 120, y: -50)
+
+                    Image(systemName: art.symbol)
+                        .symbolRenderingMode(.hierarchical)
+                        .font(.system(size: 52, weight: .medium))
+                        .foregroundStyle(art.accent)
+                        .frame(width: 108, height: 108)
+                        .background(
+                            Circle()
+                                .fill(Color.white.opacity(0.8))
+                                .shadow(color: art.accent.opacity(0.22), radius: 14, x: 0, y: 8)
+                        )
+                }
+            }
+            // The real image, once it's in Assets. A missing image draws nothing, so the art above shows.
+            .overlay {
+                Image(quest.category.bannerImageName)
+                    .resizable()
+                    .scaledToFill()
+            }
+            .clipped()
+    }
+
+    private var intensityColor: Color {
+        switch quest.intensity {
+        case .easy:   return MokoScreenTheme.Colors.dataViolet
+        case .medium: return Color(red: 232/255, green: 176/255, blue: 76/255)
+        case .hard:   return Color(red: 222/255, green: 108/255, blue: 92/255)
+        }
+    }
+
+    /// A small capsule label with either an icon or a coloured dot in front.
+    private func tag(icon: String?, text: String, dot: Color?) -> some View {
+        HStack(spacing: 6) {
+            if let icon {
+                Image(systemName: icon)
+                    .font(.system(size: 11, weight: .semibold))
+            }
+            if let dot {
+                Circle().fill(dot).frame(width: 8, height: 8)
+            }
+            Text(text)
+                .mokoText(MokoScreenTheme.Typeface.caption)
+        }
+        .foregroundStyle(QuestStyle.title)
+        .padding(.horizontal, 12)
+        .frame(height: 30)
+        .background(Capsule().fill(QuestStyle.screenBg))
+    }
+
+    /// The quest's category as a soft pill: icon and words share the category colour,
+    /// and the pale wash behind them keeps the colour gentle on the eyes.
+    private func categoryTag(_ category: QuestCategory) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: category.symbol)
+                .font(.system(size: 11, weight: .semibold))
+            Text(category.rawValue)
+                .mokoText(MokoScreenTheme.Typeface.caption)
+        }
+        .foregroundStyle(QuestStyle.categoryColor(for: category))
+        .padding(.horizontal, 12)
+        .frame(height: 30)
+        .background(Capsule().fill(QuestStyle.categoryTint(for: category)))
+    }
+
+    /// One step of the vertical timeline: a round icon on the left, text on the right.
+    /// `lineTo` is the next step's colour; pass nil on the last step (no line below).
+    /// Shows grey placeholder lines until the text arrives.
+    private func timelineRow(icon: String,
+                             fill: Color,
+                             iconColor: Color,
+                             label: String,
+                             text: String?,
+                             lineTo nextFill: Color?) -> some View {
+        HStack(alignment: .top, spacing: 16) {
+            VStack(spacing: 0) {
+                // Round node with a soft white ring and a two-tone symbol.
+                ZStack {
+                    Circle()
+                        .fill(fill)
+
+                    Circle()
+                        .stroke(Color.white.opacity(0.75), lineWidth: 1.5)
+                        .padding(3)
+
+                    Image(systemName: icon)
+                        .symbolRenderingMode(.hierarchical)
+                        .font(.system(size: 21, weight: .semibold))
+                        .foregroundStyle(iconColor)
+                }
+                .frame(width: 52, height: 52)
+                .shadow(color: iconColor.opacity(0.2), radius: 7, x: 0, y: 3)
+
+                // The line that joins this step to the next one.
+                if let nextFill {
+                    Capsule()
+                        .fill(LinearGradient(colors: [fill, nextFill], startPoint: .top, endPoint: .bottom))
+                        .frame(width: 3)
+                        .frame(maxHeight: .infinity)
+                        .padding(.vertical, 6)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text(label)
+                    .mokoText(MokoScreenTheme.Typeface.caption)
+                    .foregroundStyle(iconColor)
+
+                if let text {
+                    Text(text)
+                        .mokoText(MokoScreenTheme.Typeface.body)
+                        .foregroundStyle(QuestStyle.title)
+                        .lineSpacing(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .transition(.opacity)
+                } else {
+                    QuestSkeletonLines()
+                }
+            }
+            .padding(.top, 6)
+            .padding(.bottom, nextFill == nil ? 0 : 24)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+// MARK: - Loading placeholder
+
+/// Inline Lottie loading indicator shown while the briefing loads.
+struct QuestSkeletonLines: View {
+    var body: some View {
+        HStack(spacing: 10) {
+            MokoInlineLoader(size: 28)
+            Text("Loading…")
+                .mokoText(MokoScreenTheme.Typeface.caption)
+                .foregroundStyle(MokoScreenTheme.Colors.textBody)
+        }
+        .accessibilityLabel("Loading")
+    }
+}
+
+// MARK: - Slide to confirm
+
+/// A "slide to …" track. Drag the knob past 80% of the way to confirm;
+/// let go earlier and it springs back. VoiceOver users can double-tap instead.
+struct QuestSlideButton: View {
+    let title: String
+    var onComplete: () -> Void
+
+    // How far the knob has been dragged, in points.
+    @State private var drag: CGFloat = 0
+    // True right after a successful slide. Shows a checkmark and plays a success buzz.
+    @State private var completed = false
+
+    private let height = MokoScreenTheme.Control.trackHeight
+    private let knob = MokoScreenTheme.Control.knob
+    private let inset = MokoScreenTheme.Control.knobInset
+
+    var body: some View {
+        // GeometryReader tells us the track width, so we know how far the knob can go.
+        GeometryReader { geo in
+            let maxDrag = max(1, geo.size.width - knob - inset * 2)
+            let fraction = min(1, max(0, drag / maxDrag))
+
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(MokoScreenTheme.Colors.accentBlue)
+
+                // Lighter trail behind the knob.
+                Capsule()
+                    .fill(Color.white.opacity(0.12))
+                    .frame(width: inset * 2 + knob + drag)
+
+                // The title fades out as the knob moves over it.
+                Text(title)
+                    .mokoText(MokoScreenTheme.Typeface.slider)
+                    .foregroundStyle(Color.white.opacity(1 - 0.7 * Double(fraction)))
+                    .frame(maxWidth: .infinity)
+                    .padding(.leading, knob * 0.5)
+
+                ZStack {
+                    Circle()
+                        .fill(MokoScreenTheme.Colors.surfaceWhite)
+                        .shadow(color: MokoScreenTheme.Elevation.knobColor, radius: MokoScreenTheme.Elevation.knobRadius, x: 0, y: MokoScreenTheme.Elevation.knobOffset)
+
+                    Image(systemName: completed ? "checkmark" : "arrow.right")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(MokoScreenTheme.Colors.textTitle)
+                }
+                .frame(width: knob, height: knob)
+                .offset(x: inset + drag)
+                .gesture(
+                    DragGesture()
+                        .onChanged { value in
+                            guard !completed else { return }
+                            drag = min(max(0, value.translation.width), maxDrag)
+                        }
+                        .onEnded { _ in
+                            guard !completed else { return }
+                            if drag > maxDrag * 0.8 {
+                                finish(maxDrag: maxDrag)
+                            } else {
+                                // Not far enough: spring back to the start.
+                                withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
+                                    drag = 0
+                                }
+                            }
+                        }
+                )
+            }
+        }
+        .frame(height: height)
+        .sensoryFeedback(.success, trigger: completed)
+        // VoiceOver can't drag, so read the track as one button and let a double-tap confirm.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { onComplete() }
+    }
+
+    /// Snaps the knob to the end, reports success, then quietly resets.
+    private func finish(maxDrag: CGFloat) {
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+            drag = maxDrag
+            completed = true
+        }
+        onComplete()
+
+        // Reset while the next page is covering the screen.
+        // `Task.sleep` waits 0.8s without freezing the app.
+        Task {
+            try? await Task.sleep(for: .milliseconds(800))
+            drag = 0
+            completed = false
+        }
+    }
+}
+
+// ==========================================================================
+// MARK: - Newquestscreen
+// ==========================================================================
+
+
+struct NewQuestScreen: View {
+    /// nil = create a new quest; otherwise edit this one.
+    var quest: Quest?
+
+    // SwiftData's "save box". Inserting or editing a quest goes through it.
+    @Environment(\.modelContext) private var modelContext
+    // Closes this full-screen cover.
+    @Environment(\.dismiss) private var dismiss
+
+    // The form fields. They start with the quest's values (or defaults) and are
+    // only copied back onto the quest when the user taps Save.
+    @State private var title: String
+    @State private var notes: String
+    @State private var intensity: QuestIntensity
+    @State private var category: QuestCategory
+    @State private var scheduled: Date
+
+    init(quest: Quest? = nil) {
+        self.quest = quest
+        // `_title = State(initialValue:)` sets the starting value of an @State from init.
+        _title = State(initialValue: quest?.title ?? "")
+        _notes = State(initialValue: quest?.notes ?? "")
+        _intensity = State(initialValue: quest?.intensity ?? .medium)
+        _category = State(initialValue: quest?.category ?? .others)
+        _scheduled = State(initialValue: quest?.date ?? QuestFormat.defaultSchedule())
+    }
+
+    private var isEditing: Bool { quest != nil }
+
+    private var trimmedTitle: String {
+        title.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// New quests can't be scheduled in the past; an existing one keeps whatever date it has.
+    private var earliestDate: Date {
+        isEditing ? Date.distantPast : Calendar.current.startOfDay(for: Date())
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Details") {
+                    TextField("Quest title", text: $title)
+
+                    TextField("Notes", text: $notes, axis: .vertical)
+                        .lineLimit(1...4)
+
+                    Picker("Intensity", selection: $intensity) {
+                        ForEach(QuestIntensity.allCases) { item in
+                            Text(item.rawValue).tag(item)
+                        }
+                    }
+
+                    Picker("Category", selection: $category) {
+                        ForEach(QuestCategory.allCases) { item in
+                            Label(item.rawValue, systemImage: item.symbol).tag(item)
+                        }
+                    }
+                }
+                .listRowBackground(MokoScreenTheme.Colors.surfaceWhite)
+
+                Section("Schedule") {
+                    // Both pickers edit the same `scheduled` date: one the day, one the time.
+                    DatePicker("Date",
+                               selection: $scheduled,
+                               in: earliestDate...,
+                               displayedComponents: .date)
+
+                    DatePicker("Time",
+                               selection: $scheduled,
+                               displayedComponents: .hourAndMinute)
+                }
+                .listRowBackground(MokoScreenTheme.Colors.surfaceWhite)
+            }
+            .mokoText(MokoScreenTheme.Typeface.body)
+            .foregroundStyle(MokoScreenTheme.Colors.textTitle)
+            .textCase(nil)
+            .scrollContentBackground(.hidden)
+            .background { MokoBackdrop() }
+            .navigationTitle(isEditing ? "Edit Quest" : "New Quest")
+            .navigationBarTitleDisplayMode(.large)
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    // The screen is a full-screen cover, so the leading control is the system
+                    // cross that closes it rather than a "Cancel" title.
+                    Button(role: .close) { dismiss() } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .accessibilityLabel("Close")
+                }
+            }
+            // Pins the button to the bottom, above the keyboard and home indicator.
+            .safeAreaInset(edge: .bottom) {
+                Button(action: save) {
+                    Text(isEditing ? "Save Changes" : "Create Quest")
+                        .mokoText(MokoScreenTheme.Typeface.slider)
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(QuestStyle.accent)
+                .controlSize(.large)
+                .disabled(trimmedTitle.isEmpty)
+                .padding(.horizontal, MokoScreenTheme.Space.page)
+                .padding(.bottom, 12)
+            }
+        }
+        .tint(QuestStyle.accent)
+    }
+
+    /// Copies the form onto the quest (or creates a new one) and closes the screen.
+    private func save() {
+        let cleanNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        if let quest {
+            // Editing: update the saved quest in place.
+            quest.title = trimmedTitle
+            quest.notes = cleanNotes
+            quest.intensity = intensity
+            quest.category = category
+            quest.date = scheduled
+        } else {
+            let newQuest = Quest(
+                ownerID: CurrentUser.localID,
+                title: trimmedTitle,
+                notes: cleanNotes,
+                intensity: intensity,
+                category: category,
+                date: scheduled
+            )
+            modelContext.insert(newQuest)
+        }
+
+        modelContext.saveOrLog(isEditing ? "edited quest" : "new quest")
+        dismiss()
+    }
+}
+
+#Preview("New") {
+    NewQuestScreen()
+        .modelContainer(MokoDatabase.preview)
+}
+
+// ==========================================================================
+// MARK: - Questdebrief
+// ==========================================================================
+
 
 // MARK: - Where the user ends up
 

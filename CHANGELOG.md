@@ -2,6 +2,10 @@
 
 - 2026-12-04 — Refactor group 9 (Relax screen): Merged every file in `UIScreens/relaxScreens` (Relax, BoxBreathing, Breathing, Grounding, ImageryGuide, MirrorReflection, RelaxCompletion) plus `RelaxCompleteView` into `Screens/Relax.swift` (moved verbatim, shared imports). Net 19 → 1 file. Simulator build passed.
 
+- 2026-12-04 — Refactor group 10 (Quests screen): Merged `Mokonavigation`, `Questsscreen`, `Questdetailscreen`, `Newquestscreen` and `Questdebrief` into `Screens/Quests.swift`. Net 5 → 1 file. Simulator build passed.
+
+- 2026-12-04 — Refactor group 11 (Library screen): Merged `QuestLibraryView`, its `Components` (Artwork, FilterBar, LargeCard) and the simulation screens (`MokoFlashScreen`, `SimulationScreen`) into `Screens/Library.swift`. Net 6 → 1 file. Simulator build passed.
+
 - 2026-12-04 — Refactor group 8 (Onboarding screen): Merged the `Onboarding` and `Onboarding_Questions` files (Welcome, Familiar, NameEntry, OnboardingFlowContainer, MicrophonePermission, FlowView, Questions, Reflection, SwipeQuestionCard, SharedUI, Done, ReflectionService) into `Screens/Onboarding.swift`. Deleted the unused generic `OnboardingFlow` component and its debug `OnboardingFlowTestView` (zero references). Added a `Color = SwiftUI.Color` typealias because RiveRuntime also exports a `Color`. Net 15 → 1 file. Simulator build passed.
 
 - 2026-12-04 — Refactor group 7 (Start screen): Merged `SplashScreenView`, `OnboardingIntroView`, `OnboardingAuthView` and `MokoAuthBackdrop` into `Screens/Start.swift` (moved verbatim, shared imports). Net 4 → 1 file. Simulator build passed.
