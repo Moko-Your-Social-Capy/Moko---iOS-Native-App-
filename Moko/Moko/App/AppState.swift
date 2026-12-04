@@ -1,11 +1,11 @@
 //
-//  ContentView.swift
+//  AppState.swift
 //  Moko
 //
 //  Created by user@42 on 22/10/26.
 //
-//  The app's "traffic controller". It shows exactly one screen at a time,
-//  chosen by `currentScreen`:
+//  The app's root and "traffic controller". It shows exactly one top-level
+//  screen at a time, chosen by `currentScreen`:
 //
 //    splash → intro → auth → onboardingInfo (carousel, name, age, welcome)
 //           → onboardingQuestions → done → reflection → home
@@ -21,7 +21,7 @@ import SwiftUI
 import SwiftData
 import Auth
 
-struct ContentView: View {
+struct AppRootView: View {
     // SwiftData's "save box" for inserting and saving records.
     @Environment(\.modelContext) private var modelContext
 
@@ -191,7 +191,9 @@ struct ContentView: View {
             if !isSignedOut && isUserFullyRegistered {
                 show(.home)
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            // Delay the notification slightly so the home screen is visible first.
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 350_000_000)
                 NotificationCenter.default.post(name: .openStreakDetail, object: nil)
             }
         }
@@ -331,7 +333,7 @@ struct ContentView: View {
 // UIScreens/Onboarding/onboardingFlow.swift.
 
 #Preview {
-    ContentView()
+    AppRootView()
         .modelContainer(
             for: [OnboardingState.self, OnboardingQuestion.self, OnboardingResponse.self,
                   Profile.self, Quest.self, InsightsModel.self, CalmDownModel.self],

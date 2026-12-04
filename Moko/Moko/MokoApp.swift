@@ -2,7 +2,7 @@
 //  MokoApp.swift
 //  Moko
 //
-//  Where the app starts. It opens ContentView and sets up the on-phone database.
+//  Where the app starts. It opens AppRootView and sets up the on-phone database.
 //
 
 import SwiftUI
@@ -14,7 +14,7 @@ struct MokoApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            AppRootView()
                 .mokoThemeRoot()
         }
         // SwiftData is Apple's storage. It saves these types on the phone

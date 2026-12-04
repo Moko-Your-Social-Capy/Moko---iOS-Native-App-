@@ -4,9 +4,13 @@
 
 - 2026-12-04 — Refactor group 10 (Quests screen): Merged `Mokonavigation`, `Questsscreen`, `Questdetailscreen`, `Newquestscreen` and `Questdebrief` into `Screens/Quests.swift`. Net 5 → 1 file. Simulator build passed.
 
+- 2026-12-04 — Refactor group 11 (Library screen): Merged `QuestLibraryView`, its `Components` (Artwork, FilterBar, LargeCard) and the simulation screens (`MokoFlashScreen`, `SimulationScreen`) into `Screens/Library.swift`. Net 6 → 1 file. Simulator build passed.
+
 - 2026-12-04 — Refactor group 12 (Profile screen): Merged the whole `ProfileOverView` folder (profile main, settings, account/data, notifications, appearance, info screens, sign-out/delete-account, edit profile, wardrobe, achievements, streak, shared settings components) into `Screens/Profile.swift`. Kept one file-scope `Theme` typealias (three files had their own). Net 20 → 1 file. Simulator build passed.
 
-- 2026-12-04 — Refactor group 11 (Library screen): Merged `QuestLibraryView`, its `Components` (Artwork, FilterBar, LargeCard) and the simulation screens (`MokoFlashScreen`, `SimulationScreen`) into `Screens/Library.swift`. Net 6 → 1 file. Simulator build passed.
+- 2026-12-04 — Refactor group 13 (Home screen): Merged `MokoRootView` and all remaining `homeScreens` files (Overview, OverviewScaffold, OverviewDebriefDone, OverviewResumeScreen, Radarinfosheet, Insightsview, Summaryview) plus `EnhancedInsightsRadar` into `Screens/Home.swift`. Kept one file-scope `Theme` typealias (four files had their own). Net 10 → 1 file. Simulator build passed.
+
+- 2026-12-04 — Refactor group 14 (App root): Moved the root flow controller from `ContentView.swift` into `App/AppState.swift` and renamed it `AppRootView`; updated `MokoApp`. Simulator build passed.
 
 - 2026-12-04 — Refactor group 8 (Onboarding screen): Merged the `Onboarding` and `Onboarding_Questions` files (Welcome, Familiar, NameEntry, OnboardingFlowContainer, MicrophonePermission, FlowView, Questions, Reflection, SwipeQuestionCard, SharedUI, Done, ReflectionService) into `Screens/Onboarding.swift`. Deleted the unused generic `OnboardingFlow` component and its debug `OnboardingFlowTestView` (zero references). Added a `Color = SwiftUI.Color` typealias because RiveRuntime also exports a `Color`. Net 15 → 1 file. Simulator build passed.
 
