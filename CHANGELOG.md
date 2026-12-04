@@ -1,5 +1,7 @@
 # Changelog
 
+- 2026-12-04 — Cleanup (unused UI): Deleted UI types that had zero references after the merge — `MokoCompletionView`, `OnboardingProgressBar`, `OnboardingContinueButton`, and the old `SettingsLiveActivitySection`, `SettingsNotificationsSection`, `SettingsMicrophoneSection`, `SettingsCameraSection`, `SettingsStatusRow`, `SettingsReminderTimeSheet` (replaced by `PermissionsModel` / `PermissionToggleRow`). Removed now-empty folders. Simulator build passed.
+
 - 2026-12-04 — Refactor group 16 (Audio + dead code): Moved `AudioTranscriber` and `DebriefSoundPlayer` into `Services/Coach.swift` (debrief audio). Deleted `MokoAnimationCoordinator.swift` — the whole coordinator/overlay/presets file had zero references. Simulator build passed.
 
 - 2026-12-04 — Refactor group 15 (Widgets): Merged the four `MokoLiveActivity` target files (`MokoActivityAttributes`, `MokoStreakWidgetSnapshot`, `MokoStreakWidget`, `MokoLiveActivityWidget`) into `MokoLiveActivity/MokoWidgets.swift`. Net 4 → 1 file. Both `Moko` and `MokoLiveActivity` schemes build.

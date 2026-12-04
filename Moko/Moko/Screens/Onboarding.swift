@@ -889,52 +889,6 @@ struct OnboardingJourneyScaffold<Content: View>: View {
     }
 }
 
-// MARK: - Shared progress bar
-
-/// Thin bar at the top of each intro screen. `progress` goes from 0 (empty) to 1 (full).
-struct OnboardingProgressBar: View {
-    var progress: CGFloat
-
-    var body: some View {
-        // GeometryReader tells us how wide the bar is, so we can fill a fraction of it.
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.track)
-                Capsule().fill(Color.forestLight)
-                    .frame(width: geo.size.width * min(max(progress, 0), 1))
-            }
-        }
-        .frame(height: 3)
-        .accessibilityElement()
-        .accessibilityLabel("Onboarding progress")
-        .accessibilityValue("\(Int(progress * 100)) percent")
-    }
-}
-
-// MARK: - Shared continue button
-
-/// Full-width green pill button used at the bottom of every intro screen.
-struct OnboardingContinueButton: View {
-    var title: String = "Continue"
-    var isEnabled: Bool = true
-    var action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.body)
-                .foregroundStyle(Color.cream)
-                .frame(maxWidth: .infinity)
-                .frame(height: 52)
-                .background(Color.forest, in: Capsule())
-                // Dim the button while it can't be tapped.
-                .opacity(isEnabled ? 1 : 0.4)
-        }
-        .disabled(!isEnabled)
-        .animation(.easeOut(duration: 0.15), value: isEnabled)
-    }
-}
-
 // MARK: - Nav bar style
 
 extension View {
