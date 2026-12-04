@@ -10,9 +10,27 @@
 
 import Foundation
 import SwiftUI
-import UIKit
 import Lottie
+import ImageIO
 
+
+// ==========================================================================
+// MARK: - Decoded images
+// ==========================================================================
+
+
+/// Turns saved photo bytes back into a SwiftUI picture, or nil if the bytes are not a picture.
+/// Images are decoded through ImageIO and handed to SwiftUI, so screens never need UIKit.
+enum MokoImageDecoder {
+
+    /// Rebuilds the picture from data that came from the camera or the photo library.
+    static func image(from data: Data) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        // `scale` is in points, so a 1 means the image is already in point size.
+        return cgImage
+    }
+}
 
 // ==========================================================================
 // MARK: - MokoComponents
@@ -162,17 +180,6 @@ struct VectorLeafShape: Shape {
 
 // MARK: - Control/Slide (§6.4)
 
-/// Small helpers that make the phone buzz. "Impact" is a tap, "notify" is a success/error pattern.
-private enum Haptics {
-    static func impact(_ style: UIImpactFeedbackGenerator.FeedbackStyle) {
-        UIImpactFeedbackGenerator(style: style).impactOccurred()
-    }
-
-    static func notify(_ type: UINotificationFeedbackGenerator.FeedbackType) {
-        UINotificationFeedbackGenerator().notificationOccurred(type)
-    }
-}
-
 /// What the slider is doing right now.
 /// idle = untouched, dragging = finger on it, ready = far enough to finish,
 /// completing = finished and playing the end animation.
@@ -200,6 +207,10 @@ struct MokoSlideControl: View {
     @State private var breath = false
     // Remembers the last buzz position so we only buzz once per step.
     @State private var lastHapticStep = 0
+    // Counters that drive the slider's haptics through SwiftUI's sensoryFeedback.
+    @State private var lightTick = 0
+    @State private var mediumTick = 0
+    @State private var successTick = 0
 
     private var trackHeight: CGFloat { Theme.Control.trackHeight }
     private var knobSize: CGFloat { Theme.Control.knob }
@@ -230,6 +241,10 @@ struct MokoSlideControl: View {
                 .onAppear(perform: startBreathing)
         }
         .frame(height: trackHeight)
+        // Haptics ride on SwiftUI triggers instead of UIKit generators.
+        .sensoryFeedback(.impact(weight: .light), trigger: lightTick)
+        .sensoryFeedback(.impact(weight: .medium), trigger: mediumTick)
+        .sensoryFeedback(.success, trigger: successTick)
     }
 
     // MARK: Layers
@@ -317,7 +332,7 @@ struct MokoSlideControl: View {
                 if state == .idle {
                     state = .dragging
                     dragStart = min(travel, maxTravel)
-                    Haptics.impact(.light)
+                    lightTick += 1
                 }
 
                 let raw = dragStart + value.translation.width
@@ -327,7 +342,7 @@ struct MokoSlideControl: View {
                 if reached {
                     if state != .ready {
                         state = .ready
-                        Haptics.impact(.medium)
+                        mediumTick += 1
                     }
                 } else if state == .ready {
                     state = .dragging
@@ -373,7 +388,7 @@ struct MokoSlideControl: View {
     private func complete(maxTravel: CGFloat) {
         guard state != .completing else { return }
         state = .completing
-        Haptics.notify(.success)
+        successTick += 1
 
         withAnimation(reduceMotion ? nil : Theme.Motion.snapToEnd) {
             travel = maxTravel
@@ -415,7 +430,7 @@ struct MokoSlideControl: View {
         let index = Int(travel / step)
         guard index != lastHapticStep else { return }
         lastHapticStep = index
-        Haptics.impact(.light)
+        lightTick += 1
     }
 
     /// Starts a slow glow that repeats forever while the slider is waiting.
@@ -1254,8 +1269,6 @@ struct MokoAuthField: View {
     @Binding var text: String
     /// True for a password field, so the letters are hidden.
     var isSecure = false
-    /// What the keyboard should show and suggest.
-    var contentType: UITextContentType? = nil
     /// True while the app is asking the backend to sign the user in.
     var isBusy = false
 
@@ -1280,7 +1293,6 @@ struct MokoAuthField: View {
             }
             .font(.system(size: 16, weight: .medium, design: .rounded))
             .foregroundStyle(MokoAuthPalette.ink)
-            .textContentType(contentType)
             .keyboardType(icon == "envelope.fill" ? .emailAddress : .default)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()

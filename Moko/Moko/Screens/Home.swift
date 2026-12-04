@@ -592,46 +592,42 @@ struct OverviewScaffold<MissionCard: View>: View {
 
     /// Change indicator between the last two debrief records.
     /// Green + arrow-up if improved, brown + arrow-down if declined, gray prompt if < 2 records.
+    // A @ViewBuilder property lets the branches read like normal ifs.
+    @ViewBuilder
     private var insightsDelta: some View {
         let sorted = insights.sorted { $0.date < $1.date }
 
         if sorted.count < 2 {
             // Not enough data yet
-            return AnyView(
+            Text("Try out one quest.")
+                .mokoText(Theme.Typeface.body)
+                .foregroundStyle(Theme.Colors.textMuted)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            let prev    = InsightsScores(records: [sorted[sorted.count - 2]])
+            let current = InsightsScores(records: [sorted[sorted.count - 1]])
+
+            if prev.overall > 0 {
+                let diff   = current.overall - prev.overall
+                let isUp   = diff >= 0
+                let symbol = isUp ? "arrow.up.right" : "arrow.down.right"
+                let color: Color = isUp ? Theme.Colors.scoreExcellent : Theme.Colors.error
+
+                HStack(spacing: 4) {
+                    Image(systemName: symbol)
+                        .font(.system(size: 24, weight: .semibold))
+                    Text("\(abs(Int(diff.rounded())))")
+                        .font(.system(size: 30, weight: .bold))
+                }
+                .foregroundStyle(color)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
                 Text("Try out one quest.")
                     .mokoText(Theme.Typeface.body)
                     .foregroundStyle(Theme.Colors.textMuted)
                     .frame(maxWidth: .infinity, alignment: .leading)
-            )
-        }
-
-        let prev    = InsightsScores(records: [sorted[sorted.count - 2]])
-        let current = InsightsScores(records: [sorted[sorted.count - 1]])
-
-        guard prev.overall > 0 else {
-            return AnyView(
-                Text("Try out one quest.")
-                    .mokoText(Theme.Typeface.body)
-                    .foregroundStyle(Theme.Colors.textMuted)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            )
-        }
-
-        let diff   = current.overall - prev.overall
-        let isUp   = diff >= 0
-        let symbol = isUp ? "arrow.up.right" : "arrow.down.right"
-        let color: Color = isUp ? Theme.Colors.scoreExcellent : Theme.Colors.error
-
-        return AnyView(
-            HStack(spacing: 4) {
-                Image(systemName: symbol)
-                    .font(.system(size: 24, weight: .semibold))
-                Text("\(abs(Int(diff.rounded())))")
-                    .font(.system(size: 30, weight: .bold))
             }
-            .foregroundStyle(color)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        )
+        }
     }
 
     /// Today's relax minutes next to a bar chart of the last six days.
@@ -1445,42 +1441,61 @@ struct InsightsView: View {
 
 // MARK: - Preview with sample records
 
-#Preview {
-    // An in-memory database, so preview data never touches the real app data.
-    guard let container = try? ModelContainer(
-        for: InsightsModel.self,
-        configurations: ModelConfiguration(isStoredInMemoryOnly: true)
-    ) else {
-        return AnyView(Text("Preview database could not be created"))
+/// In-memory database preview so the sample data never touches the real app data.
+private struct InsightsPreview: View {
+    var body: some View {
+        // An in-memory database, so preview data never touches the real app data.
+        if let container = try? ModelContainer(
+            for: InsightsModel.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        ) {
+            InsightsPreviewScreen(container: container)
+        } else {
+            Text("Preview database could not be created")
+        }
     }
+}
 
-    // Two entries today (average: clarity 56, courage 32, presence 42, warmth 78)
-    // plus earlier entries so Week and Month differ from Day.
-    let calendar = Calendar.current
-    let samples: [(daysAgo: Int, clarity: Int, courage: Int, presence: Int, warmth: Int)] = [
-        (0, 50, 30, 40, 74),
-        (0, 62, 34, 44, 82),
-        (2, 70, 50, 62, 84),
-        (4, 78, 58, 74, 90),
-        (12, 85, 76, 80, 92)
-    ]
-    for sample in samples {
-        let date = calendar.date(byAdding: .day, value: -sample.daysAgo, to: Date()) ?? Date()
-        container.mainContext.insert(
-            InsightsModel(courage: sample.courage,
-                          clarity: sample.clarity,
-                          presence: sample.presence,
-                          warmth: sample.warmth,
-                          date: date)
-        )
-    }
+/// Fills the in-memory database with sample rows, then shows the radar screen.
+private struct InsightsPreviewScreen: View {
+    let container: ModelContainer
 
-    return AnyView(
-        NavigationStack {
+    var body: some View {
+        // Two entries today (average: clarity 56, courage 32, presence 42, warmth 78)
+        // plus earlier entries so Week and Month differ from Day.
+        InsightsPreviewScreen.seed(container)
+
+        return NavigationStack {
             InsightsView()
         }
         .modelContainer(container)
-    )
+    }
+
+    /// Fills the in-memory database with sample rows, so the preview shows data.
+    private static func seed(_ container: ModelContainer) {
+        let calendar = Calendar.current
+        let samples: [(daysAgo: Int, clarity: Int, courage: Int, presence: Int, warmth: Int)] = [
+            (0, 50, 30, 40, 74),
+            (0, 62, 34, 44, 82),
+            (2, 70, 50, 62, 84),
+            (4, 78, 58, 74, 90),
+            (12, 85, 76, 80, 92)
+        ]
+        for sample in samples {
+            let date = calendar.date(byAdding: .day, value: -sample.daysAgo, to: Date()) ?? Date()
+            container.mainContext.insert(
+                InsightsModel(courage: sample.courage,
+                              clarity: sample.clarity,
+                              presence: sample.presence,
+                              warmth: sample.warmth,
+                              date: date)
+            )
+        }
+    }
+}
+
+#Preview {
+    InsightsPreview()
 }
 
 
@@ -2755,7 +2770,7 @@ struct SummaryView: View {
                     )
                     // The current bar stays a little stronger than the rest.
                     .opacity(bar.isSelected ? 1 : 0.9)
-                    .cornerRadius(3)
+                    .clipShape(.rect(cornerRadius: 3))
                 }
             }
             // Replace the default chart colours with one distinct colour per exercise.

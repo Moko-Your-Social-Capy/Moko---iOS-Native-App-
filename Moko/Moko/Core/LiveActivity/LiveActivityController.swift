@@ -14,7 +14,6 @@
 import Foundation
 import Observation
 import ActivityKit
-import UIKit
 
 @MainActor
 @Observable
@@ -102,14 +101,9 @@ final class LiveActivityController {
 
     /// Live Activities need an iPhone or iPad running this version of iOS.
     private static var deviceSupportsLiveActivities: Bool {
-        // Apps running on a Mac cannot show an iPhone Live Activity.
-        guard !ProcessInfo.processInfo.isiOSAppOnMac else { return false }
-        switch UIDevice.current.userInterfaceIdiom {
-        case .phone, .pad:
-            return true
-        default:
-            return false
-        }
+        // Apps running on a Mac cannot show an iPhone Live Activity. The app is
+        // built for iPhone/iPad only, so any normal phone or tablet qualifies.
+        !ProcessInfo.processInfo.isiOSAppOnMac
     }
 
     /// Turns ActivityKit's error codes into words a person can understand.

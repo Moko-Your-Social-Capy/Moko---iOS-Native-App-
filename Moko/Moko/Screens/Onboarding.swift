@@ -12,7 +12,6 @@ import OSLog
 import RiveRuntime
 import SwiftData
 import SwiftUI
-import UIKit
 
 // RiveRuntime also defines a `Color`, so point bare `Color` at SwiftUI's.
 typealias Color = SwiftUI.Color
@@ -1009,7 +1008,8 @@ struct MicrophonePermissionView: View {
             }
         case .denied:
             Button {
-                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                // "app-settings:" deep-links straight into this app's Settings page.
+                if let url = URL(string: "app-settings:") { openURL(url) }
             } label: {
                 primaryLabel("Open iOS Settings")
             }

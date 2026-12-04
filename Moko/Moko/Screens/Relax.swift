@@ -3150,7 +3150,7 @@ struct GuideSessionView: View {
             )
             try AVAudioSession.sharedInstance().setActive(true)
         } catch {
-            Logger.audio.error("Failed to configure AVAudioSession: \(error.localizedDescription, privacy: .public)")
+            Logger.audio.error("Failed to configure audio session: \(error.localizedDescription, privacy: .public)")
         }
 
         let player = AVPlayer(url: audioURL)
@@ -3378,7 +3378,8 @@ final class CameraPreviewUIView: UIView {
 
 /// Opens this app's page in the Settings app (for when camera access was denied).
 func mokoOpenAppSettingsURL() -> URL? {
-    URL(string: UIApplication.openSettingsURLString)
+    // Deep link straight into this app's Settings page.
+    return URL(string: "app-settings:")
 }
 
 // ==========================================================================

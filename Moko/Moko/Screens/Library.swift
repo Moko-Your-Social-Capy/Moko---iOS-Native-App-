@@ -11,7 +11,6 @@ import Lottie
 import OSLog
 import SwiftData
 import SwiftUI
-import UIKit
 
 
 // ==========================================================================
@@ -527,7 +526,7 @@ struct QuestLibraryArtwork: View {
                     categorySymbol
                 }
             }
-        } else if let imageName = quest.imageName, UIImage(named: imageName) != nil {
+        } else if let imageName = quest.imageName {
             // Optional fallback for artwork bundled in Assets.xcassets.
             Image(imageName)
                 .resizable()

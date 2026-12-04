@@ -14,7 +14,6 @@ import Foundation
 import PhotosUI
 import SwiftData
 import SwiftUI
-import UIKit
 import UserNotifications
 
 
@@ -841,6 +840,9 @@ private struct PermissionToggleRow: View {
     var canRequest: Bool = true
     let request: () async -> Void
 
+    // SwiftUI only: this is how the user leaves the app to Settings.
+    @Environment(\.openURL) private var openURL
+
     var body: some View {
         Toggle(isOn: Binding(
             get: { state == .allowed },
@@ -859,8 +861,8 @@ private struct PermissionToggleRow: View {
     }
 
     private func openAppSettings() {
-        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
-        UIApplication.shared.open(url)
+        // Deep link straight into this app's Settings page.
+        if let url = URL(string: "app-settings:") { openURL(url) }
     }
 }
 
@@ -1546,11 +1548,8 @@ struct ProfileOverViewNotifications: View {
     }
 
     private func openNotificationSettings() {
-        if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
-            openURL(url)
-        } else if let url = URL(string: UIApplication.openSettingsURLString) {
-            openURL(url)
-        }
+        // Deep link into the app's notification settings page.
+        if let url = URL(string: "app-settings:notifications") { openURL(url) }
     }
 }
 
@@ -2466,6 +2465,9 @@ struct ProfileOverViewEditProfile: View {
     // The app only ever keeps one Profile.
     @Query private var profiles: [Profile]
 
+    // SwiftUI only: this is how the user leaves the app to Settings.
+    @Environment(\.openURL) private var openURL
+
     // Editable copies of the profile.
     @State private var name = ""
     @State private var handle = ""
@@ -2478,6 +2480,10 @@ struct ProfileOverViewEditProfile: View {
     @State private var showValidation = false
     @State private var saveError: String?
     @State private var isSaving = false
+    // Counters that drive the save outcome haptics.
+    @State private var successTick = 0
+    @State private var errorTick = 0
+    @State private var warningTick = 0
 
     private let signInMethod = SignInMethod.current()
     /// false: no banner, the photo sits centred with a "Change photo" button.
@@ -2548,6 +2554,10 @@ struct ProfileOverViewEditProfile: View {
         .task(id: photoItem) { await loadPhoto() }
         .interactiveDismissDisabled(isSaving)
         .tint(Theme.Colors.dataVioletDeep)
+        // Haptics: a small buzz for bad input, a pop for a saved change.
+        .sensoryFeedback(.warning, trigger: warningTick)
+        .sensoryFeedback(.success, trigger: successTick)
+        .sensoryFeedback(.error, trigger: errorTick)
     }
 
     // MARK: Banner + avatar
@@ -2657,21 +2667,16 @@ struct ProfileOverViewEditProfile: View {
 
     @ViewBuilder
     private var avatarImage: some View {
-        if let photoData, let image = UIImage(data: photoData) {
-            Image(uiImage: image)
+        // Turn the saved photo bytes back into a picture. If that fails, show Moko instead.
+        if let photoData, let image = MokoImageDecoder.image(from: photoData) {
+            Image(decorative: image, scale: 1)
                 .resizable()
                 .scaledToFill()
-        } else if UIImage(named: "profile_empty_moko") != nil {
+        } else {
             Image("profile_empty_moko")
                 .resizable()
                 .scaledToFit()
                 .padding(10)
-                .background(Theme.Colors.surfaceLavender)
-        } else {
-            Image(systemName: "person.fill")
-                .font(.system(size: 40))
-                .foregroundStyle(Theme.Colors.dataVioletDeep)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Theme.Colors.surfaceLavender)
         }
     }
@@ -2921,25 +2926,47 @@ struct ProfileOverViewEditProfile: View {
 
     /// Reads the picked profile photo from the library and shrinks it to a square.
     private func loadPhoto() async {
-        guard let raw = try? await photoItem?.loadTransferable(type: Data.self),
-              let image = UIImage(data: raw) else { return }
-        photoData = centeredJPEG(image, size: CGSize(width: 512, height: 512), quality: 0.78)
+        guard let raw = try? await photoItem?.loadTransferable(type: Data.self) else { return }
+        // Re-encode through CoreGraphics so the database only keeps a small square JPEG.
+        photoData = Self.centeredJPEG(raw, size: CGSize(width: 512, height: 512))
     }
 
-    /// Crops the middle of an image to `size` and saves it as a JPEG, which keeps the database small.
-    private func centeredJPEG(_ image: UIImage, size: CGSize, quality: CGFloat) -> Data? {
-        let format = UIGraphicsImageRendererFormat.default()
-        format.scale = 1     // `size` is real pixels, not points
-        return UIGraphicsImageRenderer(size: size, format: format)
-            .jpegData(withCompressionQuality: quality) { _ in
-                let source = image.size
-                let scale = max(size.width / source.width, size.height / source.height)
-                let drawSize = CGSize(width: source.width * scale, height: source.height * scale)
-                let rect = CGRect(x: (size.width - drawSize.width) / 2,
-                                  y: (size.height - drawSize.height) / 2,
-                                  width: drawSize.width, height: drawSize.height)
-                image.draw(in: rect)
-            }
+    /// Crops the middle of a photo to `size` and saves it as a JPEG, which keeps the database small.
+    private static func centeredJPEG(_ data: Data, size: CGSize) -> Data? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        let width = Int(size.width)
+        let height = Int(size.height)
+        guard let context = CGContext(
+            data: nil,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        ) else { return nil }
+        // Stretch the photo (keeping its aspect) into the square box, centred.
+        let scale = max(CGFloat(width) / CGFloat(cgImage.width), CGFloat(height) / CGFloat(cgImage.height))
+        let drawWidth = CGFloat(cgImage.width) * scale
+        let drawHeight = CGFloat(cgImage.height) * scale
+        context.interpolationQuality = .high
+        context.draw(
+            cgImage,
+            in: CGRect(
+                x: (CGFloat(width) - drawWidth) / 2,
+                y: (CGFloat(height) - drawHeight) / 2,
+                width: drawWidth,
+                height: drawHeight
+            )
+        )
+        guard let result = context.makeImage() else { return nil }
+        let outData = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(outData, "public.jpeg" as CFString, 1, nil) else { return nil }
+        // The destination is created as a JPEG, so the drawn image is written out as one.
+        CGImageDestinationAddImage(destination, result, nil)
+        guard CGImageDestinationFinalize(destination) else { return nil }
+        return outData as Data
     }
 
     /// Checks the form, updates (or creates) the Profile, then saves to disk.
@@ -2947,7 +2974,7 @@ struct ProfileOverViewEditProfile: View {
     private func save() {
         showValidation = true
         guard isValidForm else {
-            UINotificationFeedbackGenerator().notificationOccurred(.warning)
+            warningTick += 1
             return
         }
 
@@ -2973,12 +3000,12 @@ struct ProfileOverViewEditProfile: View {
 
         do {
             try modelContext.save()
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            successTick += 1
             dismiss()
         } catch {
+            errorTick += 1
             isSaving = false
             saveError = "Your changes could not be saved. Please try again."
-            UINotificationFeedbackGenerator().notificationOccurred(.error)
         }
     }
 }
@@ -3048,9 +3075,9 @@ struct MokoCostumeAvatar: View {
 
     var body: some View {
         Group {
-            // Turn the saved photo bytes back into an image. If that fails, show Moko instead.
-            if let photoData, let image = UIImage(data: photoData) {
-                Image(uiImage: image)
+            // Turn the saved photo bytes back into a picture. If that fails, show Moko instead.
+            if let photoData, let image = MokoImageDecoder.image(from: photoData) {
+                Image(decorative: image, scale: 1)
                     .resizable()
                     .scaledToFill()
             } else {

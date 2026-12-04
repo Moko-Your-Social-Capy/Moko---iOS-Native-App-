@@ -1906,6 +1906,9 @@ struct QuestDebriefScreen: View {
     // True while the keyboard is up for the answer box.
     @FocusState private var isTyping: Bool
 
+    // SwiftUI only: this is how the user leaves the app to Settings.
+    @Environment(\.openURL) private var openURL
+
     /// The production debrief has one coach: AFM. Failures are retried explicitly.
     private static func defaultCoach() -> any DebriefCoaching {
         AFMDebriefCoach()
@@ -2035,9 +2038,8 @@ struct QuestDebriefScreen: View {
         }
         .alert("Microphone & Speech Access Needed", isPresented: $showMicSettingsAlert) {
             Button("Open Settings") {
-                if let settingsURL = URL(string: UIApplication.openSettingsURLString) {
-                    UIApplication.shared.open(settingsURL)
-                }
+                // Deep link into this app's Settings page.
+                if let url = URL(string: "app-settings:") { openURL(url) }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -2323,7 +2325,7 @@ struct QuestDebriefScreen: View {
         isTyping = false
         Task {
             // --- Step 1: microphone permission ---
-            let micPermission = AVAudioSession.sharedInstance().recordPermission
+            let micPermission = AVAudioApplication.shared.recordPermission
             let micGranted: Bool
             switch micPermission {
             case .granted:

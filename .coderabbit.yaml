@@ -1,0 +1,23 @@
+# CodeRabbit configuration for the Moko iOS app.
+# Docs: https://docs.coderabbit.ai/reference/configuration
+
+language: en-US
+
+tone_instructions: >-
+  Be kind, practical and concise. Focus on correctness, readability and
+  whether the change fits the existing SwiftUI style of the app. Praise what
+  is good, but always flag risks before suggesting code.
+
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  commit_guidelines: true
+  auto_review:
+    enabled: true
+    drafts: false
+
+chat:
+  auto_reply: true

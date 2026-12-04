@@ -14,7 +14,6 @@ import OSLog
 import Observation
 import Supabase
 import SwiftData
-import UIKit
 import UserNotifications
 import WidgetKit
 

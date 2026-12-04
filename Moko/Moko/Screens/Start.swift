@@ -321,6 +321,9 @@ struct OnboardingAuthView: View {
     // First-appearance fade and the tap counter for the soft haptic.
     @State private var hasAppeared = false
     @State private var tapTick = 0
+    // Counters that drive the success and error haptics.
+    @State private var successTick = 0
+    @State private var errorTick = 0
 
     // Terms and privacy sheets.
     @State private var showTermsSheet = false
@@ -368,6 +371,9 @@ struct OnboardingAuthView: View {
                 hasAppeared = true
             }
         }
+        .sensoryFeedback(.impact(weight: .medium), trigger: tapTick)
+        .sensoryFeedback(.success, trigger: successTick)
+        .sensoryFeedback(.error, trigger: errorTick)
         .sheet(isPresented: $showTermsSheet) { termsSheet }
         .sheet(isPresented: $showPrivacySheet) { privacySheet }
     }
@@ -456,9 +462,9 @@ struct OnboardingAuthView: View {
 
             VStack(spacing: 12) {
                 MokoAuthField(icon: "envelope.fill", placeholder: "you@example.com",
-                              text: $email, contentType: .emailAddress, isBusy: isAuthenticating)
+                              text: $email, isBusy: isAuthenticating)
                 MokoAuthField(icon: "lock.fill", placeholder: "Password (min 6)",
-                              text: $password, isSecure: true, contentType: .password, isBusy: isAuthenticating)
+                              text: $password, isSecure: true, isBusy: isAuthenticating)
             }
 
             MokoAuthPillButton(title: isSignUp ? "Create account" : "Sign In",
@@ -503,7 +509,6 @@ struct OnboardingAuthView: View {
             // Apple sign in.
             Button {
                 tapTick += 1
-                MokoTheme.playFeedback(.medium)
                 onContinueWithApple?()
             } label: {
                 Image(systemName: "apple.logo")
@@ -589,11 +594,11 @@ struct OnboardingAuthView: View {
         do {
             try await googleAuth.signIn()
             let user = try? await auth.getCurrentUser()
-            MokoTheme.playNotificationFeedback(.success)
+            successTick += 1
             if let user = user { onAuthenticated?(user) }
             onContinueWithGoogle?()
         } catch {
-            MokoTheme.playNotificationFeedback(.error)
+            errorTick += 1
         }
     }
 
@@ -615,10 +620,10 @@ struct OnboardingAuthView: View {
                 try await auth.signIn(email: email, password: password)
             }
             let user = try await auth.getCurrentUser()
-            MokoTheme.playNotificationFeedback(.success)
+            successTick += 1
             onAuthenticated?(user)
         } catch {
-            MokoTheme.playNotificationFeedback(.error)
+            errorTick += 1
         }
     }
 }

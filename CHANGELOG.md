@@ -1,5 +1,13 @@
 # Changelog
 
+- 2026-12-04 — Removed UIKit and deprecated APIs across the app: dropped `import UIKit` from the design, screens, services and app files (only `Relax` keeps it for the unavoidable live camera bridge, and `Auth` for the Google sign-in sheet). Replaced UIKit haptics (`UIImpactFeedbackGenerator` / `UINotificationFeedbackGenerator`) with SwiftUI `.sensoryFeedback` triggers; removed the now-unused `Haptics` helper and the UIKit segmented-control appearance code. Profile photos now decode through ImageIO and render via SwiftUI `Image(decorative:)`, with JPEG re-encode moved to CoreGraphics. Settings deep links use the SwiftUI `openURL` environment with the `app-settings:` URL instead of `UIApplication`. Live Activity device check no longer touches `UIDevice`. Simulator builds passed for Debug and Release.
+
+- 2026-12-04 — Replaced `AnyView` in `Home` (insights delta + preview) with `@ViewBuilder` branches and a small preview struct, and replaced the deprecated SwiftUI `.cornerRadius` with `.clipShape(.rect(cornerRadius:))`. Simulator builds passed for Debug and Release.
+
+- 2026-12-04 — Installed CodeRabbit: CLI (v0.9.8) is present and healthy, and the project now has a `.coderabbit.yaml` (chill profile, auto review on). `coderabbit doctor` passes; only the sign-in step is left for the user.
+
+- 2026-12-04 — Asset cleanup: Deleted 14 unused imagesets (`MokoLogo`, `authImage`, `capybara_peek`, `moko_sitting_raw`, `onboarding_complete_bg`, `onboarding_q1`–`q8`, `welcome_moko`) and 4 leftover animation files (HTML/SVG/PDF). Saved ~24 MB of bundle size. Verified no Swift, plist or project references; simulator build passed.
+
 - 2026-12-04 — Cleanup (unused UI): Deleted UI types that had zero references after the merge — `MokoCompletionView`, `OnboardingProgressBar`, `OnboardingContinueButton`, and the old `SettingsLiveActivitySection`, `SettingsNotificationsSection`, `SettingsMicrophoneSection`, `SettingsCameraSection`, `SettingsStatusRow`, `SettingsReminderTimeSheet` (replaced by `PermissionsModel` / `PermissionToggleRow`). Removed now-empty folders. Simulator build passed.
 
 - 2026-12-04 — Refactor group 16 (Audio + dead code): Moved `AudioTranscriber` and `DebriefSoundPlayer` into `Services/Coach.swift` (debrief audio). Deleted `MokoAnimationCoordinator.swift` — the whole coordinator/overlay/presets file had zero references. Simulator build passed.
