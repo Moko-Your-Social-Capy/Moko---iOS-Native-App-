@@ -107,6 +107,11 @@ struct MokoRootView: View {
                 overviewMode = .todo
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .openMokoTabFromWidget)) { note in
+            if let tab = note.object as? MokoTab {
+                selectedTab = tab
+            }
+        }
         // `.task` runs once when the tabs first appear.
         .task {
             // 1. Pick up a debrief that was left unfinished in an earlier session.
@@ -468,6 +473,12 @@ struct OverviewScaffold<MissionCard: View, Footer: View>: View {
             .safeAreaInset(edge: .bottom, spacing: 0) { footerInset }
             .task {
                 isLoading = false
+                MokoDashboardWidgetSnapshot.sync(
+                    mission: Quest.todaysMission(from: quests),
+                    lastCalm: calmDowns.max(by: { $0.date < $1.date }),
+                    quote: dailyQuote
+                )
+                MokoStreakWidgetSnapshot.update(from: activityRecords)
             }
             // Overview keeps its own header; pushed screens get the default bar and back button.
             .toolbar(.hidden, for: .navigationBar)

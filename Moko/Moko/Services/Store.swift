@@ -539,15 +539,18 @@ struct MokoStreakWidgetSnapshot: Codable, Sendable {
         week: []
     )
 
-    static let appGroupID = "group.com.SRMIST.MokoAppFinalv2"
+    static let appGroupID = "group.com.mahik.MokoAppFinalv10"
     private static let key = "moko.streak.widget.snapshot.v1"
 
-    static var defaults: UserDefaults { .standard }
+    static var defaults: UserDefaults {
+        UserDefaults(suiteName: appGroupID) ?? .standard
+    }
 
     func save() {
         guard let data = try? JSONEncoder().encode(self) else { return }
         Self.defaults.set(data, forKey: Self.key)
         WidgetCenter.shared.reloadTimelines(ofKind: "MokoStreakWidget")
+        WidgetCenter.shared.reloadTimelines(ofKind: "MokoStreakFireWidget")
     }
 
     static func load() -> MokoStreakWidgetSnapshot {
@@ -611,6 +614,82 @@ struct MokoStreakWidgetSnapshot: Codable, Sendable {
         }
     }
     #endif
+}
+
+/// Shared quest, calm timer and daily quote snapshot read by Home Screen widgets.
+struct MokoDashboardWidgetSnapshot: Codable, Sendable {
+    let questTitle: String
+    let questCategory: String
+    let questIntensity: String
+    let questMinutes: Int
+    let questXP: Int
+    let questProgress: Double
+    let isQuestCompleted: Bool
+    let calmMinutes: Int
+    let calmExerciseTitle: String
+    let dailyQuote: String
+    let quoteAuthor: String
+    let lastUpdated: Date
+
+    static let sample = MokoDashboardWidgetSnapshot(
+        questTitle: "Say hi to someone new",
+        questCategory: "FRIENDS",
+        questIntensity: "EASY",
+        questMinutes: 3,
+        questXP: 50,
+        questProgress: 0.52,
+        isQuestCompleted: false,
+        calmMinutes: 3,
+        calmExerciseTitle: "Box Breathing",
+        dailyQuote: "One small hello can brighten your whole day.",
+        quoteAuthor: "Moko",
+        lastUpdated: .now
+    )
+
+    private static let key = "moko.dashboard.widget.snapshot.v1"
+
+    func save() {
+        guard let data = try? JSONEncoder().encode(self) else { return }
+        MokoStreakWidgetSnapshot.defaults.set(data, forKey: Self.key)
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    static func load() -> MokoDashboardWidgetSnapshot {
+        guard let data = MokoStreakWidgetSnapshot.defaults.data(forKey: key),
+              let snapshot = try? JSONDecoder().decode(MokoDashboardWidgetSnapshot.self, from: data)
+        else { return .sample }
+        return snapshot
+    }
+
+    @MainActor
+    static func sync(mission: Quest?, lastCalm: CalmDownModel?, quote: String) {
+        let minutes: Int = {
+            switch mission?.intensity ?? .easy {
+            case .easy: return 3
+            case .medium: return 5
+            case .hard: return 8
+            }
+        }()
+
+        let calmMins = max(1, Int(((lastCalm?.exerciseTime ?? 180) / 60).rounded()))
+        let cleanQuote = quote.replacingOccurrences(of: " — Moko", with: "")
+
+        let snapshot = MokoDashboardWidgetSnapshot(
+            questTitle: mission?.title ?? "Say hi to someone new",
+            questCategory: (mission?.category.rawValue ?? "Friends").uppercased(),
+            questIntensity: (mission?.intensity.rawValue ?? "Easy").uppercased(),
+            questMinutes: minutes,
+            questXP: mission?.awardedXP ?? 100,
+            questProgress: (mission?.isCompleted == true) ? 1.0 : 0.48,
+            isQuestCompleted: mission?.isCompleted ?? false,
+            calmMinutes: calmMins,
+            calmExerciseTitle: lastCalm?.exerciseTitle ?? "Box Breathing",
+            dailyQuote: cleanQuote,
+            quoteAuthor: "Moko",
+            lastUpdated: .now
+        )
+        snapshot.save()
+    }
 }
 
 // ==========================================================================

@@ -26,6 +26,8 @@ import UserNotifications
 extension Notification.Name {
     // Posted when a deep link asks the app to open the Streak screen.
     static let openStreakDetail = Notification.Name("moko.openStreakDetail")
+    // Posted when a Home Screen widget asks the app to switch tabs.
+    static let openMokoTabFromWidget = Notification.Name("moko.openMokoTabFromWidget")
 }
 
 
@@ -954,6 +956,11 @@ struct ProfileOverViewSettingsOverview: View {
                     AppearanceSettingsView()
                 } label: {
                     Label("Theme & Appearance", systemImage: "paintpalette")
+                }
+                NavigationLink {
+                    WidgetTestLabView()
+                } label: {
+                    Label("Widgets & Lab", systemImage: "square.grid.2x2")
                 }
             }
            

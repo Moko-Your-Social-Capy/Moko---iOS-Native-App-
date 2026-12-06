@@ -179,16 +179,24 @@ struct AppRootView: View {
             }
         }
         .foregroundStyle(MokoColor.night)
-        // Handle widget deep link to open the Streak detail in Profile.
+        // Handle widget deep links to open Streak Detail or switch directly to a tab.
         .onOpenURL { url in
-            guard url.scheme == "moko", url.host == "streak" else { return }
+            guard url.scheme == "moko" else { return }
             if !isSignedOut && isUserFullyRegistered {
                 show(.home)
             }
-            // Delay the notification slightly so the home screen is visible first.
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 350_000_000)
-                NotificationCenter.default.post(name: .openStreakDetail, object: nil)
+                switch url.host {
+                case "streak":
+                    NotificationCenter.default.post(name: .openStreakDetail, object: nil)
+                case "relax":
+                    NotificationCenter.default.post(name: .openMokoTabFromWidget, object: MokoTab.relax)
+                case "simulate":
+                    NotificationCenter.default.post(name: .openMokoTabFromWidget, object: MokoTab.simulate)
+                default:
+                    NotificationCenter.default.post(name: .openMokoTabFromWidget, object: MokoTab.overview)
+                }
             }
         }
     }
