@@ -37,60 +37,87 @@ enum MokoImageDecoder {
 // ==========================================================================
 
 
-// A short nickname so we can write `Theme.Colors` instead of `MokoScreenTheme.Colors`.
-private typealias Theme = MokoScreenTheme
 
-// MARK: - Card shell (§6.2)
+// MARK: - Flat card shell
 
-// A ViewModifier is a reusable "recipe" of modifiers. We wrap it in `.mokoCard()` below.
 private struct MokoCardModifier: ViewModifier {
     let fill: Color?
     let radius: CGFloat
-    /// Locked and disabled surfaces drop the lift so they read as set aside.
-    var lift: Bool = true
-
-    @Environment(\.mokoTheme) private var theme
 
     func body(content: Content) -> some View {
-        let surface = fill ?? theme.colors.cardSurface
-        let shadow = theme.colors.cardShadow
-        let border = theme.colors.cardBorder
-        let glow = theme.colors.cardGlow
-
         content
             .background {
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(surface)
-                    .shadow(color: lift ? shadow.opacity(theme.isDark ? 0.45 : 0.12) : .clear,
-                            radius: lift ? (theme.isDark ? 10 : 13) : 0,
-                            x: 0, y: lift ? (theme.isDark ? 6 : 10) : 0)
-                    .shadow(color: lift && theme.isDark ? glow.opacity(0.06) : .clear,
-                            radius: lift && theme.isDark ? 14 : 0,
-                            x: 0, y: 0)
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(border.opacity(theme.isDark ? 0.9 : 0.0), lineWidth: theme.isDark ? 1 : Theme.Card.outline)
+                    .fill(fill ?? MokoColor.surface)
             }
             .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
     }
 }
 
 extension View {
-    /// Theme-aware card surface with elevation. Defaults to the active theme card surface.
+    /// Flat white card without a border or shadow. `lift` stays for old call sites.
     func mokoCard(fill: Color? = nil,
-                  radius: CGFloat = Theme.Radius.card,
+                  radius: CGFloat = MokoLayout.Radius.card,
                   lift: Bool = true) -> some View {
-        modifier(MokoCardModifier(fill: fill, radius: radius, lift: lift))
+        modifier(MokoCardModifier(fill: fill, radius: radius))
     }
 }
 
 // MARK: - Background (§5)
 
-/// Theme-aware app background with dark-mode water-flow shader (top half only).
+/// Plain white page background used across the app.
 struct MokoBackdrop: View {
     var body: some View {
-        MokoAnimatedBackdrop()
+        MokoColor.surface
+    }
+}
+
+struct MokoHandwrittenRevealText: View {
+    let text: String
+    let size: CGFloat
+    let color: Color
+
+    // The phone setting shows the complete word without motion when needed.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    // This reveals the readable handwritten word from left to right.
+    @State private var progress: CGFloat = 0
+
+    var body: some View {
+        Text(text)
+            .font(.custom("Noteworthy-Bold", size: size, relativeTo: .largeTitle))
+            .foregroundStyle(color)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .mask(HandwritingRevealMask(progress: progress))
+            .accessibilityLabel(text)
+            // .task starts the visible reveal once the word is on screen.
+            .task(id: reduceMotion) {
+                if reduceMotion {
+                    progress = 1
+                    return
+                }
+
+                progress = 0
+                try? await Task.sleep(for: .milliseconds(120))
+                guard !Task.isCancelled else { return }
+                withAnimation(MokoMotion.handwritingDraw) {
+                    progress = 1
+                }
+            }
+    }
+}
+
+private struct HandwritingRevealMask: Shape {
+    var progress: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let visibleWidth = rect.width * min(max(progress, 0), 1)
+        return Path(CGRect(x: rect.minX, y: rect.minY, width: visibleWidth, height: rect.height))
     }
 }
 
@@ -212,9 +239,9 @@ struct MokoSlideControl: View {
     @State private var mediumTick = 0
     @State private var successTick = 0
 
-    private var trackHeight: CGFloat { Theme.Control.trackHeight }
-    private var knobSize: CGFloat { Theme.Control.knob }
-    private var knobInset: CGFloat { Theme.Control.knobInset }
+    private var trackHeight: CGFloat { MokoLayout.Control.trackHeight }
+    private var knobSize: CGFloat { MokoLayout.Control.knob }
+    private var knobInset: CGFloat { MokoLayout.Control.knobInset }
 
     var body: some View {
         GeometryReader { geo in
@@ -252,7 +279,7 @@ struct MokoSlideControl: View {
     private func track(maxTravel: CGFloat) -> some View {
         ZStack(alignment: .leading) {
             Capsule()
-                .fill(flashToTint ? Theme.Colors.accentBlueTint : Theme.Colors.accentBlue)
+                .fill(flashToTint ? MokoColor.skyTint : MokoColor.sky)
 
             // Fill behind the knob while it moves.
             Rectangle()
@@ -260,7 +287,7 @@ struct MokoSlideControl: View {
                 .frame(width: knobInset + travel + knobSize)
 
             Text(label)
-                .mokoText(Theme.Typeface.slider)
+                .mokoText(MokoFont.Typeface.slider)
                 .foregroundStyle(.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
@@ -271,18 +298,18 @@ struct MokoSlideControl: View {
             HStack(spacing: 2) {
                 ForEach(0..<3, id: \.self) { _ in
                     Image(systemName: "chevron.right")
-                        .font(.system(size: Theme.Control.chevronSize, weight: .bold))
+                        .font(.system(size: MokoLayout.Control.chevronSize, weight: .bold))
                 }
             }
             .foregroundStyle(Color.white.opacity(0.35))
             .frame(maxWidth: .infinity, alignment: .trailing)
-            .padding(.trailing, Theme.Space.s3)
+            .padding(.trailing, MokoLayout.Space.s3)
             .opacity(state == .dragging || state == .ready ? 1 : 0)
             .allowsHitTesting(false)
 
             // Inset top highlight.
             Capsule()
-                .strokeBorder(Color.white.opacity(0.18), lineWidth: Theme.Line.hair)
+                .strokeBorder(Color.white.opacity(0.18), lineWidth: MokoLayout.Line.hair)
         }
         .frame(height: trackHeight)
         .clipShape(Capsule())
@@ -297,24 +324,21 @@ struct MokoSlideControl: View {
     private var knob: some View {
         ZStack {
             Circle()
-                .fill(Theme.Colors.surfaceWhite)
+                .fill(MokoColor.surface)
                 .frame(width: knobSize, height: knobSize)
                 .overlay {
                     Circle()
-                        .strokeBorder(Theme.Colors.strokeInk.opacity(0.10),
-                                      lineWidth: Theme.Line.hair)
+                        .strokeBorder(MokoColor.night.opacity(0.10),
+                                      lineWidth: MokoLayout.Line.hair)
                 }
-                .shadow(color: Theme.Elevation.knobColor,
-                        radius: Theme.Elevation.knobRadius,
-                        x: 0, y: Theme.Elevation.knobOffset)
 
             Image(systemName: isGlyphChecked ? "checkmark" : "arrow.right")
                 .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Theme.Colors.accentBlue)
+                .foregroundStyle(MokoColor.sky)
                 .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
         }
         .frame(width: knobSize, height: knobSize)
-        .animation(Theme.Motion.glyphSwap, value: isGlyphChecked)
+        .animation(MokoMotion.glyphSwap, value: isGlyphChecked)
         .accessibilityHidden(true)
     }
 
@@ -338,7 +362,7 @@ struct MokoSlideControl: View {
                 let raw = dragStart + value.translation.width
                 travel = rubberBanded(raw, maxTravel: maxTravel)
 
-                let reached = travel >= maxTravel * Theme.Control.completionThreshold
+                let reached = travel >= maxTravel * MokoLayout.Control.completionThreshold
                 if reached {
                     if state != .ready {
                         state = .ready
@@ -353,12 +377,12 @@ struct MokoSlideControl: View {
             .onEnded { _ in
                 guard state != .completing else { return }
 
-                if travel >= maxTravel * Theme.Control.completionThreshold {
+                if travel >= maxTravel * MokoLayout.Control.completionThreshold {
                     complete(maxTravel: maxTravel)
                 } else {
                     state = .idle
                     lastHapticStep = 0
-                    withAnimation(reduceMotion ? nil : Theme.Motion.snapBack) {
+                    withAnimation(reduceMotion ? nil : MokoMotion.snapBack) {
                         travel = 0
                     }
                 }
@@ -378,7 +402,7 @@ struct MokoSlideControl: View {
             return
         }
 
-        state = travel >= maxTravel * Theme.Control.completionThreshold ? .ready : .dragging
+        state = travel >= maxTravel * MokoLayout.Control.completionThreshold ? .ready : .dragging
 
         if state == .ready {
             complete(maxTravel: maxTravel)
@@ -390,7 +414,7 @@ struct MokoSlideControl: View {
         state = .completing
         successTick += 1
 
-        withAnimation(reduceMotion ? nil : Theme.Motion.snapToEnd) {
+        withAnimation(reduceMotion ? nil : MokoMotion.snapToEnd) {
             travel = maxTravel
         }
 
@@ -402,9 +426,9 @@ struct MokoSlideControl: View {
         // Track flashes accent → tint → accent over 240ms, then the card swaps.
         // `Task` lets us wait without freezing the screen; `Task.sleep` is the wait.
         Task {
-            withAnimation(Theme.Motion.flash) { flashToTint = true }
+            withAnimation(MokoMotion.flash) { flashToTint = true }
             try? await Task.sleep(for: .milliseconds(120))
-            withAnimation(Theme.Motion.flash) { flashToTint = false }
+            withAnimation(MokoMotion.flash) { flashToTint = false }
             try? await Task.sleep(for: .milliseconds(120))
             onComplete()
         }
@@ -436,7 +460,7 @@ struct MokoSlideControl: View {
     /// Starts a slow glow that repeats forever while the slider is waiting.
     private func startBreathing() {
         guard !reduceMotion else { return }
-        withAnimation(Theme.Motion.breath.repeatForever(autoreverses: true)) {
+        withAnimation(MokoMotion.breath.repeatForever(autoreverses: true)) {
             breath = true
         }
     }
@@ -452,29 +476,29 @@ struct MokoRadarChart: View {
 
     var body: some View {
         GeometryReader { geo in
-            let radius = min(geo.size.width, geo.size.height) / 2 - Theme.Line.data
+            let radius = min(geo.size.width, geo.size.height) / 2 - MokoLayout.Line.data
             let center = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
 
             ZStack {
                 // Outer/inner rings use different theme chart colors for a 2-3 color look.
                 ForEach(Array(ringFactors.enumerated()), id: \.offset) { idx, factor in
                     diamond(center: center, radius: radius * factor)
-                        .stroke(idx == ringFactors.count - 1 ? Theme.Colors.dataViolet : Theme.Colors.dataGrid, lineWidth: Theme.Line.data)
+                        .stroke(idx == ringFactors.count - 1 ? MokoColor.sky : MokoColor.skyTint, lineWidth: MokoLayout.Line.data)
                 }
 
                 axes(center: center, radius: radius)
-                    .stroke(Theme.Colors.dataGrid, lineWidth: Theme.Line.data)
+                    .stroke(MokoColor.skyTint, lineWidth: MokoLayout.Line.data)
 
                 dataPolygon(center: center, radius: radius)
-                    .fill(Theme.Colors.dataViolet.opacity(0.28))
+                    .fill(MokoColor.sky.opacity(0.28))
 
                 dataPolygon(center: center, radius: radius)
-                    .stroke(Theme.Colors.dataVioletDeep,
-                            style: StrokeStyle(lineWidth: Theme.Line.data, lineJoin: .round))
+                    .stroke(MokoColor.nightMuted,
+                            style: StrokeStyle(lineWidth: MokoLayout.Line.data, lineJoin: .round))
 
                 ForEach(Array(vertexPoints(center: center, radius: radius).enumerated()), id: \.offset) { idx, point in
                     // Vertex dots cycle theme chart colors so the graph shows 2-3 colors.
-                    let dotColors = [Theme.Colors.dataVioletDeep, Theme.Colors.dataViolet, Theme.Colors.chartTertiary, Theme.Colors.dataVioletDeep]
+                    let dotColors = [MokoColor.nightMuted, MokoColor.sky, MokoColor.sunshine, MokoColor.nightMuted]
                     Circle()
                         .fill(dotColors[idx % dotColors.count])
                         .frame(width: 4, height: 4)
@@ -553,7 +577,7 @@ struct MokoBarChart: View {
                     let isLast = index == count - 1
                     let emphasis: CGFloat = isLast ? 2 : 0
                     // Mix 2-3 theme chart colors so each theme's graph feels distinct.
-                    let fillColor: Color = isLast ? Theme.Colors.dataVioletDeep : (index % 2 == 0 ? Theme.Colors.dataViolet : Theme.Colors.chartTertiary)
+                    let fillColor: Color = isLast ? MokoColor.nightMuted : (index % 2 == 0 ? MokoColor.sky : MokoColor.sunshine)
 
                     RoundedRectangle(cornerRadius: barWidth / 2, style: .continuous)
                         .fill(fillColor)
@@ -586,7 +610,6 @@ struct MokoBarChart: View {
 // ==========================================================================
 
 
-// A short nickname so we can write `Theme.Colors` instead of `MokoScreenTheme.Colors`.
 
 /// Component-internal metrics. Not screen tokens: they describe one view's
 /// construction, not a design decision the rest of the app shares.
@@ -607,83 +630,28 @@ private enum Metric {
 
 // MARK: - Hero (§3)
 
-/// 178pt sage gradient with the bush and leaf strokes, 42pt bottom corners, and
-/// an avatar that overlaps the seam by half its height without being clipped.
+/// A flat Sky header with an avatar that peeks over its bottom edge.
 struct MokoProfileHero<Avatar: View>: View {
     let title: String
     let onClose: () -> Void
     let onOverflow: () -> Void
-    /// Height of the hero gradient band. Defaults to `Theme.Size.hero`; use
+    /// Height of the hero gradient band. Defaults to `MokoLayout.Size.hero`; use
     /// `heroLarge` for the bigger, brighter profile section.
-    var height: CGFloat = Theme.Size.hero
+    var height: CGFloat = MokoLayout.Size.hero
     /// Size of the avatar that overlaps the hero's bottom edge.
-    var avatarSize: CGFloat = Theme.Size.avatarLarge
+    var avatarSize: CGFloat = MokoLayout.Size.avatarLarge
     // @ViewBuilder lets the caller pass in any view (here, the avatar) using `{ ... }`.
     @ViewBuilder var avatar: () -> Avatar
 
-    // The active MOKO theme lets the banner stay soft instead of neon in dark mode.
-    @Environment(\.mokoTheme) private var theme
-
     var body: some View {
         ZStack {
-            // A themed gradient keeps the banner calm in light mode and muted in dark mode.
-            LinearGradient(
-                colors: bannerColors,
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-
-            GeometryReader { geo in
-                // Large soft glows add depth without using hard neon fills.
-                Circle()
-                    .fill(theme.colors.inverseText.opacity(theme.isDark ? 0.06 : 0.10))
-                    .frame(width: 260, height: 260)
-                    .blur(radius: 4)
-                    .offset(x: geo.size.width - 220, y: -90)
-
-                Circle()
-                    .fill(theme.colors.ctaAccent.opacity(theme.isDark ? 0.08 : 0.10))
-                    .frame(width: 210, height: 210)
-                    .blur(radius: 4)
-                    .offset(x: -80, y: geo.size.height - 130)
-
-                VectorBushShape()
-                    .stroke(bannerVectorColor, lineWidth: Theme.Line.data)
-                    .frame(width: 220, height: 142)
-                    .rotationEffect(.degrees(-6))
-                    .offset(x: -70, y: geo.size.height - 142 + 34)
-
-                VectorLeafShape()
-                    .stroke(bannerVectorColor, lineWidth: Theme.Line.data)
-                    .frame(width: 150, height: 69)
-                    .rotationEffect(.degrees(14))
-                    .offset(x: geo.size.width - 60, y: 34)
-
-                // Small dots and sparkles read as quiet theme texture.
-                ForEach(0..<7, id: \.self) { index in
-                    Circle()
-                        .fill(theme.colors.inverseText.opacity(theme.isDark ? 0.10 : 0.14))
-                        .frame(width: index.isMultiple(of: 2) ? 5 : 7)
-                        .offset(
-                            x: bannerDotOffset(index: index, width: geo.size.width),
-                            y: bannerDotOffset(index: index, height: geo.size.height)
-                        )
-                }
-
-                Image(systemName: "sparkle")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(theme.colors.inverseText.opacity(theme.isDark ? 0.22 : 0.28))
-                    .rotationEffect(.degrees(18))
-                    .offset(x: geo.size.width - 96, y: 92)
-            }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+            MokoColor.sky
         }
         .frame(height: height)
         .clipShape(
             UnevenRoundedRectangle(
-                bottomLeadingRadius: Theme.Radius.hero,
-                bottomTrailingRadius: Theme.Radius.hero,
+                bottomLeadingRadius: MokoLayout.Radius.hero,
+                bottomTrailingRadius: MokoLayout.Radius.hero,
                 style: .continuous
             )
         )
@@ -695,48 +663,22 @@ struct MokoProfileHero<Avatar: View>: View {
         }
     }
 
-    /// Dark themes use deep muted tones; light themes keep the brighter MOKO accent.
-    private var bannerColors: [Color] {
-        if theme.isDark {
-            return [
-                theme.colors.elevatedCardBackground,
-                theme.colors.cardSurface,
-                theme.colors.secondaryBackground
-            ]
-        }
-        return [Theme.Colors.heroTop, Theme.Colors.heroMid, Theme.Colors.heroBottom]
-    }
-
-    private var bannerVectorColor: Color {
-        theme.isDark ? theme.colors.secondaryText.opacity(0.34) : Theme.Colors.heroVectorBush
-    }
-
-    private func bannerDotOffset(index: Int, width: CGFloat) -> CGFloat {
-        let positions: [CGFloat] = [28, 72, 118, 166, 205, 242, 274]
-        return positions[index % positions.count]
-    }
-
-    private func bannerDotOffset(index: Int, height: CGFloat) -> CGFloat {
-        let positions: [CGFloat] = [48, 88, 128, 66, 104, 76, 118]
-        return positions[index % positions.count].scaled(by: height / 240)
-    }
-
     private var navigationRow: some View {
-        HStack(spacing: Theme.Space.s2) {
+        HStack(spacing: MokoLayout.Space.s2) {
             circleButton(symbol: "xmark", action: onClose, label: "Close profile")
 
             Spacer(minLength: 0)
 
             Text(title)
-                .mokoText(Theme.Typeface.cardTitle)
-                .foregroundStyle(theme.isDark ? theme.colors.primaryText : Theme.Colors.heroInk)
+                .mokoText(MokoFont.Typeface.cardTitle)
+                .foregroundStyle(MokoColor.night)
 
             Spacer(minLength: 0)
 
             circleButton(symbol: "ellipsis", action: onOverflow, label: "Edit profile")
         }
         .padding(.horizontal, Metric.navInset)
-        .padding(.top, Theme.Space.s2)
+        .padding(.top, MokoLayout.Space.s2)
     }
 
     private func circleButton(symbol: String,
@@ -745,9 +687,9 @@ struct MokoProfileHero<Avatar: View>: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.title3.weight(.semibold))
-                .foregroundStyle(theme.isDark ? theme.colors.primaryText : Theme.Colors.surfaceWhite)
+                .foregroundStyle(MokoColor.night)
                 .frame(width: Metric.navButton, height: Metric.navButton)
-                .background(Theme.Colors.heroButtonSurface, in: Circle())
+                .background(MokoColor.skyTint, in: Circle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
@@ -762,14 +704,12 @@ struct MokoProfileAvatar: View {
     let photoData: Data?
     /// Size of the circle. Defaults to the regular avatar size; use
     /// `avatarExtraLarge` for the bigger, brighter profile hero.
-    var size: CGFloat = Theme.Size.avatarLarge
+    var size: CGFloat = MokoLayout.Size.avatarLarge
 
     var body: some View {
         ZStack {
             Circle()
-                .fill(LinearGradient(colors: [Theme.Colors.avatarTop, Theme.Colors.avatarFill],
-                                     startPoint: .topLeading,
-                                     endPoint: .bottomTrailing))
+                .fill(MokoColor.sunshineTint)
 
             MokoCostumeAvatar(level: level,
                               photoData: photoData,
@@ -779,11 +719,8 @@ struct MokoProfileAvatar: View {
         }
         .frame(width: size, height: size)
         .clipShape(Circle())
-        .padding(Theme.Space.s1)
-        .background(Circle().fill(Theme.Colors.avatarRing))
-        .shadow(color: Theme.Elevation.avatarColor,
-                radius: Theme.Elevation.avatarRadius,
-                x: 0, y: Theme.Elevation.avatarOffset)
+        .padding(2)
+        .background(Circle().fill(MokoColor.night))
     }
 }
 
@@ -803,11 +740,10 @@ struct MokoLevelChip: View {
             Text("Level \(level)")
                 .font(.subheadline.weight(.semibold))
         }
-        .foregroundStyle(Theme.Colors.sage)
+        .foregroundStyle(MokoColor.skyTint)
         .padding(.horizontal, Metric.levelChipInset)
         .frame(minHeight: Metric.levelChipHeight)
-        .background(Theme.Colors.surfaceWhite, in: Capsule())
-        .shadow(color: Theme.Elevation.nearColor, radius: 4, y: 2)
+        .background(MokoColor.skyTint, in: Capsule())
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Level \(level)")
     }
@@ -838,12 +774,12 @@ struct MokoLevelProgressCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s3) {
+        VStack(alignment: .leading, spacing: MokoLayout.Space.s3) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 // The big number is the total XP, and it counts up with the rest of Profile.
                 Text(displayXP.formatted())
                     .font(.system(size: 54, weight: .bold, design: .rounded))
-                    .foregroundStyle(Theme.Colors.dataVioletDeep)
+                    .foregroundStyle(MokoColor.nightMuted)
                     .contentTransition(.numericText(value: Double(displayXP)))
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
@@ -851,9 +787,9 @@ struct MokoLevelProgressCard: View {
 
                 Text("XP")
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(Theme.Colors.textMuted)
+                    .foregroundStyle(MokoColor.nightMuted.opacity(0.75))
 
-                Spacer(minLength: Theme.Space.s2)
+                Spacer(minLength: MokoLayout.Space.s2)
 
                 MokoLevelChip(level: level)
             }
@@ -862,36 +798,36 @@ struct MokoLevelProgressCard: View {
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(Theme.Colors.dataVioletLight)
+                        .fill(MokoColor.sky.opacity(0.2))
 
                     Capsule()
-                        .fill(Theme.Colors.dataVioletDeep)
+                        .fill(MokoColor.nightMuted)
                         .frame(width: max(8, proxy.size.width * progress))
                 }
             }
             .frame(height: 12)
-            .animation(Theme.Motion.tap, value: displayLevelXP)
+            .animation(MokoMotion.tap, value: displayLevelXP)
             .accessibilityElement()
             .accessibilityLabel("Level \(level) progress")
             .accessibilityValue("\(displayLevelXP) of \(xpPerLevel) XP")
 
             HStack(alignment: .firstTextBaseline) {
                 Text("\(displayLevelXP) / \(xpPerLevel) XP")
-                    .mokoText(Theme.Typeface.caption)
-                    .foregroundStyle(Theme.Colors.textMuted)
+                    .mokoText(MokoFont.Typeface.caption)
+                    .foregroundStyle(MokoColor.nightMuted.opacity(0.75))
 
-                Spacer(minLength: Theme.Space.s2)
+                Spacer(minLength: MokoLayout.Space.s2)
 
                 Text(remainingXP == 0
                      ? "Ready for Level \(level + 1)"
                      : "\(remainingXP) XP to Level \(level + 1)")
-                    .mokoText(Theme.Typeface.caption)
-                    .foregroundStyle(Theme.Colors.dataVioletDeep)
+                    .mokoText(MokoFont.Typeface.caption)
+                    .foregroundStyle(MokoColor.nightMuted)
                     .multilineTextAlignment(.trailing)
             }
         }
-        .padding(Theme.Space.profileCard)
-        .mokoCard(fill: Theme.Colors.surfaceWhite)
+        .padding(MokoLayout.Space.profileCard)
+        .mokoCard(fill: MokoColor.surface)
         .accessibilityElement(children: .contain)
     }
 }
@@ -921,11 +857,11 @@ struct MokoStatsRow: View {
     private var columns: [GridItem] {
         dynamicTypeSize.isAccessibilitySize
             ? [GridItem(.flexible())]
-            : [GridItem(.adaptive(minimum: 104), spacing: Theme.Space.s3)]
+            : [GridItem(.adaptive(minimum: 104), spacing: MokoLayout.Space.s3)]
     }
 
     var body: some View {
-        LazyVGrid(columns: columns, spacing: Theme.Space.s3) {
+        LazyVGrid(columns: columns, spacing: MokoLayout.Space.s3) {
             ForEach(tiles) { tile in
                 MokoStatTile(stat: tile)
             }
@@ -937,8 +873,6 @@ private struct MokoStatTile: View {
     let stat: MokoStat
     // The icon's backing grows with its symbol when larger text is selected.
     @ScaledMetric(relativeTo: .body) private var iconSize = Metric.statPlate
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var showReflection = false
 
     var body: some View {
         Group {
@@ -956,7 +890,7 @@ private struct MokoStatTile: View {
     }
 
     private var tileContent: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s1) {
+        VStack(alignment: .leading, spacing: MokoLayout.Space.s1) {
             HStack(alignment: .top) {
                 Image(systemName: stat.symbol)
                     .font(.title3.weight(.semibold))
@@ -968,7 +902,7 @@ private struct MokoStatTile: View {
                 if stat.action != nil {
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(Theme.Colors.textBody)
+                        .foregroundStyle(MokoColor.nightMuted)
                         .accessibilityHidden(true)
                 }
             }
@@ -976,46 +910,24 @@ private struct MokoStatTile: View {
 
             Text(stat.value)
                 .font(.title2.weight(.bold))
-                .foregroundStyle(Theme.Colors.textTitle)
+                .foregroundStyle(MokoColor.night)
                 .fixedSize(horizontal: false, vertical: true)
 
             Text(stat.label)
                 .font(.footnote)
-                .foregroundStyle(Theme.Colors.textBody)
+                .foregroundStyle(MokoColor.nightMuted)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
         .padding(Metric.statFill)
-        .mokoCard(fill: stat.fill, radius: Theme.Radius.tile)
+        .mokoCard(fill: stat.fill, radius: MokoLayout.Radius.tile)
         .overlay {
             if stat.action != nil {
-                RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous)
-                    .stroke(Theme.Colors.ctaAccent.opacity(0.16), lineWidth: 1)
+                RoundedRectangle(cornerRadius: MokoLayout.Radius.tile, style: .continuous)
+                    .stroke(MokoColor.tangerine.opacity(0.16), lineWidth: 1)
             }
         }
-        // Subtle repeating reflection every ~4 seconds to hint the card is tappable.
-        .overlay {
-            if stat.action != nil, !reduceMotion {
-                TimelineView(.periodic(from: .now, by: 4)) { context in
-                    let t = context.date.timeIntervalSinceReferenceDate
-                    let phase = (t.truncatingRemainder(dividingBy: 4)) / 4
-                    GeometryReader { geo in
-                        LinearGradient(
-                            colors: [.clear, Color.white.opacity(0.20), .clear],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                        .rotationEffect(.degrees(18))
-                        .frame(width: geo.size.width * 0.35)
-                        .offset(x: -geo.size.width + (geo.size.width * 2.2) * phase)
-                        .blendMode(.softLight)
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
-                    .allowsHitTesting(false)
-                }
-            }
-        }
-        .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: MokoLayout.Radius.tile, style: .continuous))
     }
 }
 
@@ -1038,15 +950,15 @@ struct MokoSegmented: View {
                     Text(title)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(selection == index
-                                         ? Theme.Colors.textOnBrand
-                                         : Theme.Colors.textBody)
+                                         ? MokoColor.night
+                                         : MokoColor.nightMuted)
                         .padding(.horizontal, 9)
                         .padding(.vertical, 4)
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .background {
                             if selection == index {
                                 Capsule()
-                                    .fill(Theme.Colors.ctaAccent)
+                                    .fill(MokoColor.tangerine)
                             }
                         }
                         .contentShape(Capsule())
@@ -1057,11 +969,11 @@ struct MokoSegmented: View {
             }
         }
         .padding(3)
-        .background(Theme.Colors.surfaceLavender,
+        .background(MokoColor.skyTint,
                     in: RoundedRectangle(cornerRadius: 11, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .stroke(Theme.Colors.borderSubtle, lineWidth: 1)
+                .stroke(MokoColor.skyTint, lineWidth: 1)
         )
         .accessibilityElement(children: .contain)
     }
@@ -1080,7 +992,6 @@ struct MokoWeekBars: View {
     let peak: Int
     var barHeight: CGFloat = Metric.weekBarHeight
 
-    @Environment(\.mokoTheme) private var theme
 
     var body: some View {
         VStack(spacing: 6) {
@@ -1089,7 +1000,7 @@ struct MokoWeekBars: View {
                 VStack {
                     ForEach(0..<3, id: \.self) { _ in
                         Rectangle()
-                            .fill(theme.colors.chartGrid.opacity(theme.isDark ? 0.7 : 0.5))
+                            .fill(MokoColor.skyTint.opacity(0.5))
                             .frame(height: 1)
                         Spacer()
                     }
@@ -1115,12 +1026,12 @@ struct MokoWeekBars: View {
         let base = RoundedRectangle(cornerRadius: Metric.weekBarRadius, style: .continuous)
         if isPeak {
             base
-                .fill(theme.colors.chartPrimary)
+                .fill(MokoColor.nightMuted)
         } else {
             base
-                .fill(theme.colors.chartSecondary.opacity(theme.isDark ? 0.55 : 0.35))
+                .fill(MokoColor.sky.opacity(0.35))
                 .overlay {
-                    base.stroke(theme.colors.chartSecondary.opacity(0.45), lineWidth: 1)
+                    base.stroke(MokoColor.sky.opacity(0.45), lineWidth: 1)
                 }
         }
     }
@@ -1139,23 +1050,23 @@ struct MokoAchievementChip: View {
     @ScaledMetric(relativeTo: .body) private var iconSize = Metric.chipPlate
 
     var body: some View {
-        VStack(spacing: Theme.Space.s2) {
+        VStack(spacing: MokoLayout.Space.s2) {
             Image(systemName: locked ? "lock" : symbol)
                 .font(.title2.weight(.semibold))
-                .foregroundStyle(locked ? Theme.Colors.textBody : tint)
+                .foregroundStyle(locked ? MokoColor.nightMuted : tint)
                 .frame(width: iconSize, height: iconSize)
-                .background(locked ? Theme.Colors.lockedSurface : plate, in: Circle())
+                .background(locked ? MokoColor.skyTint : plate, in: Circle())
 
             Text(title)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(locked ? Theme.Colors.textBody : Theme.Colors.textTitle)
+                .foregroundStyle(locked ? MokoColor.nightMuted : MokoColor.night)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, minHeight: 88)
-        .padding(Theme.Space.s3)
-        .mokoCard(fill: locked ? Theme.Colors.lockedSurface : Theme.Colors.surfaceWhite,
-                  radius: Theme.Radius.chip,
+        .padding(MokoLayout.Space.s3)
+        .mokoCard(fill: locked ? MokoColor.skyTint : MokoColor.surface,
+                  radius: MokoLayout.Radius.chip,
                   lift: !locked)
     }
 }
@@ -1167,23 +1078,23 @@ struct MokoSettingsLabelStyle: LabelStyle {
     @ScaledMetric(relativeTo: .body) private var iconSize = Metric.settingPlate
 
     func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: Theme.Space.s4) {
+        HStack(spacing: MokoLayout.Space.s4) {
             configuration.icon
                 .font(.title3.weight(.semibold))
-                .foregroundStyle(isDestructive ? Theme.Colors.error : Theme.Colors.ctaAccent)
+                .foregroundStyle(isDestructive ? MokoColor.error : MokoColor.tangerine)
                 .frame(width: iconSize, height: iconSize)
                 .background(
-                    isDestructive ? Theme.Colors.error.opacity(0.12) : Theme.Colors.surfaceLavender,
+                    isDestructive ? MokoColor.error.opacity(0.12) : MokoColor.skyTint,
                     in: RoundedRectangle(cornerRadius: Metric.settingPlateRadius, style: .continuous)
                 )
                 .accessibilityHidden(true)
 
             configuration.title
                 .font(.headline)
-                .foregroundStyle(isDestructive ? Theme.Colors.error : Theme.Colors.textTitle)
+                .foregroundStyle(isDestructive ? MokoColor.error : MokoColor.night)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.vertical, Theme.Space.s1)
+        .padding(.vertical, MokoLayout.Space.s1)
     }
 }
 
@@ -1195,19 +1106,19 @@ struct MokoSettingRow: View {
     let title: String
 
     var body: some View {
-        HStack(spacing: Theme.Space.s3) {
+        HStack(spacing: MokoLayout.Space.s3) {
             Label(title, systemImage: symbol)
                 .labelStyle(MokoSettingsLabelStyle())
 
-            Spacer(minLength: Theme.Space.s2)
+            Spacer(minLength: MokoLayout.Space.s2)
 
             Image(systemName: "chevron.right")
                 .font(.body.weight(.semibold))
-                .foregroundStyle(Theme.Colors.textBody)
+                .foregroundStyle(MokoColor.nightMuted)
                 .accessibilityHidden(true)
         }
-        .padding(.horizontal, Theme.Space.s4)
-        .padding(.vertical, Theme.Space.s2)
+        .padding(.horizontal, MokoLayout.Space.s4)
+        .padding(.vertical, MokoLayout.Space.s2)
         .frame(minHeight: 72)
         .contentShape(Rectangle())
     }
@@ -1219,11 +1130,10 @@ struct MokoSettingRow: View {
 
 
 struct MokoSkeletonView: View {
-    var style: MokoScreenTheme.TextStyle = MokoScreenTheme.Typeface.body
+    var style: MokoTextStyle = MokoFont.Typeface.body
     var lines: Int = 2
-    var cornerRadius: CGFloat = MokoScreenTheme.Radius.card
+    var cornerRadius: CGFloat = MokoLayout.Radius.card
 
-    @Environment(\.mokoTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isVisible = false
 
@@ -1231,7 +1141,7 @@ struct MokoSkeletonView: View {
         VStack(alignment: .leading, spacing: style.size * 0.3) {
             ForEach(0..<max(1, lines)) { _ in
                 RoundedRectangle(cornerRadius: min(cornerRadius, style.leading * 0.35), style: .continuous)
-                    .fill(theme.colors.cardSurface.opacity(0.55))
+                    .fill(MokoColor.surface.opacity(0.55))
                     .frame(height: style.leading, alignment: .leading)
             }
         }
@@ -1251,8 +1161,7 @@ struct MokoSkeletonView: View {
 }
 
 #Preview {
-    MokoSkeletonView(style: MokoScreenTheme.Typeface.body, lines: 2)
-        .mokoThemeRoot()
+    MokoSkeletonView(style: MokoFont.Typeface.body, lines: 2)
 }
 
 // ==========================================================================
@@ -1280,7 +1189,7 @@ struct MokoAuthField: View {
             // Small picture so the field is readable at a glance.
             Image(systemName: icon)
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(MokoAuthPalette.ink.opacity(0.55))
+                .foregroundStyle(MokoColor.night.opacity(0.55))
                 .frame(width: 20)
 
             // The real input. SecureField hides the letters.
@@ -1292,7 +1201,7 @@ struct MokoAuthField: View {
                 }
             }
             .font(.system(size: 16, weight: .medium, design: .rounded))
-            .foregroundStyle(MokoAuthPalette.ink)
+            .foregroundStyle(MokoColor.night)
             .keyboardType(icon == "envelope.fill" ? .emailAddress : .default)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
@@ -1305,7 +1214,7 @@ struct MokoAuthField: View {
         .overlay {
             // The outline gets darker while the user is typing here.
             Capsule().strokeBorder(
-                isFocused ? MokoAuthPalette.ink.opacity(0.7) : MokoAuthPalette.border,
+                isFocused ? MokoColor.night.opacity(0.7) : MokoColor.skyTint,
                 lineWidth: 1.5
             )
         }
@@ -1319,7 +1228,7 @@ struct MokoAuthField: View {
         MokoAuthField(icon: "lock.fill", placeholder: "Password", text: .constant(""), isSecure: true)
     }
     .padding()
-    .background(MokoAuthPalette.mintLight)
+    .background(MokoColor.skyTint)
 }
 
 // ==========================================================================
@@ -1335,14 +1244,13 @@ struct MokoInlineLoader: View {
     // Optional tint override; when nil uses the active theme's primary/accent.
     var tint: Color? = nil
 
-    @Environment(\.mokoTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Group {
             if reduceMotion {
                 ProgressView()
-                    .tint(tint ?? theme.colors.primary)
+                    .tint(tint ?? MokoColor.sky)
                     .scaleEffect(max(0.6, size / 44))
             } else if let animation = MokoAnimationManager.shared.inlineLoader ?? MokoAnimationAssets.inlineLoaderAnimation {
                 LottieView(animation: animation)
@@ -1352,10 +1260,10 @@ struct MokoInlineLoader: View {
                         view.shouldRasterizeWhenIdle = true
                     }
                     .play()
-                    .colorMultiply(tint ?? theme.colors.primary)
+                    .colorMultiply(tint ?? MokoColor.sky)
             } else {
                 ProgressView()
-                    .tint(tint ?? theme.colors.primary)
+                    .tint(tint ?? MokoColor.sky)
             }
         }
         .frame(width: size, height: size)
@@ -1407,9 +1315,7 @@ struct MokoLoadingView: View {
 
             ZStack {
 
-                LinearGradient(colors: [MokoScreenTheme.Colors.canvasTop,
-                                        MokoScreenTheme.Colors.canvasBottom],
-                               startPoint: .top, endPoint: .bottom)
+                MokoColor.surface
 
                 MokoCapybara(faceOpacity: 1, isIdle: idle)
                     .frame(width: side, height: side)
@@ -1430,8 +1336,8 @@ struct MokoLoadingView: View {
                     if let message {
 
                         Text(message)
-                            .mokoText(MokoScreenTheme.Typeface.body)
-                            .foregroundStyle(MokoScreenTheme.Colors.textBody)
+                            .mokoText(MokoFont.Typeface.body)
+                            .foregroundStyle(MokoColor.nightMuted)
 
                     }
 
@@ -1474,7 +1380,7 @@ private struct PulsingDot: View {
 
     var body: some View {
         Circle()
-            .fill(MokoScreenTheme.Colors.dataVioletDeep)
+            .fill(MokoColor.nightMuted)
             .frame(width: 11, height: 11)
             .scaleEffect(on ? 1 : 0.6)
             .opacity(on ? 1 : 0.5)
@@ -1851,7 +1757,7 @@ enum MokoAnimation: String, CaseIterable {
         case .breathing, .brickBreathing:
             return Color(hex: 0x365948) // forest green
         case .loading2:
-            return MokoScreenTheme.Colors.dataVioletDeep
+            return MokoColor.nightMuted
         case .grounding:
             return Color(hex: 0x2F4C43) // teal-green
         case .guidedImagery:
@@ -1974,7 +1880,7 @@ extension View {
                     MokoLottieView(animation: item)
                         .frame(height: 140)
                         .background(
-                            MokoScreenTheme.Colors.surfaceLavender
+                            MokoColor.skyTint
                         )
                         .clipShape(
                             RoundedRectangle(cornerRadius: 16)
@@ -2042,34 +1948,24 @@ struct CompletionCard: View {
     var body: some View {
         VStack(spacing: 14) {
             // Mascot celebration mood
-            MokoMascot(mood: .celebrate, size: 120)
+            MokoMascot(mood: .cheer, size: 120)
 
             Text(title)
                 .font(.title2.bold())
-                .foregroundStyle(MokoScreenTheme.Colors.textTitle)
+                .foregroundStyle(MokoColor.night)
 
             Text(message)
                 .font(.body)
-                .foregroundStyle(MokoScreenTheme.Colors.textMuted)
+                .foregroundStyle(MokoColor.nightMuted.opacity(0.75))
                 .multilineTextAlignment(.center)
 
-            Button(action: onContinue) {
-                Text(button)
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-                    .background(MokoScreenTheme.Colors.dataVioletDeep, in: Capsule())
-            }
-            .buttonStyle(MokoPressStyle())
-            .padding(.top, 6)
+            MokoPrimaryButton(title: button, action: onContinue)
+                .padding(.top, 6)
         }
         .padding(24)
-        .background(MokoScreenTheme.Colors.surfaceWhite, in: RoundedRectangle(cornerRadius: 28))
-        .shadow(
-            color: Color.black.opacity(0.18),
-            radius: 24,
-            y: 10
+        .background(
+            MokoColor.surface,
+            in: RoundedRectangle(cornerRadius: MokoLayout.cardRadius, style: .continuous)
         )
     }
 }
@@ -2124,7 +2020,7 @@ struct MokoCompletionAnimation: View {
         ZStack {
             ForEach(0..<2, id: \.self) { i in
                 Circle()
-                    .stroke(MokoScreenTheme.Colors.dataViolet.opacity(0.4), lineWidth: 2)
+                    .stroke(MokoColor.sky.opacity(0.4), lineWidth: 2)
                     .frame(width: ringDiameter, height: ringDiameter)
                     .scaleEffect(animate ? 1.6 : 0.8)
                     .opacity(animate ? 0 : 1)
@@ -2134,7 +2030,7 @@ struct MokoCompletionAnimation: View {
                     )
             }
             Circle()
-                .fill(MokoScreenTheme.Colors.dataViolet.opacity(0.2))
+                .fill(MokoColor.sky.opacity(0.2))
                 .frame(width: ringDiameter, height: ringDiameter)
         }
         .onAppear {
@@ -2201,9 +2097,9 @@ struct CelebrationOverlay: View {
 
         let count = style == .confetti ? 70 : 14
         let palette: [Color] = [
-            MokoScreenTheme.Colors.dataVioletDeep,
-            MokoScreenTheme.Colors.dataViolet,
-            MokoScreenTheme.Colors.surfaceLavender,
+            MokoColor.nightMuted,
+            MokoColor.sky,
+            MokoColor.skyTint,
             Color(hex: 0x7C3AED),  // vibrant violet
             Color(hex: 0x10B981),  // mint
         ]
@@ -2358,13 +2254,13 @@ struct ScoreReveal: View {
             // Large average number with numeric text transition
             Text("\(average)")
                 .font(.system(size: 64, weight: .heavy, design: .rounded))
-                .foregroundStyle(MokoScreenTheme.Colors.textTitle)
+                .foregroundStyle(MokoColor.night)
                 .contentTransition(.numericText(value: Double(average)))
                 .animation(MokoMotion.snappy, value: average)
 
             Text("Average Score")
                 .font(.caption)
-                .foregroundStyle(MokoScreenTheme.Colors.textMuted)
+                .foregroundStyle(MokoColor.nightMuted.opacity(0.75))
 
             Divider()
                 .padding(.vertical, 8)
@@ -2374,17 +2270,17 @@ struct ScoreReveal: View {
                 HStack(spacing: 4) {
                     Text("Compared to yesterday")
                         .font(.caption)
-                        .foregroundStyle(MokoScreenTheme.Colors.textMuted)
+                        .foregroundStyle(MokoColor.nightMuted.opacity(0.75))
 
                     Spacer(minLength: 8)
 
                     Text(comparison >= 0 ? "+\(comparison)" : "\(comparison)")
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(comparison >= 0 ? MokoScreenTheme.Colors.scoreExcellent : MokoScreenTheme.Colors.error)
+                        .foregroundStyle(comparison >= 0 ? MokoColor.sky : MokoColor.error)
 
                     Text("points")
                         .font(.caption)
-                        .foregroundStyle(MokoScreenTheme.Colors.textMuted)
+                        .foregroundStyle(MokoColor.nightMuted.opacity(0.75))
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -2404,19 +2300,19 @@ struct ScoreReveal: View {
                     if xp > 0 {
                         Text("+\(xp) XP")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(MokoScreenTheme.Colors.dataVioletDeep)
+                            .foregroundStyle(MokoColor.nightMuted)
                             .padding(.horizontal, 10)
                             .frame(height: 26)
-                            .background(MokoScreenTheme.Colors.surfaceLavender, in: Capsule())
+                            .background(MokoColor.skyTint, in: Capsule())
                     }
 
                     if streak > 0 {
                         Text("\(streak)-day streak")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(MokoScreenTheme.Colors.dataVioletDeep)
+                            .foregroundStyle(MokoColor.nightMuted)
                             .padding(.horizontal, 10)
                             .frame(height: 26)
-                            .background(MokoScreenTheme.Colors.surfaceLavender, in: Capsule())
+                            .background(MokoColor.skyTint, in: Capsule())
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -2430,14 +2326,14 @@ struct ScoreReveal: View {
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
                         .frame(height: 52)
-                        .background(MokoScreenTheme.Colors.dataVioletDeep, in: Capsule())
+                        .background(MokoColor.nightMuted, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .padding(.top, 4)
             }
         }
         .padding(24)
-        .background(MokoScreenTheme.Colors.surfaceWhite, in: RoundedRectangle(cornerRadius: 22))
+        .background(MokoColor.surface, in: RoundedRectangle(cornerRadius: 22))
         .sensoryFeedback(.increase, trigger: tick)
         .task {
             if !reduceMotion {
@@ -2482,7 +2378,7 @@ struct StatBarRow: View {
         HStack(spacing: 12) {
             Text(stat.title)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(MokoScreenTheme.Colors.textTitle)
+                .foregroundStyle(MokoColor.night)
                 .frame(width: 84, alignment: .leading)
 
             GeometryReader { g in
@@ -2504,7 +2400,7 @@ struct StatBarRow: View {
                 .contentTransition(.numericText())
                 .animation(MokoMotion.snappy, value: fill)
                 .frame(width: 76, alignment: .trailing)
-                .foregroundStyle(value == nil ? MokoScreenTheme.Colors.textMuted : stat.color)
+                .foregroundStyle(value == nil ? MokoColor.nightMuted.opacity(0.75) : stat.color)
                 .accessibilityLabel(value == nil ? "No evidence for \(stat.title)" : "\(stat.title) \(value ?? 0)")
         }
     }
@@ -2519,7 +2415,7 @@ struct StatBarRow: View {
     ])
         .padding()
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(MokoScreenTheme.Colors.canvasTop)
+        .background(MokoColor.surface)
 }
 
 // ==========================================================================
@@ -2574,5 +2470,196 @@ struct MokoTickCompleteView: View {
         MokoLottieView(animation: .successCheck)
             .frame(width: size, height: size)
             .accessibilityHidden(true)
+    }
+}
+
+// ==========================================================================
+// MARK: - Moko Playful redesign components (2026-12)
+// ==========================================================================
+
+// MARK: - The hand-drawn wave edge
+
+/// A smooth wave that trims the bottom of a Sky or Sunshine top band.
+/// The bottom edge of the shape is the wave; the top is flat.
+struct MokoWave: Shape {
+    /// How high the wave peaks above the flat bottom of the band.
+    var amplitude: CGFloat = 16
+    /// How far one full wave stretches.
+    var wavelength: CGFloat = 180
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let height = rect.height
+
+        // The wave goes up and down like a little hand-drawn mark.
+        func topY(at x: CGFloat) -> CGFloat {
+            height / 2 - amplitude * sin((x / wavelength) * .pi * 2)
+        }
+
+        path.move(to: CGPoint(x: rect.minX, y: topY(at: rect.minX)))
+        var x = rect.minX
+        var y = topY(at: x)
+        let step = wavelength / 8
+        while x < rect.maxX {
+            let nextX = min(x + step, rect.maxX)
+            let nextY = topY(at: nextX)
+            let dx = nextX - x
+            let dy = nextY - y
+            let length = max(0.01, (dx * dx + dy * dy).squareRoot())
+            let nx = -dy / length * amplitude * 0.5
+            let ny = dx / length * amplitude * 0.5
+            path.addCurve(
+                to: CGPoint(x: nextX, y: nextY),
+                control1: CGPoint(x: x + nx, y: y + ny),
+                control2: CGPoint(x: nextX - nx, y: nextY - ny)
+            )
+            x = nextX
+            y = nextY
+        }
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// A Sky or Sunshine top band whose bottom edge is a hand-drawn wave.
+/// Welcome, reinforcement, loader and celebration screens use this.
+struct MokoWaveBand: View {
+    /// The colour of the band: Sky or Sunshine from the playful palette.
+    var color: Color = MokoColor.sky
+    /// How tall the band is before the wave trims it.
+    var height: CGFloat = 650
+
+    var body: some View {
+        ZStack {
+            MokoWave(amplitude: 30, wavelength: 200)
+                .fill(color)
+                // Flip the filled shape so the colour sits above the wavy edge.
+                .scaleEffect(y: -1)
+                .frame(height: height)
+        }
+    }
+}
+
+#Preview{
+    MokoWaveBand()
+}
+// MARK: - The one primary button
+
+/// The darker lower edge follows the pill instead of becoming a straight line.
+struct MokoPrimaryButtonBackground: View {
+    let fill: Color
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+           
+
+            Capsule()
+                .fill(fill)
+                .padding(.bottom, 3)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// The single primary action, with a Tangerine pill and a Night label.
+struct MokoPrimaryButton: View {
+    /// The button text, in sentence case.
+    var title: String
+    /// Off when the screen has nothing to do yet.
+    var isEnabled: Bool = true
+    /// What happens on tap.
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(MokoFont.bodyBold)
+                .foregroundStyle(MokoColor.night)
+                .frame(maxWidth: .infinity)
+                .frame(height: MokoLayout.primaryButtonHeight)
+                .background {
+                    MokoPrimaryButtonBackground(
+                        fill: isEnabled ? MokoColor.tangerine : MokoColor.tangerine.opacity(0.35)
+                    )
+                }
+        }
+        .disabled(!isEnabled)
+        .opacity(isEnabled ? 1 : 0.4)
+        .accessibilityLabel(title)
+    }
+}
+
+// MARK: - Thin progress bar
+
+/// The onboarding progress bar: Tangerine fill on a soft Sky track.
+struct MokoProgressBar: View {
+    /// How far the journey has gone, from 0 to 1.
+    var progress: Double
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                    .fill(MokoColor.skyTint)
+                RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                    .fill(MokoColor.tangerine)
+                    .frame(width: geo.size.width * min(max(progress, 0), 1))
+            }
+            .frame(height: MokoLayout.progressBarHeight)
+        }
+        .frame(height: MokoLayout.progressBarHeight)
+    }
+}
+
+// MARK: - Flat cards
+
+extension View {
+    /// Flat card for the redesign: white fill, 24pt radius, no shadow, no gradient.
+    func mokoFlatCard() -> some View {
+        background {
+            RoundedRectangle(cornerRadius: MokoLayout.cardRadius, style: .continuous)
+                .fill(MokoColor.surface)
+        }
+        .contentShape(
+            RoundedRectangle(cornerRadius: MokoLayout.cardRadius, style: .continuous)
+        )
+    }
+
+    /// Flat card that reads as selected: Sunshine fill, 3pt Night outline and a check.
+    /// Not selected: plain white flat card.
+    func mokoSelectedCard(selected: Bool) -> some View {
+        modifier(MokoSelectedCardModifier(selected: selected))
+    }
+}
+
+private struct MokoSelectedCardModifier: ViewModifier {
+    var selected: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                RoundedRectangle(cornerRadius: MokoLayout.cardRadius, style: .continuous)
+                    .fill(selected ? MokoColor.sunshine : MokoColor.surface)
+            }
+            .overlay(alignment: .trailing) {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(MokoColor.night)
+                    .opacity(selected ? 1 : 0)
+                    .frame(width: 30, height: 30)
+                    .padding(.trailing, 14)
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: MokoLayout.cardRadius, style: .continuous)
+                    .strokeBorder(
+                        MokoColor.night.opacity(selected ? 1 : 0),
+                        lineWidth: selected ? MokoLayout.selectedOutline : 0
+                    )
+            }
+            .contentShape(
+                RoundedRectangle(cornerRadius: MokoLayout.cardRadius, style: .continuous)
+            )
     }
 }

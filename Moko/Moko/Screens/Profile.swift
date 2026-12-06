@@ -11,6 +11,7 @@ import ActivityKit
 import AVFoundation
 import Auth
 import Foundation
+import LocalAuthentication
 import PhotosUI
 import SwiftData
 import SwiftUI
@@ -27,7 +28,6 @@ extension Notification.Name {
     static let openStreakDetail = Notification.Name("moko.openStreakDetail")
 }
 
-private typealias Theme = MokoScreenTheme
 
 /// Screen-internal nudges. They describe this one composition rather than a
 /// shared design decision, so they stay out of the token registry.
@@ -119,7 +119,7 @@ struct ProfileOverView: View {
                     VStack(spacing: 0) {
                         hero
 
-                        VStack(spacing: Theme.Space.gapCard) {
+                        VStack(spacing: MokoLayout.Space.gapCard) {
                             identityBlock
                             levelProgressCard
                             statsRow
@@ -127,10 +127,10 @@ struct ProfileOverView: View {
                             achievementsSection
                             settingsSection
                         }
-                        .padding(.horizontal, Theme.Space.profilePage)
+                        .padding(.horizontal, MokoLayout.Space.profilePage)
                         // Clearance for the bigger avatar, which overlaps the hero seam.
-                        .padding(.top, Theme.Size.avatarExtraLarge / 2 + Theme.Space.s4)
-                        .padding(.bottom, Theme.Space.s8)
+                        .padding(.top, MokoLayout.Size.avatarExtraLarge / 2 + MokoLayout.Space.s4)
+                        .padding(.bottom, MokoLayout.Space.s8)
                     }
                 }
                 .scrollIndicators(.hidden)
@@ -161,7 +161,6 @@ struct ProfileOverView: View {
                 }
             }
         }
-        .preferredColorScheme(nil)
         // Open Streak Detail when a widget/deep link asks for it.
         .onReceive(NotificationCenter.default.publisher(for: .openStreakDetail)) { _ in
             openStreakDetail()
@@ -170,7 +169,7 @@ struct ProfileOverView: View {
 
     /// Bigger avatar for the brighter profile section.
     private var avatar: some View {
-        MokoProfileAvatar(level: level, photoData: profile?.profileImageData, size: Theme.Size.avatarExtraLarge)
+        MokoProfileAvatar(level: level, photoData: profile?.profileImageData, size: MokoLayout.Size.avatarExtraLarge)
     }
 
     // MARK: - §3 Hero
@@ -179,8 +178,8 @@ struct ProfileOverView: View {
         MokoProfileHero(title: "Profile",
                         onClose: { dismiss() },
                         onOverflow: { activeSheet = .editProfile },
-                        height: Theme.Size.heroLarge,
-                        avatarSize: Theme.Size.avatarExtraLarge) {
+                        height: MokoLayout.Size.heroLarge,
+                        avatarSize: MokoLayout.Size.avatarExtraLarge) {
             avatar
         }
     }
@@ -190,15 +189,15 @@ struct ProfileOverView: View {
     private var identityBlock: some View {
         VStack(spacing: 0) {
             Text(displayName)
-                .mokoText(Theme.Typeface.profileName)
-                .foregroundStyle(Theme.Colors.textTitle)
+                .mokoText(MokoFont.Typeface.profileName)
+                .foregroundStyle(MokoColor.night)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
 
             // The handle sits under the name; the XP card below now owns the progress story.
             Text(handle.map { "@\($0)" } ?? "Moko member")
-                .mokoText(Theme.Typeface.caption)
-                .foregroundStyle(Theme.Colors.textBody)
+                .mokoText(MokoFont.Typeface.caption)
+                .foregroundStyle(MokoColor.nightMuted)
                 .padding(.top, Nudge.subtitleTop)
 
             MokoLevelChip(level: level)
@@ -229,24 +228,24 @@ struct ProfileOverView: View {
                      symbol: "flame.fill",
                      value: "\(animated(streak)) days",
                      label: "Day streak",
-                     plate: Theme.Colors.ctaAccent.opacity(0.14),
-                     tint: Theme.Colors.ctaAccent,
-                     fill: Theme.Colors.surfaceWhite,
+                     plate: MokoColor.tangerine.opacity(0.14),
+                     tint: MokoColor.tangerine,
+                     fill: MokoColor.surface,
                      action: { openStreakDetail() }),
             MokoStat(id: 1,
                      symbol: "checkmark.seal.fill",
                      value: "\(animated(questsDone))",
                      label: "Quests done",
-                     plate: Theme.Colors.tileLilac,
-                     tint: Theme.Colors.dataVioletDeep,
-                     fill: Theme.Colors.surfaceWhite),
+                     plate: MokoColor.skyTint,
+                     tint: MokoColor.nightMuted,
+                     fill: MokoColor.surface),
             MokoStat(id: 2,
                      symbol: "calendar",
                      value: "\(animated(totalActiveDays))",
                      label: "Active days",
-                     plate: Theme.Colors.tileCream,
-                     tint: Theme.Colors.chartTertiary,
-                     fill: Theme.Colors.surfaceLavender)
+                     plate: MokoColor.sunshineTint,
+                     tint: MokoColor.sunshine,
+                     fill: MokoColor.skyTint)
         ])
     }
     
@@ -274,10 +273,10 @@ struct ProfileOverView: View {
         let total = buckets.reduce(0) { $0 + $1.xp }
 
         return VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: Theme.Space.s3) {
+            VStack(alignment: .leading, spacing: MokoLayout.Space.s3) {
                 Text("My Journey")
                     .font(.title2.weight(.bold))
-                    .foregroundStyle(Theme.Colors.textTitle)
+                    .foregroundStyle(MokoColor.night)
 
                 MokoSegmented(titles: JourneyRange.allCases.map(\.title),
                               selection: $journeySelection)
@@ -285,13 +284,13 @@ struct ProfileOverView: View {
 
             HStack(alignment: .firstTextBaseline, spacing: Nudge.journeyValueGap) {
                 Text("\(Int(total).formatted()) XP")
-                    .mokoText(Theme.Typeface.journeyValue)
-                    .foregroundStyle(Theme.Colors.ctaAccent)
+                    .mokoText(MokoFont.Typeface.journeyValue)
+                    .foregroundStyle(MokoColor.tangerine)
                     .contentTransition(.numericText())
 
                 Text(journeyRange.caption)
-                    .mokoText(Theme.Typeface.caption)
-                    .foregroundStyle(Theme.Colors.textMuted)
+                    .mokoText(MokoFont.Typeface.caption)
+                    .foregroundStyle(MokoColor.nightMuted.opacity(0.75))
                     .lineLimit(1)
             }
             .padding(.top, Nudge.journeyValueTop)
@@ -300,11 +299,11 @@ struct ProfileOverView: View {
             HStack {
                 Text("XP earned")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Theme.Colors.textTitle)
+                    .foregroundStyle(MokoColor.night)
                 Spacer()
                 Text("Peak \(Int(tallest).formatted()) XP")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Theme.Colors.textBody)
+                    .foregroundStyle(MokoColor.nightMuted)
             }
             .padding(.top, 12)
 
@@ -315,7 +314,7 @@ struct ProfileOverView: View {
                 ForEach(buckets) { bucket in
                     Text(axisLabel(for: bucket.start))
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Theme.Colors.textTitle.opacity(0.9))
+                        .foregroundStyle(MokoColor.night.opacity(0.9))
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                         .frame(maxWidth: .infinity)
@@ -324,9 +323,9 @@ struct ProfileOverView: View {
             .padding(.top, 8)
             .accessibilityHidden(true)
         }
-        .padding(Theme.Space.profileCard)
-        .mokoCard(fill: Theme.Colors.surfaceWhite)
-        .animation(reduceMotion ? nil : Theme.Motion.tap, value: journeySelection)
+        .padding(MokoLayout.Space.profileCard)
+        .mokoCard(fill: MokoColor.surface)
+        .animation(reduceMotion ? nil : MokoMotion.tap, value: journeySelection)
         .accessibilityElement(children: .contain)
     }
 
@@ -367,34 +366,34 @@ struct ProfileOverView: View {
     private var badgeColumns: [GridItem] {
         dynamicTypeSize.isAccessibilitySize
             ? [GridItem(.flexible())]
-            : [GridItem(.adaptive(minimum: 140), spacing: Theme.Space.s3)]
+            : [GridItem(.adaptive(minimum: 140), spacing: MokoLayout.Space.s3)]
     }
 
     private var achievementsSection: some View {
         VStack(alignment: .leading, spacing: Nudge.sectionHeadGap) {
-            HStack(spacing: Theme.Space.s2) {
+            HStack(spacing: MokoLayout.Space.s2) {
                 Text("Achievements")
-                    .mokoText(Theme.Typeface.section)
-                    .foregroundStyle(Theme.Colors.textTitle)
+                    .mokoText(MokoFont.Typeface.section)
+                    .foregroundStyle(MokoColor.night)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
 
-                Spacer(minLength: Theme.Space.s2)
+                Spacer(minLength: MokoLayout.Space.s2)
 
                 NavigationLink {
                     ProfileOverViewAchievementsList()
                         .toolbar(.hidden, for: .tabBar)
                 } label: {
                     Text("View all")
-                        .mokoText(Theme.Typeface.caption)
-                        .foregroundStyle(Theme.Colors.ctaAccent)
+                        .mokoText(MokoFont.Typeface.caption)
+                        .foregroundStyle(MokoColor.tangerine)
                         .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
                 }
                 .accessibilityLabel("View all achievements")
             }
 
             // Let larger cards wrap instead of squeezing four badge names into one row.
-            LazyVGrid(columns: badgeColumns, spacing: Theme.Space.s3) {
+            LazyVGrid(columns: badgeColumns, spacing: MokoLayout.Space.s3) {
                 ForEach(chips) { chip in
                     Button {
                         activeSheet = .badge(chip.achievement)
@@ -419,14 +418,14 @@ struct ProfileOverView: View {
         if let locked = achievements.first(where: { !$0.unlocked }) {
             picked.append(locked)
         }
-        let plates = [Theme.Colors.tileSage,
-                      Theme.Colors.tileLilac,
-                      Theme.Colors.tileCream,
-                      Theme.Colors.tileSage]
-        let tints = [Theme.Colors.forest,
-                     Theme.Colors.dataVioletDeep,
-                     Theme.Colors.forest,
-                     Theme.Colors.forest]
+        let plates = [MokoColor.skyTint,
+                      MokoColor.skyTint,
+                      MokoColor.sunshineTint,
+                      MokoColor.skyTint]
+        let tints = [MokoColor.sky,
+                     MokoColor.nightMuted,
+                     MokoColor.sky,
+                     MokoColor.sky]
         return picked.enumerated().map { index, achievement in
             AchievementChipItem(achievement: achievement,
                                 plate: plates[index % plates.count],
@@ -437,7 +436,7 @@ struct ProfileOverView: View {
     // MARK: - §9 Settings
 
     private var settingsSection: some View {
-        VStack(spacing: Theme.Space.s3) {
+        VStack(spacing: MokoLayout.Space.s3) {
             settingsRow("Settings & preferences", symbol: "gearshape") {
                 ProfileSettingsView()
             }
@@ -463,7 +462,7 @@ struct ProfileOverView: View {
                 .toolbar(.visible, for: .navigationBar)
         } label: {
             MokoSettingRow(symbol: symbol, title: title)
-                .mokoCard(fill: Theme.Card.fill, radius: Theme.Radius.chip)
+                .mokoCard(fill: MokoLayout.Card.fill, radius: MokoLayout.Radius.chip)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
@@ -487,7 +486,7 @@ struct ProfileOverView: View {
             countProgress = 1
             return
         }
-        withAnimation(Theme.Motion.tap) { countProgress = 1 }
+        withAnimation(MokoMotion.tap) { countProgress = 1 }
     }
 }
 
@@ -564,14 +563,14 @@ private enum ProfileSessionAnimation {
 /// The profile cluster's shared palette. Remapped onto the theme so every screen
 /// pushed from here — edit, wardrobe, badges, settings, legal — re-skins at once.
 enum ProfilePalette {
-    static let background = MokoScreenTheme.Colors.canvasTop
-    static let grouped = MokoScreenTheme.Colors.cream
-    static let text = MokoScreenTheme.Colors.textTitle
-    static let secondary = MokoScreenTheme.Colors.textBody
-    static let accent = MokoScreenTheme.Colors.sage
-    static let lime = MokoScreenTheme.Colors.tileCream
-    static let success = MokoScreenTheme.Colors.forest
-    static let error = MokoScreenTheme.Colors.error
+    static let background = MokoColor.surface
+    static let grouped = MokoColor.sunshineTint
+    static let text = MokoColor.night
+    static let secondary = MokoColor.nightMuted
+    static let accent = MokoColor.skyTint
+    static let lime = MokoColor.sunshineTint
+    static let success = MokoColor.sky
+    static let error = MokoColor.error
 }
 
 #Preview {
@@ -643,7 +642,7 @@ struct SettingsAccountSection: View {
                     .labelStyle(MokoSettingsLabelStyle(isDestructive: true))
             }
         }
-        .listRowBackground(MokoScreenTheme.Colors.surfaceWhite)
+        .listRowBackground(MokoColor.surface)
     }
 }
 
@@ -670,7 +669,7 @@ struct SettingsLegalSection: View {
                 Label("App permissions & data", systemImage: "lock.shield")
             }
         }
-        .listRowBackground(MokoScreenTheme.Colors.surfaceWhite)
+        .listRowBackground(MokoColor.surface)
     }
 }
 
@@ -688,7 +687,7 @@ struct SettingsAboutSection: View {
             LabeledContent("App Version", value: appVersion)
             LabeledContent("Build Number", value: buildNumber)
         }
-        .listRowBackground(MokoScreenTheme.Colors.surfaceWhite)
+        .listRowBackground(MokoColor.surface)
     }
 }
 
@@ -707,13 +706,13 @@ private struct MokoSettingsListStyle: ViewModifier {
             .listStyle(.insetGrouped)
             .labelStyle(MokoSettingsLabelStyle())
             .environment(\.defaultMinListRowHeight, 60)
-            .foregroundStyle(MokoScreenTheme.Colors.textTitle)
+            .foregroundStyle(MokoColor.night)
             .scrollContentBackground(.hidden)
             .background(MokoBackdrop())
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.large)
             .toolbar(.visible, for: .navigationBar)
-            .tint(MokoScreenTheme.Colors.ctaAccent)
+            .tint(MokoColor.tangerine)
     }
 }
 
@@ -754,7 +753,7 @@ struct ProfileSettingsView: View {
                     Label("About & Legal", systemImage: "info.circle")
                 }
             }
-            .listRowBackground(MokoScreenTheme.Colors.surfaceWhite)
+            .listRowBackground(MokoColor.surface)
         }
         .mokoSettingsList(title: "Settings")
     }
@@ -903,7 +902,7 @@ struct PermissionsSettingsView: View {
             } footer: {
                 Text("If a permission was already answered, iOS only lets you change it in Settings, so the toggle opens it for you.")
             }
-            .listRowBackground(MokoScreenTheme.Colors.surfaceWhite)
+            .listRowBackground(MokoColor.surface)
         }
         .mokoSettingsList(title: "Permissions")
         .task { await model.refresh() }
@@ -946,7 +945,6 @@ struct AboutAndLegalSettingsView: View {
 struct ProfileOverViewSettingsOverview: View {
     // SwiftUI's way to open a link (a website or the Settings app).
     @Environment(\.openURL) private var openURL
-    @Environment(\.mokoTheme) private var theme
 
     var body: some View {
         List {
@@ -969,7 +967,7 @@ struct ProfileOverViewSettingsOverview: View {
             } header: {
                 sectionTitle("Account")
             }
-            .listRowBackground(theme.colors.cardSurface)
+            .listRowBackground(MokoColor.surface)
 
             Section {
                 NavigationLink {
@@ -980,7 +978,7 @@ struct ProfileOverViewSettingsOverview: View {
             } header: {
                 sectionTitle("Reminders")
             }
-            .listRowBackground(theme.colors.cardSurface)
+            .listRowBackground(MokoColor.surface)
 
             Section {
                 NavigationLink {
@@ -998,9 +996,9 @@ struct ProfileOverViewSettingsOverview: View {
                 sectionTitle("Permissions")
             } footer: {
                 Text("Access is requested only when a supported feature needs it.")
-                    .foregroundStyle(theme.colors.secondaryText)
+                    .foregroundStyle(MokoColor.nightMuted)
             }
-            .listRowBackground(theme.colors.cardSurface)
+            .listRowBackground(MokoColor.surface)
 
             Section {
                 NavigationLink {
@@ -1027,7 +1025,7 @@ struct ProfileOverViewSettingsOverview: View {
             } header: {
                 sectionTitle("Privacy and legal")
             }
-            .listRowBackground(theme.colors.cardSurface)
+            .listRowBackground(MokoColor.surface)
 
             Section {
                 NavigationLink {
@@ -1043,11 +1041,11 @@ struct ProfileOverViewSettingsOverview: View {
             } header: {
                 sectionTitle("Support")
             }
-            .listRowBackground(theme.colors.cardSurface)
+            .listRowBackground(MokoColor.surface)
         }
         .listStyle(.insetGrouped)
         .labelStyle(MokoSettingsLabelStyle())
-        .foregroundStyle(theme.colors.primaryText)
+        .foregroundStyle(MokoColor.night)
         // Larger rows stay easy to find and grow further when text needs to wrap.
         .environment(\.defaultMinListRowHeight, 72)
         .scrollContentBackground(.hidden)
@@ -1055,13 +1053,13 @@ struct ProfileOverViewSettingsOverview: View {
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.large)
         .toolbar(.visible, for: .navigationBar)
-        .tint(theme.colors.ctaAccent)
+        .tint(MokoColor.tangerine)
     }
 
     private func sectionTitle(_ text: String) -> some View {
         // Section titles must stay readable in dark mode.
         Text(text)
-            .foregroundStyle(theme.colors.secondaryText)
+            .foregroundStyle(MokoColor.nightMuted)
     }
 }
 
@@ -1080,18 +1078,25 @@ struct ProfileOverViewSettingsOverview: View {
 
 
 struct AppearanceSettingsView: View {
-    @Environment(MokoThemeManager.self) private var manager
-    @Environment(\.mokoTheme) private var theme
-
     var body: some View {
-        @Bindable var manager = manager
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                appearanceSection
-                fontSection
-                themesSection
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Moko's look")
+                    .mokoText(MokoFont.Typeface.title2)
+                    .foregroundStyle(MokoColor.night)
+
+                Text("Moko follows the Stitch design in every lighting condition.")
+                    .mokoText(MokoFont.Typeface.body)
+                    .foregroundStyle(MokoColor.night.opacity(0.75))
+
+                HStack(spacing: 16) {
+                    colorSwatch("Sky", color: MokoColor.sky)
+                    colorSwatch("Sunshine", color: MokoColor.sunshine)
+                    colorSwatch("Night", color: MokoColor.night)
+                    colorSwatch("Tangerine", color: MokoColor.tangerine)
+                }
             }
-            .padding(.horizontal, MokoScreenTheme.Space.page)
+            .padding(.horizontal, MokoLayout.Space.page)
             .padding(.vertical, 20)
         }
         .background(MokoBackdrop())
@@ -1100,120 +1105,17 @@ struct AppearanceSettingsView: View {
         .toolbar(.visible, for: .navigationBar)
     }
 
-    private var appearanceSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Appearance")
-                .mokoText(MokoScreenTheme.Typeface.cardTitle)
-                .foregroundStyle(theme.colors.headingText)
-
-            Picker("Appearance", selection: Bindable(manager).appearanceMode) {
-                ForEach(MokoAppearanceMode.allCases) { mode in
-                    Text(mode.displayName).tag(mode)
-                }
-            }
-            .pickerStyle(.segmented)
-
-            Text("Choose whether MOKO follows your device or uses light or dark.")
-                .font(.footnote)
-                .foregroundStyle(theme.colors.secondaryText)
+    private func colorSwatch(_ title: String, color: Color) -> some View {
+        VStack(spacing: 8) {
+            Circle()
+                .fill(color)
+                .frame(width: 32, height: 32)
+            Text(title)
+                .mokoText(MokoFont.Typeface.caption)
+                .foregroundStyle(MokoColor.night)
         }
-        .padding(16)
-        .background(theme.colors.cardSurface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(theme.colors.cardBorder, lineWidth: 1)
-        )
-    }
-
-    private var fontSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Font")
-                .mokoText(MokoScreenTheme.Typeface.cardTitle)
-                .foregroundStyle(theme.colors.headingText)
-
-            Picker("Font", selection: Bindable(manager).fontOption) {
-                ForEach(MokoFontOption.allCases) { option in
-                    Text(option.displayName).tag(option)
-                }
-            }
-            .pickerStyle(.segmented)
-
-            Text("Pick a text style for MOKO.")
-                .font(.footnote)
-                .foregroundStyle(theme.colors.secondaryText)
-        }
-        .padding(16)
-        .background(theme.colors.cardSurface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(theme.colors.cardBorder, lineWidth: 1)
-        )
-    }
-
-    private var themesSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Theme")
-                .mokoText(MokoScreenTheme.Typeface.cardTitle)
-                .foregroundStyle(theme.colors.headingText)
-
-            VStack(spacing: 12) {
-                ForEach(MokoThemeID.allCases) { id in
-                    themeRow(for: id)
-                }
-            }
-        }
-    }
-
-    private func themeRow(for id: MokoThemeID) -> some View {
-        let isSelected = manager.selectedTheme == id
-        let preview = MokoThemePalette.colors(for: id, dark: theme.isDark)
-
-        return Button {
-            withAnimation(MokoScreenTheme.Motion.tap) {
-                manager.selectedTheme = id
-            }
-        } label: {
-            HStack(spacing: 14) {
-                // Mini preview swatches showing the theme identity.
-                HStack(spacing: 6) {
-                    Circle().fill(preview.primaryButton).frame(width: 18, height: 18)
-                    Circle().fill(preview.ctaAccent).frame(width: 18, height: 18)
-                    Circle().fill(preview.missionAccent).frame(width: 18, height: 18)
-                }
-                .padding(10)
-                .background(preview.backgroundGradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(id.displayName)
-                        .font(.system(size: 17, weight: .semibold, design: manager.fontOption.design))
-                        .foregroundStyle(theme.colors.primaryText)
-                    Text(id.subtitle)
-                        .font(.footnote)
-                        .foregroundStyle(theme.colors.secondaryText)
-                        .lineLimit(2)
-                }
-
-                Spacer()
-
-                if isSelected {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(theme.colors.ctaAccent)
-                        .font(.system(size: 22))
-                }
-            }
-            .padding(14)
-            .background(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(theme.colors.cardSurface)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(isSelected ? theme.colors.ctaAccent : theme.colors.cardBorder, lineWidth: isSelected ? 2 : 1)
-            )
-        }
-        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
@@ -1292,7 +1194,7 @@ struct ProfileOverViewAccountAndData: View {
                     Label("Edit Profile", systemImage: "person")
                 }
             }
-            .listRowBackground(MokoScreenTheme.Colors.surfaceWhite)
+            .listRowBackground(MokoColor.surface)
             Section {
                 // ShareLink opens Apple's share sheet (AirDrop, Files, Mail…) with the JSON text.
                 ShareLink(item: exportJSON) {
@@ -1301,7 +1203,7 @@ struct ProfileOverViewAccountAndData: View {
             } footer: {
                 Text("Your export contains your profile, quests, scores, calm sessions and onboarding answers.")
             }
-            .listRowBackground(MokoScreenTheme.Colors.surfaceWhite)
+            .listRowBackground(MokoColor.surface)
             Section {
                 Button(role: .destructive) { showSignOut = true } label: {
                     Label("Sign Out", systemImage: "rectangle.portrait.and.arrow.right")
@@ -1316,13 +1218,13 @@ struct ProfileOverViewAccountAndData: View {
             } footer: {
                 Text("Deleting your account removes your data from the service and this device.")
             }
-            .listRowBackground(MokoScreenTheme.Colors.surfaceWhite)
+            .listRowBackground(MokoColor.surface)
         }
         .listStyle(.insetGrouped)
         .labelStyle(MokoSettingsLabelStyle())
         // Keep account actions as easy to read and tap as the main Settings rows.
         .environment(\.defaultMinListRowHeight, 72)
-        .foregroundStyle(MokoScreenTheme.Colors.textTitle)
+        .foregroundStyle(MokoColor.night)
         .scrollContentBackground(.hidden)
         .background(MokoBackdrop())
         .navigationTitle("Account & Data")
@@ -1351,7 +1253,7 @@ struct ProfileOverViewAccountAndData: View {
         } message: {
             Text("Your progress will stay on this device.")
         }
-        .tint(MokoScreenTheme.Colors.ctaAccent)
+        .tint(MokoColor.tangerine)
     }
 }
 
@@ -1383,16 +1285,16 @@ struct ProfileOverViewNotifications: View {
                 LabeledContent("Permission") {
                     Text(settings.notificationStatusLabel)
                         .foregroundStyle(settings.notificationStatus.allowsNotifications
-                                         ? MokoScreenTheme.Colors.forest
-                                         : MokoScreenTheme.Colors.error)
+                                         ? MokoColor.sky
+                                         : MokoColor.error)
                 }
 
                 if let delivery = deliveryLabel {
                     LabeledContent("Delivery") {
                         Text(delivery)
                             .foregroundStyle(settings.notificationsDeliverNormally
-                                             ? MokoScreenTheme.Colors.forest
-                                             : MokoScreenTheme.Colors.error)
+                                             ? MokoColor.sky
+                                             : MokoColor.error)
                     }
                 }
 
@@ -1429,10 +1331,10 @@ struct ProfileOverViewNotifications: View {
                         Text("Reminder time")
                         Spacer()
                         Text(settings.reminderTimeLabel)
-                            .foregroundStyle(MokoScreenTheme.Colors.textMuted)
+                            .foregroundStyle(MokoColor.nightMuted.opacity(0.75))
                         Image(systemName: "chevron.right")
                             .font(.footnote.weight(.semibold))
-                            .foregroundStyle(MokoScreenTheme.Colors.textMuted)
+                            .foregroundStyle(MokoColor.nightMuted.opacity(0.75))
                     }
                 }
                 .buttonStyle(.plain)
@@ -1440,7 +1342,7 @@ struct ProfileOverViewNotifications: View {
                 if settings.hasPendingReminder {
                     Label("Reminder scheduled", systemImage: "checkmark.circle")
                         .font(.subheadline)
-                        .foregroundStyle(MokoScreenTheme.Colors.forest)
+                        .foregroundStyle(MokoColor.sky)
                 }
             } header: {
                 Text("Daily reminder")
@@ -1450,7 +1352,7 @@ struct ProfileOverViewNotifications: View {
         }
         .listStyle(.insetGrouped)
         .environment(\.defaultMinListRowHeight, 60)
-        .tint(MokoScreenTheme.Colors.ctaAccent)
+        .tint(MokoColor.tangerine)
         .scrollContentBackground(.hidden)
         .background(MokoBackdrop())
         .navigationTitle("Notifications")
@@ -1508,7 +1410,7 @@ struct ProfileOverViewNotifications: View {
 
                 Text("Moko will remind you every day at \(tempTime.formatted(date: .omitted, time: .shortened)).")
                     .font(.body)
-                    .foregroundStyle(MokoScreenTheme.Colors.textBody)
+                    .foregroundStyle(MokoColor.nightMuted)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 24)
 
@@ -1529,7 +1431,7 @@ struct ProfileOverViewNotifications: View {
                         .frame(maxWidth: .infinity, minHeight: 50)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(MokoScreenTheme.Colors.ctaAccent)
+                .tint(MokoColor.tangerine)
                 .padding(.horizontal, 24)
                 .padding(.bottom, 24)
             }
@@ -1571,10 +1473,10 @@ struct ProfileOverViewNotifications: View {
 
 /// The colours used by every screen in this file.
 private enum InfoTheme {
-    static let screenBg = MokoScreenTheme.Colors.lightSage
-    static let deepGreen = MokoScreenTheme.Colors.ctaAccent
-    static let cream = MokoScreenTheme.Colors.surfaceLavender
-    static let ink = MokoScreenTheme.Colors.textTitle
+    static let screenBg = MokoColor.skyTint
+    static let deepGreen = MokoColor.tangerine
+    static let cream = MokoColor.skyTint
+    static let ink = MokoColor.night
 }
 
 /// A scrolling page with the standard padding and background.
@@ -2198,7 +2100,7 @@ struct ProfileOverViewDeleteAccountConfirm: View {
         List {
             Section {
                 Text("This permanently deletes your account and cannot be undone.")
-                    .foregroundStyle(MokoScreenTheme.Colors.textTitle)
+                    .foregroundStyle(MokoColor.night)
                 Label("Your profile and account details", systemImage: "person.crop.circle")
                 Label("Quests, scores, streaks and badges", systemImage: "chart.bar")
                 Label("Reflection text and calm-session history", systemImage: "text.alignleft")
@@ -2210,7 +2112,7 @@ struct ProfileOverViewDeleteAccountConfirm: View {
             }
             Section {
                 NavigationLink {
-                    ProfileOverViewDeleteReauthentication()
+                    ProfileOverViewDeleteFinalConfirmation()
                 } label: {
                     Text("Continue to verification")
                         .fontWeight(.semibold)
@@ -2223,82 +2125,7 @@ struct ProfileOverViewDeleteAccountConfirm: View {
         .background(MokoBackdrop())
         .navigationTitle("Delete account")
         .navigationBarTitleDisplayMode(.large)
-        .tint(MokoScreenTheme.Colors.ctaAccent)
-    }
-}
-
-/// Step 2: the user signs in again so nobody else can delete their account.
-struct ProfileOverViewDeleteReauthentication: View {
-    // What the user types in the two fields.
-    @State private var email = ""
-    @State private var password = ""
-    // A red message under the fields when sign-in fails. `nil` means no message.
-    @State private var error: String?
-    // True while we wait for Supabase, so the button shows a spinner.
-    @State private var isLoading = false
-    // Becomes true after a correct password and opens step 3.
-    @State private var isVerified = false
-
-    var body: some View {
-        Form {
-            Section {
-                Text("Sign in again to confirm that it is you.")
-                    .foregroundStyle(MokoScreenTheme.Colors.textBody)
-                TextField("Email", text: $email)
-                    .textContentType(.username)
-                    .keyboardType(.emailAddress)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                SecureField("Password", text: $password)
-                    .textContentType(.password)
-            } header: {
-                Text("Verify your account")
-            }
-            if let error { Section { Text(error).foregroundStyle(MokoScreenTheme.Colors.error) } }
-            Section {
-                Button {
-                    Task { await reauthenticate() }
-                } label: {
-                    HStack {
-                        Spacer()
-                        if isLoading {
-                            MokoLoadingView()
-                                .frame(width: 30, height: 30)
-                        } else {
-                            Text("Verify and continue").fontWeight(.semibold)
-                        }
-                        Spacer()
-                    }.frame(minHeight: 44)
-                }
-                .disabled(isLoading || email.isEmpty || password.isEmpty)
-            }
-        }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .background(MokoBackdrop())
-        .navigationTitle("Verify identity")
-        .navigationBarTitleDisplayMode(.inline)
-        // When `isVerified` turns true, push the final step onto the navigation stack.
-        .navigationDestination(isPresented: $isVerified) {
-            ProfileOverViewDeleteFinalConfirmation()
-        }
-        // `.task` runs when the screen appears: fill in the email for the user.
-        .task {
-            if let user = try? await AuthService().getCurrentUser() { email = user.email ?? "" }
-        }
-        .tint(MokoScreenTheme.Colors.ctaAccent)
-    }
-
-    /// Signs in with the typed details. Success opens the final step.
-    @MainActor private func reauthenticate() async {
-        isLoading = true
-        defer { isLoading = false }
-        do {
-            try await AuthService().signIn(email: email, password: password)
-            isVerified = true
-        } catch {
-            self.error = "We could not verify those details. Check them and try again."
-        }
+        .tint(MokoColor.tangerine)
     }
 }
 
@@ -2324,11 +2151,13 @@ struct ProfileOverViewDeleteFinalConfirmation: View {
             Section {
                 Text("This is the final step. Your account and its data will be permanently deleted.")
                     .foregroundStyle(ProfilePalette.text)
+                Text("Face ID, Touch ID, or your device passcode works with Apple, Google, and email accounts.")
+                    .foregroundStyle(ProfilePalette.text)
                 if let error {
                     Text(error).foregroundStyle(ProfilePalette.error)
                 }
             } footer: {
-                Text("This action cannot be undone.")
+                Text("This action cannot be undone. Confirm with Face ID or your device passcode before deletion.")
             }
         }
         .listStyle(.insetGrouped)
@@ -2368,6 +2197,28 @@ struct ProfileOverViewDeleteFinalConfirmation: View {
     @MainActor private func deleteAccount() async {
         isDeleting = true
         defer { isDeleting = false }
+
+        // LocalAuthentication checks the device owner with biometrics or the device passcode.
+        let context = LAContext()
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else {
+            error = "Set a device passcode in iPhone Settings before deleting your account."
+            return
+        }
+
+        do {
+            let verified = try await context.evaluatePolicy(
+                .deviceOwnerAuthentication,
+                localizedReason: "Confirm your identity to delete your Moko account."
+            )
+            guard verified else {
+                error = "Identity could not be verified. Your account has not been deleted."
+                return
+            }
+        } catch {
+            self.error = "Identity verification was cancelled or failed. Your account has not been deleted."
+            return
+        }
+
         do {
             // 1. Server first. If this throws we jump to `catch` and keep the local data.
             try await AuthService().deleteAccount()
@@ -2492,7 +2343,6 @@ struct ProfileOverViewEditProfile: View {
     private let bannerHeight: CGFloat = 150
     private let avatarSize: CGFloat = 96
 
-    private typealias Theme = MokoScreenTheme
 
     private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var trimmedHandle: String { handle.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -2530,20 +2380,20 @@ struct ProfileOverViewEditProfile: View {
                 }
 
                 ScrollView {
-                    VStack(spacing: Theme.Space.gapCard) {
+                    VStack(spacing: MokoLayout.Space.gapCard) {
                         if !showsBanner { photoBlock }
                         detailsCard
                         accountCard
                         if let saveError {
                             Text(saveError)
-                                .mokoText(Theme.Typeface.caption)
-                                .foregroundStyle(Theme.Colors.error)
+                                .mokoText(MokoFont.Typeface.caption)
+                                .foregroundStyle(MokoColor.error)
                         }
                     }
-                    .padding(.horizontal, Theme.Space.page)
-                    .padding(.top, showsBanner ? avatarSize / 2 + Theme.Space.s7   // clears the avatar
-                                               : Theme.Space.s2)
-                    .padding(.bottom, Theme.Space.s6)
+                    .padding(.horizontal, MokoLayout.Space.page)
+                    .padding(.top, showsBanner ? avatarSize / 2 + MokoLayout.Space.s7   // clears the avatar
+                                               : MokoLayout.Space.s2)
+                    .padding(.bottom, MokoLayout.Space.s6)
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .safeAreaInset(edge: .bottom, spacing: 0) { actionBar }
@@ -2553,7 +2403,7 @@ struct ProfileOverViewEditProfile: View {
         // Each runs again whenever its picker changes, i.e. after the user picks an image.
         .task(id: photoItem) { await loadPhoto() }
         .interactiveDismissDisabled(isSaving)
-        .tint(Theme.Colors.dataVioletDeep)
+        .tint(MokoColor.nightMuted)
         // Haptics: a small buzz for bad input, a pop for a saved change.
         .sensoryFeedback(.warning, trigger: warningTick)
         .sensoryFeedback(.success, trigger: successTick)
@@ -2578,24 +2428,20 @@ struct ProfileOverViewEditProfile: View {
     }
 
     private var bannerBackground: some View {
-        ZStack {
-            LinearGradient(colors: [Theme.Colors.lightSage, Theme.Colors.tileLilac],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-        }
+        MokoColor.skyTint
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipShape(UnevenRoundedRectangle(topLeadingRadius: 0,
-                                          bottomLeadingRadius: Theme.Radius.hero,
-                                          bottomTrailingRadius: Theme.Radius.hero,
+                                          bottomLeadingRadius: MokoLayout.Radius.hero,
+                                          bottomTrailingRadius: MokoLayout.Radius.hero,
                                           topTrailingRadius: 0,
                                           style: .continuous))
-        .shadow(color: Theme.Elevation.ambientColor, radius: 14, x: 0, y: 6)
     }
 
     private var headerBar: some View {
         HStack {
             Text("Edit profile")
-                .mokoText(Theme.Typeface.title2)
-                .foregroundStyle(Theme.Colors.textTitle)
+                .mokoText(MokoFont.Typeface.title2)
+                .foregroundStyle(MokoColor.night)
 
             Spacer()
 
@@ -2604,42 +2450,40 @@ struct ProfileOverViewEditProfile: View {
             } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Theme.Colors.textTitle)
+                    .foregroundStyle(MokoColor.night)
                     .frame(width: 44, height: 44)
-                    .background(Circle().fill(Theme.Colors.surfaceWhite.opacity(0.85)))
-                    .shadow(color: Theme.Elevation.ambientColor, radius: 6, x: 0, y: 2)
+                    .background(Circle().fill(MokoColor.surface.opacity(0.85)))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Close")
         }
-        .padding(.horizontal, Theme.Space.page)
-        .padding(.top, Theme.Space.s4)
-        .padding(.bottom, showsBanner ? 0 : Theme.Space.s2)
+        .padding(.horizontal, MokoLayout.Space.page)
+        .padding(.top, MokoLayout.Space.s4)
+        .padding(.bottom, showsBanner ? 0 : MokoLayout.Space.s2)
         .frame(maxHeight: showsBanner ? .infinity : nil, alignment: .top)
     }
 
     /// No-banner layout: centred photo plus an explicit button to change it.
     private var photoBlock: some View {
-        VStack(spacing: Theme.Space.s3) {
+        VStack(spacing: MokoLayout.Space.s3) {
             avatarButton
 
             PhotosPicker(selection: $photoItem, matching: .images) {
-                HStack(spacing: Theme.Space.s1) {
+                HStack(spacing: MokoLayout.Space.s1) {
                     Image(systemName: "photo")
                         .font(.system(size: 13, weight: .semibold))
                     Text(photoData == nil ? "Add photo" : "Change photo")
-                        .mokoText(Theme.Typeface.button)
+                        .mokoText(MokoFont.Typeface.button)
                 }
-                .foregroundStyle(Theme.Colors.dataVioletDeep)
-                .padding(.horizontal, Theme.Space.s5)
+                .foregroundStyle(MokoColor.nightMuted)
+                .padding(.horizontal, MokoLayout.Space.s5)
                 .frame(minHeight: 44)
-                .background(Capsule().fill(Theme.Colors.surfaceLavender))
-                .shadow(color: Theme.Elevation.ambientColor.opacity(0.5), radius: 6, x: 0, y: 2)
+                .background(Capsule().fill(MokoColor.skyTint))
             }
             .buttonStyle(.plain)
         }
         .frame(maxWidth: .infinity)
-        .padding(.bottom, Theme.Space.s2)
+        .padding(.bottom, MokoLayout.Space.s2)
     }
 
     /// Tapping the avatar opens the photo library.
@@ -2650,15 +2494,13 @@ struct ProfileOverViewEditProfile: View {
                     .frame(width: avatarSize, height: avatarSize)
                     .clipShape(Circle())
                     .padding(5)
-                    .background(Circle().fill(Theme.Colors.surfaceWhite))
-                    .shadow(color: Theme.Elevation.ambientColor, radius: 10, x: 0, y: 4)
+                    .background(Circle().fill(MokoColor.surface))
 
                 Image(systemName: "camera.fill")
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Theme.Colors.textOnBrand)
+                    .foregroundStyle(MokoColor.night)
                     .frame(width: 32, height: 32)
-                    .background(Circle().fill(Theme.Colors.dataVioletDeep))
-                    .shadow(color: Theme.Elevation.ambientColor, radius: 6, x: 0, y: 2)
+                    .background(Circle().fill(MokoColor.nightMuted))
             }
         }
         .buttonStyle(.plain)
@@ -2673,11 +2515,9 @@ struct ProfileOverViewEditProfile: View {
                 .resizable()
                 .scaledToFill()
         } else {
-            Image("profile_empty_moko")
-                .resizable()
-                .scaledToFit()
+            MokoMascot(mood: .idle, size: avatarSize - 20)
                 .padding(10)
-                .background(Theme.Colors.surfaceLavender)
+                .background(MokoColor.skyTint)
         }
     }
 
@@ -2698,9 +2538,9 @@ struct ProfileOverViewEditProfile: View {
 
             fieldGroup(title: "Username",
                        error: showValidation ? handleError : nil) {
-                HStack(spacing: Theme.Space.s1) {
+                HStack(spacing: MokoLayout.Space.s1) {
                     Text("@")
-                        .foregroundStyle(Theme.Colors.textMuted)
+                        .foregroundStyle(MokoColor.nightMuted.opacity(0.75))
                     TextField("username", text: $handle)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -2734,26 +2574,22 @@ struct ProfileOverViewEditProfile: View {
     }
 
     private func card<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s5) {
+        VStack(alignment: .leading, spacing: MokoLayout.Space.s5) {
             content()
         }
-        .padding(Theme.Space.cardHorizontal)
+        .padding(MokoLayout.Space.cardHorizontal)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-                .fill(Theme.Colors.surfaceWhite)
-                .shadow(color: Theme.Elevation.ambientColor,
-                        radius: Theme.Elevation.ambientRadius,
-                        x: 0,
-                        y: Theme.Elevation.ambientOffset)
+            RoundedRectangle(cornerRadius: MokoLayout.Radius.card, style: .continuous)
+                .fill(MokoColor.surface)
         )
     }
 
     private func removeLink(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .mokoText(Theme.Typeface.caption)
-                .foregroundStyle(Theme.Colors.error)
+                .mokoText(MokoFont.Typeface.caption)
+                .foregroundStyle(MokoColor.error)
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
         }
@@ -2766,27 +2602,27 @@ struct ProfileOverViewEditProfile: View {
         error: String?,
         @ViewBuilder content: () -> Content
     ) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s2) {
+        VStack(alignment: .leading, spacing: MokoLayout.Space.s2) {
             Text(title)
-                .mokoText(Theme.Typeface.fieldLabel)
-                .foregroundStyle(Theme.Colors.textMuted)
+                .mokoText(MokoFont.Typeface.fieldLabel)
+                .foregroundStyle(MokoColor.nightMuted.opacity(0.75))
 
             content()
-                .mokoText(Theme.Typeface.body)
-                .foregroundStyle(Theme.Colors.textTitle)
-                .padding(.horizontal, Theme.Space.s4)
+                .mokoText(MokoFont.Typeface.body)
+                .foregroundStyle(MokoColor.night)
+                .padding(.horizontal, MokoLayout.Space.s4)
                 .frame(minHeight: 52)
                 .background(
-                    RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
-                        .fill(error == nil ? Theme.Colors.surfaceLavender
-                                           : Theme.Colors.error.opacity(0.10))
+                    RoundedRectangle(cornerRadius: MokoLayout.Radius.chip, style: .continuous)
+                        .fill(error == nil ? MokoColor.skyTint
+                                           : MokoColor.error.opacity(0.10))
                 )
 
             if let error {
                 Text(error)
-                    .mokoText(Theme.Typeface.caption)
-                    .foregroundStyle(Theme.Colors.error)
-                    .padding(.horizontal, Theme.Space.s1)
+                    .mokoText(MokoFont.Typeface.caption)
+                    .foregroundStyle(MokoColor.error)
+                    .padding(.horizontal, MokoLayout.Space.s1)
             }
         }
     }
@@ -2794,58 +2630,58 @@ struct ProfileOverViewEditProfile: View {
     // MARK: Read-only rows
 
     private func readOnlyRow(title: String, value: String, symbol: String, note: String) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s2) {
+        VStack(alignment: .leading, spacing: MokoLayout.Space.s2) {
             Text(title)
-                .mokoText(Theme.Typeface.fieldLabel)
-                .foregroundStyle(Theme.Colors.textMuted)
+                .mokoText(MokoFont.Typeface.fieldLabel)
+                .foregroundStyle(MokoColor.nightMuted.opacity(0.75))
 
             HStack {
                 Text(value)
-                    .mokoText(Theme.Typeface.body)
-                    .foregroundStyle(Theme.Colors.textBody)
+                    .mokoText(MokoFont.Typeface.body)
+                    .foregroundStyle(MokoColor.nightMuted)
                 Spacer()
                 Image(systemName: symbol)
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Theme.Colors.lockedInk)
+                    .foregroundStyle(MokoColor.nightMuted)
                     .accessibilityHidden(true)
             }
-            .padding(.horizontal, Theme.Space.s4)
+            .padding(.horizontal, MokoLayout.Space.s4)
             .frame(minHeight: 52)
             .background(
-                RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
-                    .fill(Theme.Colors.lockedSurface)
+                RoundedRectangle(cornerRadius: MokoLayout.Radius.chip, style: .continuous)
+                    .fill(MokoColor.skyTint)
             )
 
             Text(note)
-                .mokoText(Theme.Typeface.caption)
-                .foregroundStyle(Theme.Colors.textMuted)
-                .padding(.horizontal, Theme.Space.s1)
+                .mokoText(MokoFont.Typeface.caption)
+                .foregroundStyle(MokoColor.nightMuted.opacity(0.75))
+                .padding(.horizontal, MokoLayout.Space.s1)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(title) \(value), not editable")
     }
 
     private var signInRow: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s2) {
+        VStack(alignment: .leading, spacing: MokoLayout.Space.s2) {
             Text("Sign-in method")
-                .mokoText(Theme.Typeface.fieldLabel)
-                .foregroundStyle(Theme.Colors.textMuted)
+                .mokoText(MokoFont.Typeface.fieldLabel)
+                .foregroundStyle(MokoColor.nightMuted.opacity(0.75))
 
-            HStack(spacing: Theme.Space.s3) {
+            HStack(spacing: MokoLayout.Space.s3) {
                 Image(systemName: signInMethod.symbol)
                     .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Theme.Colors.dataVioletDeep)
+                    .foregroundStyle(MokoColor.nightMuted)
                     .frame(width: 40, height: 40)
-                    .background(Circle().fill(Theme.Colors.dataVioletLight.opacity(0.55)))
+                    .background(Circle().fill(MokoColor.sky.opacity(0.2).opacity(0.55)))
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(signInMethod.title)
-                        .mokoText(Theme.Typeface.cardTitle)
-                        .foregroundStyle(Theme.Colors.textTitle)
+                        .mokoText(MokoFont.Typeface.cardTitle)
+                        .foregroundStyle(MokoColor.night)
                     if let detail = signInMethod.detail {
                         Text(detail)
-                            .mokoText(Theme.Typeface.caption)
-                            .foregroundStyle(Theme.Colors.textMuted)
+                            .mokoText(MokoFont.Typeface.caption)
+                            .foregroundStyle(MokoColor.nightMuted.opacity(0.75))
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
@@ -2855,14 +2691,14 @@ struct ProfileOverViewEditProfile: View {
 
                 if case .unknown = signInMethod {} else {
                     Image(systemName: "checkmark.seal.fill")
-                        .foregroundStyle(Theme.Colors.dataVioletDeep)
+                        .foregroundStyle(MokoColor.nightMuted)
                         .accessibilityHidden(true)
                 }
             }
-            .padding(Theme.Space.s3)
+            .padding(MokoLayout.Space.s3)
             .background(
-                RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
-                    .fill(Theme.Colors.surfaceLavender)
+                RoundedRectangle(cornerRadius: MokoLayout.Radius.chip, style: .continuous)
+                    .fill(MokoColor.skyTint)
             )
             .accessibilityElement(children: .combine)
             .accessibilityLabel("Signed in with \(signInMethod.title)")
@@ -2872,23 +2708,21 @@ struct ProfileOverViewEditProfile: View {
     // MARK: Pinned buttons
 
     private var actionBar: some View {
-        VStack(spacing: Theme.Space.s2) {
+        VStack(spacing: MokoLayout.Space.s2) {
             Button(action: save) {
                 Group {
                     if isSaving {
-                        MokoInlineLoader(size: 20, tint: Theme.Colors.textOnBrand)
+                        MokoInlineLoader(size: 20, tint: MokoColor.night)
                     } else {
                         Text("Save")
-                            .mokoText(Theme.Typeface.button)
+                            .mokoText(MokoFont.Typeface.button)
                     }
                 }
-                .foregroundStyle(Theme.Colors.textOnBrand)
+                .foregroundStyle(MokoColor.night)
                 .frame(maxWidth: .infinity, minHeight: 54)
-                .background(
-                    Capsule()
-                        .fill(Theme.Colors.dataVioletDeep)
-                        .shadow(color: Theme.Elevation.ambientColor, radius: 10, x: 0, y: 4)
-                )
+                .background {
+                    MokoPrimaryButtonBackground(fill: MokoColor.tangerine)
+                }
                 .opacity(isValidForm ? 1 : 0.5)
             }
             .buttonStyle(.plain)
@@ -2899,17 +2733,17 @@ struct ProfileOverViewEditProfile: View {
             if signInMethod.isEmail, let onChangePassword {
                 Button(action: onChangePassword) {
                     Text("Change password")
-                        .mokoText(Theme.Typeface.button)
-                        .foregroundStyle(Theme.Colors.textBody)
+                        .mokoText(MokoFont.Typeface.button)
+                        .foregroundStyle(MokoColor.nightMuted)
                         .frame(maxWidth: .infinity, minHeight: 50)
-                        .background(Capsule().fill(Theme.Colors.surfaceLavender))
+                        .background(Capsule().fill(MokoColor.skyTint))
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, Theme.Space.page)
-        .padding(.top, Theme.Space.s3)
-        .padding(.bottom, Theme.Space.s3)
+        .padding(.horizontal, MokoLayout.Space.page)
+        .padding(.top, MokoLayout.Space.s3)
+        .padding(.bottom, MokoLayout.Space.s3)
         .background(.ultraThinMaterial)
     }
 
@@ -3065,8 +2899,8 @@ struct MokoCostumeAvatar: View {
     let photoData: Data?
     var size: CGFloat
     /// Pass `.clear` when the avatar sits on a themed surface of its own.
-    var background: Color = MokoScreenTheme.Colors.surfaceLavender
-    var ring: Color? = MokoScreenTheme.Colors.ctaAccent.opacity(0.18)
+    var background: Color = MokoColor.skyTint
+    var ring: Color? = MokoColor.tangerine.opacity(0.18)
     // @AppStorage saves the picked outfit in UserDefaults, so it is remembered after the app closes.
     // Every view that uses the same key updates together.
     @AppStorage("moko.selectedCostumeLevel") private var selectedLevel = 1
@@ -3112,10 +2946,10 @@ struct MokoWardrobeView: View {
                     MokoCostumeAvatar(level: level, photoData: nil, size: 144)
                     Text(MokoCostume.selected(unlockedAt: level, selection: selectedLevel).name)
                         .font(.headline)
-                        .foregroundStyle(MokoScreenTheme.Colors.textTitle)
+                        .foregroundStyle(MokoColor.night)
                     Text("Level \(level) · \(MokoCostume.unlockedCount(for: level)) of \(MokoCostume.all.count) unlocked")
                         .font(.subheadline)
-                        .foregroundStyle(MokoScreenTheme.Colors.textBody)
+                        .foregroundStyle(MokoColor.nightMuted)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
@@ -3134,17 +2968,17 @@ struct MokoWardrobeView: View {
 
                 Text("Keep practicing to unlock each new look. Costumes are never for sale.")
                     .font(.footnote)
-                    .foregroundStyle(MokoScreenTheme.Colors.textBody)
+                    .foregroundStyle(MokoColor.nightMuted)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 4)
             }
-            .padding(.horizontal, MokoScreenTheme.Space.page)
+            .padding(.horizontal, MokoLayout.Space.page)
             .padding(.vertical, 16)
         }
         .background(MokoBackdrop())
         .navigationTitle("Moko’s wardrobe")
         .navigationBarTitleDisplayMode(.large)
-        .tint(MokoScreenTheme.Colors.ctaAccent)
+        .tint(MokoColor.tangerine)
     }
 }
 
@@ -3197,7 +3031,7 @@ private struct MokoWardrobeCostumeCard: View {
         HStack(spacing: 14) {
             ZStack {
                 Circle()
-                    .fill(MokoScreenTheme.Colors.surfaceLavender.opacity(isUnlocked ? 0.7 : 0.35))
+                    .fill(MokoColor.skyTint.opacity(isUnlocked ? 0.7 : 0.35))
                 Image(costume.assetName)
                     .resizable()
                     .scaledToFit()
@@ -3209,10 +3043,10 @@ private struct MokoWardrobeCostumeCard: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(costume.name)
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(MokoScreenTheme.Colors.textTitle)
+                    .foregroundStyle(MokoColor.night)
                 Text(isUnlocked ? "Unlocked · Level \(costume.level)" : "Unlocks at Level \(costume.level)")
                     .font(.subheadline)
-                    .foregroundStyle(MokoScreenTheme.Colors.textBody)
+                    .foregroundStyle(MokoColor.nightMuted)
             }
 
             Spacer(minLength: 8)
@@ -3220,18 +3054,18 @@ private struct MokoWardrobeCostumeCard: View {
             Group {
                 if isSelected && isUnlocked {
                     Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(MokoScreenTheme.Colors.ctaAccent)
+                        .foregroundStyle(MokoColor.tangerine)
                         .accessibilityLabel("Selected")
                 } else if !isUnlocked {
                     Image(systemName: "lock.fill")
-                        .foregroundStyle(MokoScreenTheme.Colors.textBody)
+                        .foregroundStyle(MokoColor.nightMuted)
                         .accessibilityLabel("Locked")
                 }
             }
         }
         .frame(maxWidth: .infinity, minHeight: 88, alignment: .leading)
         .padding(14)
-        .mokoCard(fill: MokoScreenTheme.Colors.surfaceWhite)
+        .mokoCard(fill: MokoColor.surface)
     }
 }
 
@@ -3240,7 +3074,6 @@ private struct MokoWardrobeCostumeCard: View {
 // ==========================================================================
 
 
-// A short nickname so we can write `Theme.Colors` instead of `MokoScreenTheme.Colors`.
 
 /// The outline of a badge: each family of badges has its own shape.
 enum AchievementBadgeShapeKind: Hashable { case streak, quest, skill, calm }
@@ -3473,14 +3306,14 @@ struct Achievement: Identifiable, Hashable {
 /// Medal artwork. Every value resolves through the theme so the badges belong to
 /// the same palette as the screen that shows them.
 private enum BadgePalette {
-    static let teal = Theme.Colors.forest
-    static let lightTeal = Theme.Colors.sage
-    static let white = Theme.Colors.surfaceWhite
-    static let cream = Theme.Colors.cream
-    static let brown = Theme.Colors.textTitle
-    static let gold = Theme.Colors.medalGold
-    static let silver = Theme.Colors.medalSilver
-    static let locked = Theme.Colors.lockedInk
+    static let teal = MokoColor.sky
+    static let lightTeal = MokoColor.skyTint
+    static let white = MokoColor.surface
+    static let cream = MokoColor.sunshineTint
+    static let brown = MokoColor.night
+    static let gold = MokoColor.sunshine
+    static let silver = MokoColor.skyTint
+    static let locked = MokoColor.nightMuted
 }
 
 /// Draws the outline for each badge family with `Path` (a list of points and curves).
@@ -3610,21 +3443,21 @@ struct ProfileOverViewAchievementsList: View {
         VStack(spacing: 9) {
             AchievementBadgeView(achievement: item, size: 74)
             Text(item.title)
-                .mokoText(Theme.Typeface.cardTitle)
-                .foregroundStyle(Theme.Colors.textTitle)
+                .mokoText(MokoFont.Typeface.cardTitle)
+                .foregroundStyle(MokoColor.night)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.85)
                 .frame(minHeight: 38)
             Text("\(item.unlocked ? "Earned" : "Locked") · \(item.tier.title)")
-                .mokoText(Theme.Typeface.badge)
-                .foregroundStyle(item.unlocked ? Theme.Colors.sage : Theme.Colors.lockedInk)
+                .mokoText(MokoFont.Typeface.badge)
+                .foregroundStyle(item.unlocked ? MokoColor.skyTint : MokoColor.nightMuted)
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity, minHeight: 152)
         .padding(.vertical, 14)
         .padding(.horizontal, 8)
-        .mokoCard(fill: Theme.Card.fill)
+        .mokoCard(fill: MokoLayout.Card.fill)
     }
 }
 
@@ -3656,8 +3489,8 @@ struct ProfileOverViewAchievementDetailUnlocked: View {
             }
 
             Text(achievement.title)
-                .mokoText(Theme.Typeface.profileName)
-                .foregroundStyle(Theme.Colors.textTitle)
+                .mokoText(MokoFont.Typeface.profileName)
+                .foregroundStyle(MokoColor.night)
                 .multilineTextAlignment(.center)
 
             Text(achievement.unlocked ? "Earned · \(achievement.tier.title)" : "Locked · \(achievement.tier.title)")
@@ -3668,8 +3501,8 @@ struct ProfileOverViewAchievementDetailUnlocked: View {
                 .background(ProfilePalette.grouped, in: Capsule())
 
             Text(achievement.detail)
-                .mokoText(Theme.Typeface.body)
-                .foregroundStyle(Theme.Colors.textBody)
+                .mokoText(MokoFont.Typeface.body)
+                .foregroundStyle(MokoColor.nightMuted)
                 .multilineTextAlignment(.center)
                 .lineSpacing(4)
                 .padding(.horizontal, 28)
@@ -3712,7 +3545,7 @@ private struct BadgeUnlockAnimation: View {
             .sensoryFeedback(.success, trigger: appeared)
             // .onAppear runs when the badge first shows. It starts the pop-in.
             .onAppear {
-                withAnimation(reduceMotion ? Theme.Motion.crossfade : Theme.Motion.mascotEntrance) {
+                withAnimation(reduceMotion ? MokoMotion.crossfade : MokoMotion.mascotEntrance) {
                     appeared = true
                 }
             }
@@ -3726,7 +3559,7 @@ private struct BadgeUnlockAnimation: View {
                 tilt = min(maxTilt, max(-maxTilt, value.translation.width / 4))
             }
             .onEnded { _ in
-                withAnimation(Theme.Motion.snapBack) { tilt = 0 }
+                withAnimation(MokoMotion.snapBack) { tilt = 0 }
             }
     }
 }
@@ -3776,12 +3609,12 @@ struct StreakCalendarView: View {
         }
         .padding(16)
         .background(
-            RoundedRectangle(cornerRadius: MokoScreenTheme.Radius.card, style: .continuous)
-                .fill(MokoScreenTheme.Colors.surfaceWhite)
+            RoundedRectangle(cornerRadius: MokoLayout.Radius.card, style: .continuous)
+                .fill(MokoColor.surface)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: MokoScreenTheme.Radius.card, style: .continuous)
-                .stroke(MokoScreenTheme.Colors.borderSubtle, lineWidth: 1)
+            RoundedRectangle(cornerRadius: MokoLayout.Radius.card, style: .continuous)
+                .stroke(MokoColor.skyTint, lineWidth: 1)
         )
         .sheet(isPresented: $showingMonthPicker) {
             monthPickerSheet
@@ -3796,7 +3629,7 @@ struct StreakCalendarView: View {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 16, weight: .semibold))
                     .frame(width: 36, height: 36)
-                    .foregroundStyle(MokoScreenTheme.Colors.ctaAccent)
+                    .foregroundStyle(MokoColor.tangerine)
             }
             .buttonStyle(.plain)
 
@@ -3804,8 +3637,8 @@ struct StreakCalendarView: View {
 
             Button(action: { showingMonthPicker = true }) {
                 Text(monthYearString(from: currentMonth))
-                    .mokoText(MokoScreenTheme.Typeface.cardTitle)
-                    .foregroundStyle(MokoScreenTheme.Colors.textTitle)
+                    .mokoText(MokoFont.Typeface.cardTitle)
+                    .foregroundStyle(MokoColor.night)
             }
             .buttonStyle(.plain)
 
@@ -3815,7 +3648,7 @@ struct StreakCalendarView: View {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 16, weight: .semibold))
                     .frame(width: 36, height: 36)
-                    .foregroundStyle(MokoScreenTheme.Colors.ctaAccent)
+                    .foregroundStyle(MokoColor.tangerine)
             }
             .buttonStyle(.plain)
         }
@@ -3827,8 +3660,8 @@ struct StreakCalendarView: View {
         HStack(spacing: 0) {
             ForEach(calendar.shortWeekdaySymbols, id: \.self) { symbol in
                 Text(symbol)
-                    .mokoText(MokoScreenTheme.Typeface.caption)
-                    .foregroundStyle(MokoScreenTheme.Colors.textMuted)
+                    .mokoText(MokoFont.Typeface.caption)
+                    .foregroundStyle(MokoColor.nightMuted.opacity(0.75))
                     .frame(maxWidth: .infinity)
             }
         }
@@ -3868,11 +3701,11 @@ struct StreakCalendarView: View {
                     }) {
                         HStack {
                             Text(monthYearString(from: date))
-                                .foregroundStyle(MokoScreenTheme.Colors.textTitle)
+                                .foregroundStyle(MokoColor.night)
                             Spacer()
                             if calendar.isDate(date, equalTo: currentMonth, toGranularity: .month) {
                                 Image(systemName: "checkmark")
-                                    .foregroundStyle(MokoScreenTheme.Colors.ctaAccent)
+                                    .foregroundStyle(MokoColor.tangerine)
                             }
                         }
                     }
@@ -3944,7 +3777,7 @@ struct CalendarDayView: View {
     var body: some View {
         VStack(spacing: 4) {
             Text("\(calendar.component(.day, from: date))")
-                .mokoText(isToday ? MokoScreenTheme.Typeface.button : MokoScreenTheme.Typeface.body)
+                .mokoText(isToday ? MokoFont.Typeface.button : MokoFont.Typeface.body)
                 .foregroundStyle(dayTextColor)
                 .frame(width: 34, height: 34)
                 .background(dayBackground)
@@ -3956,22 +3789,22 @@ struct CalendarDayView: View {
     }
 
     private var dayTextColor: Color {
-        if isSelected { return MokoScreenTheme.Colors.textOnBrand }
-        if isToday { return MokoScreenTheme.Colors.ctaAccent }
-        if isActive { return MokoScreenTheme.Colors.textTitle }
-        return MokoScreenTheme.Colors.textMuted
+        if isSelected { return MokoColor.night }
+        if isToday { return MokoColor.tangerine }
+        if isActive { return MokoColor.night }
+        return MokoColor.nightMuted.opacity(0.75)
     }
 
     private var dayBackground: some View {
         Group {
             if isSelected {
-                Circle().fill(MokoScreenTheme.Colors.ctaAccent)
+                Circle().fill(MokoColor.tangerine)
             } else if isToday {
                 Circle()
-                    .stroke(MokoScreenTheme.Colors.ctaAccent, lineWidth: 2)
-                    .background(Circle().fill(MokoScreenTheme.Colors.surfaceWhite))
+                    .stroke(MokoColor.tangerine, lineWidth: 2)
+                    .background(Circle().fill(MokoColor.surface))
             } else if isActive {
-                Circle().fill(MokoScreenTheme.Colors.ctaAccent.opacity(0.18))
+                Circle().fill(MokoColor.tangerine.opacity(0.18))
             } else {
                 Circle().fill(Color.clear)
             }
@@ -4016,7 +3849,7 @@ struct StreakDetailView: View {
                 milestonesSection
                 calendarSection
             }
-            .padding(.horizontal, MokoScreenTheme.Space.page)
+            .padding(.horizontal, MokoLayout.Space.page)
             .padding(.vertical, 20)
         }
         .background(MokoBackdrop())
@@ -4035,16 +3868,16 @@ struct StreakDetailView: View {
 
             Text("\(currentStreak)")
                 .font(.system(size: 56, weight: .bold, design: .rounded))
-                .foregroundStyle(MokoScreenTheme.Colors.textTitle)
+                .foregroundStyle(MokoColor.night)
                 .monospacedDigit()
 
             Text(currentStreak == 1 ? "day streak" : "days streak")
-                .mokoText(MokoScreenTheme.Typeface.body)
-                .foregroundStyle(MokoScreenTheme.Colors.textBody)
+                .mokoText(MokoFont.Typeface.body)
+                .foregroundStyle(MokoColor.nightMuted)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 24)
-        .mokoCard(fill: MokoScreenTheme.Colors.surfaceWhite)
+        .mokoCard(fill: MokoColor.surface)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(currentStreak) day streak")
     }
@@ -4054,8 +3887,8 @@ struct StreakDetailView: View {
     private var milestonesSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Milestones")
-                .mokoText(MokoScreenTheme.Typeface.cardTitle)
-                .foregroundStyle(MokoScreenTheme.Colors.textTitle)
+                .mokoText(MokoFont.Typeface.cardTitle)
+                .foregroundStyle(MokoColor.night)
 
             VStack(spacing: 10) {
                 ForEach(milestones, id: \.self) { milestone in
@@ -4064,7 +3897,7 @@ struct StreakDetailView: View {
             }
         }
         .padding(16)
-        .mokoCard(fill: MokoScreenTheme.Colors.surfaceWhite)
+        .mokoCard(fill: MokoColor.surface)
     }
 
     private func milestoneRow(milestone: Int) -> some View {
@@ -4075,33 +3908,33 @@ struct StreakDetailView: View {
         return HStack(spacing: 12) {
             ZStack {
                 Circle()
-                    .fill(isCompleted ? MokoScreenTheme.Colors.ctaAccent : MokoScreenTheme.Colors.surfaceLavender)
+                    .fill(isCompleted ? MokoColor.tangerine : MokoColor.skyTint)
                     .frame(width: 28, height: 28)
                 if isCompleted {
                     Image(systemName: "checkmark")
                         .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(MokoScreenTheme.Colors.textOnBrand)
+                        .foregroundStyle(MokoColor.night)
                 } else {
                     Circle()
-                        .stroke(isCurrent ? MokoScreenTheme.Colors.ctaAccent : MokoScreenTheme.Colors.borderSubtle, lineWidth: 2)
+                        .stroke(isCurrent ? MokoColor.tangerine : MokoColor.skyTint, lineWidth: 2)
                         .frame(width: 28, height: 28)
                 }
             }
 
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(milestone) days")
-                    .mokoText(MokoScreenTheme.Typeface.body)
-                    .foregroundStyle(isCompleted || isCurrent ? MokoScreenTheme.Colors.textTitle : MokoScreenTheme.Colors.textMuted)
+                    .mokoText(MokoFont.Typeface.body)
+                    .foregroundStyle(isCompleted || isCurrent ? MokoColor.night : MokoColor.nightMuted.opacity(0.75))
                 Text(statusText(for: milestone, isCompleted: isCompleted, isCurrent: isCurrent))
-                    .mokoText(MokoScreenTheme.Typeface.caption)
-                    .foregroundStyle(isCurrent ? MokoScreenTheme.Colors.ctaAccent : MokoScreenTheme.Colors.textBody)
+                    .mokoText(MokoFont.Typeface.caption)
+                    .foregroundStyle(isCurrent ? MokoColor.tangerine : MokoColor.nightMuted)
             }
 
             Spacer()
 
             // Simple height marker so milestones read as "heights".
             RoundedRectangle(cornerRadius: 3, style: .continuous)
-                .fill(isCompleted ? MokoScreenTheme.Colors.ctaAccent : (isCurrent ? MokoScreenTheme.Colors.chartTertiary : MokoScreenTheme.Colors.borderSubtle))
+                .fill(isCompleted ? MokoColor.tangerine : (isCurrent ? MokoColor.sunshine : MokoColor.skyTint))
                 .frame(width: 6, height: milestoneHeight(for: milestone))
         }
         .padding(.vertical, 4)
@@ -4132,8 +3965,8 @@ struct StreakDetailView: View {
     private var calendarSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Calendar")
-                .mokoText(MokoScreenTheme.Typeface.cardTitle)
-                .foregroundStyle(MokoScreenTheme.Colors.textTitle)
+                .mokoText(MokoFont.Typeface.cardTitle)
+                .foregroundStyle(MokoColor.night)
 
             // Monthly calendar with completed days, today, missed/active distinction, and month navigation.
             StreakCalendarView()

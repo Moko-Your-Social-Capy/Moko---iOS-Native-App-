@@ -7,8 +7,8 @@
 //  The app's root and "traffic controller". It shows exactly one top-level
 //  screen at a time, chosen by `currentScreen`:
 //
-//    splash → intro → auth → onboardingInfo (carousel, name, age, welcome)
-//           → onboardingQuestions → done → reflection → home
+//    splash → intro → onboardingInfo (name, age, questions, permissions)
+//           → done → home
 //
 //  A returning, fully registered user goes straight from splash to home.
 //  Signing out or deleting the account comes back here through `endSession`.
@@ -38,19 +38,25 @@ struct AppRootView: View {
     private enum AppScreen: Equatable {
         case splash
         case intro
-        case auth
         case onboardingInfo      // Carousel -> Name -> Age -> Welcome
-        case onboardingQuestions // Swipeable onboarding questions
         case done
         case reflection
         case accountDeleted
         case home
     }
 
+    private enum IntroRoute: Hashable {
+        case auth
+        case createAccount
+    }
+
     /// The screen on display. Change it inside `withAnimation` to animate the switch.
     @State private var currentScreen: AppScreen = .splash
 
-    /// Email (or a label like "Apple User") from sign-in. Used as a fallback name and user ID.
+    // The sign-in screen is pushed from the intro so iOS supplies its native Back control.
+    @State private var introPath: [IntroRoute] = []
+
+    /// Email from the signed-in account, used to identify saved onboarding answers.
     @State private var signedInEmail: String = ""
 
     // `@AppStorage` is a value saved in UserDefaults, so it survives app restarts.
@@ -76,19 +82,6 @@ struct AppRootView: View {
         !profiles.isEmpty && !onboardingResponses.isEmpty && (onboardingStates.first?.isCompleted == true)
     }
 
-    /// Drives the auth screen as a pushed destination so it inherits the system back button.
-    /// Tapping Back sets this to false, which returns to the intro.
-    private var isShowingAuth: Binding<Bool> {
-        Binding(
-            get: { currentScreen == .auth },
-            set: { isShown in
-                if !isShown, currentScreen == .auth {
-                    currentScreen = .intro
-                }
-            }
-        )
-    }
-
     // MARK: - Body
 
     var body: some View {
@@ -103,56 +96,49 @@ struct AppRootView: View {
                 SplashScreenView(onFinished: checkInitialRegistrationAndNavigate)
                     .transition(.opacity)
 
-            // MARK: Intro + Authentication
+            // MARK: Welcome + Authentication
 
-            case .intro, .auth:
-                NavigationStack {
+            case .intro:
+                NavigationStack(path: $introPath) {
                     OnboardingIntroView(
-                        onLetsBegin: { currentScreen = .auth }
+                        onLetsBegin: { show(.onboardingInfo) },
+                        onLogIn: { introPath.append(.auth) }
                     )
                     .toolbar(.hidden, for: .navigationBar)
-                    .navigationDestination(isPresented: isShowingAuth) {
-                        authScreen
+                    .navigationTitle("Welcome")
+                    .navigationDestination(for: IntroRoute.self) { route in
+                        switch route {
+                        case .auth:
+                            authScreen
+                                .toolbar(.visible, for: .navigationBar)
+                                .toolbarBackground(.hidden, for: .navigationBar)
+                                .navigationTitle("Sign in")
+                                .navigationBarTitleDisplayMode(.inline)
+                        case .createAccount:
+                            OnboardingEmailSignUpView { email in
+                                completeAuthentication(email: email)
+                            }
+                            .toolbar(.visible, for: .navigationBar)
+                            .toolbarBackground(.hidden, for: .navigationBar)
+                            .navigationTitle("Create account")
+                            .navigationBarTitleDisplayMode(.inline)
+                        }
                     }
                 }
-                .tint(MokoTheme.forestGreen)
-                // Slide in from the right, out to the left (or just fade with Reduce Motion).
-                .transition(reduceMotion ? .opacity : .asymmetric(
-                    insertion: .move(edge: .trailing).combined(with: .opacity),
-                    removal: .move(edge: .leading).combined(with: .opacity)
-                ))
+                .tint(MokoColor.night)
+                .transition(.opacity)
 
             // MARK: Onboarding Info (Carousel -> Name -> Age -> Welcome)
 
             case .onboardingInfo:
-                OnboardingFlowContainer(onComplete: { name, age in
-                    finishOnboardingInfo(name: name, age: age)
-                })
-                .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
-
-            // MARK: Onboarding Questions
-
-            case .onboardingQuestions:
-                NavigationStack {
-                    OnboardingFlowView(
-                        questions: OnboardingCardQuestion.all,
-                        totalSteps: OnboardingCardQuestion.totalSteps,
-                        onFinish: { result in
-                            answers = result
-                            saveOnboardingAnswers(result)
-                            show(.done)
-                        },
-                        // Back on the first card → return to the Welcome screen.
-                        onBack: { show(.onboardingInfo) }
-                    )
-                }
-                .transition(.opacity)
+                onboardingFlow
+                    .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
 
             // MARK: Onboarding Done
 
             case .done:
                 OnboardingDoneView(completed: answers.count, name: currentUserName) {
-                    show(.reflection)
+                    show(.home)
                 }
                 .transition(.opacity)
 
@@ -184,7 +170,7 @@ struct AppRootView: View {
                     .transition(.opacity)
             }
         }
-        .foregroundStyle(MokoTheme.titleBrown)
+        .foregroundStyle(MokoColor.night)
         // Handle widget deep link to open the Streak detail in Profile.
         .onOpenURL { url in
             guard url.scheme == "moko", url.host == "streak" else { return }
@@ -199,29 +185,25 @@ struct AppRootView: View {
         }
     }
 
+    /// The welcome-led flow keeps account creation after the plan preview.
+    private var onboardingFlow: some View {
+        OnboardingFlowContainer(
+            onComplete: { name, age, results, email in
+                finishOnboardingInfo(name: name, age: age, answers: results, email: email)
+            }
+        )
+    }
+
     /// The sign-in screen. Every sign-in button ends up in `completeAuthentication`.
     private var authScreen: some View {
         OnboardingAuthView(
-            onAuthenticated: { user in
-                completeAuthentication(email: user.email ?? "User")
-            },
-            onContinueWithEmail: { email in
+            onAuthenticated: { email in
                 completeAuthentication(email: email)
             },
-            onContinueWithApple: {
-                completeAuthentication(email: "Apple User")
-            },
-            onContinueWithGoogle: {
-                // Google sign-in has already finished; ask Supabase who signed in.
-                Task {
-                    let user = try? await auth.getCurrentUser()
-                    completeAuthentication(email: user?.email ?? "Google User")
-                }
+            onCreateAccount: {
+                introPath.append(.createAccount)
             }
         )
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.visible, for: .navigationBar)
-        .toolbarBackground(.hidden, for: .navigationBar)
     }
 
     // MARK: - Navigation
@@ -235,7 +217,7 @@ struct AppRootView: View {
 
     /// After the splash: registered and signed in → home, otherwise → intro.
     private func checkInitialRegistrationAndNavigate() {
-        withAnimation(MokoScreenTheme.Motion.crossfade) {
+        withAnimation(MokoMotion.crossfade) {
             currentScreen = (!isSignedOut && isUserFullyRegistered) ? .home : .intro
         }
     }
@@ -243,6 +225,7 @@ struct AppRootView: View {
     private func completeAuthentication(email: String) {
         signedInEmail = email
         isSignedOut = false
+        introPath.removeAll()
 
         // Re-authenticating on a device with local registration resumes at home;
         // otherwise the user starts (or resumes) onboarding.
@@ -256,6 +239,7 @@ struct AppRootView: View {
         PendingDebriefStore.clear()
         OnboardingReflectionService.clear()
         signedInEmail = ""
+        introPath.removeAll()
         answers = [:]
         isSignedOut = true
 
@@ -266,10 +250,10 @@ struct AppRootView: View {
 
     // MARK: - Saving onboarding
 
-    /// Saves the name and age, then moves on to the questions.
-    /// Reuses an existing profile (e.g. onboarding was restarted) instead of adding a second one.
-    private func finishOnboardingInfo(name: String, age: Int) {
-        let username = name.isEmpty ? (signedInEmail.isEmpty ? "Moko User" : signedInEmail) : name
+    /// Saves the profile and screening results after the short onboarding.
+    private func finishOnboardingInfo(name: String, age: Int, answers: [Int: OnboardingAnswer], email: String) {
+        let username = name.isEmpty ? (email.isEmpty ? "Moko User" : email) : name
+        signedInEmail = email
 
         if let profile = profiles.first {
             profile.username = username
@@ -279,15 +263,10 @@ struct AppRootView: View {
             modelContext.insert(Profile(username: username, age: age))
         }
 
-        if onboardingStates.isEmpty {
-            modelContext.insert(OnboardingState(currentStep: 1, isCompleted: false))
-        }
-
-        modelContext.saveOrLog("onboarding profile")
-
-        withAnimation(.spring(response: 0.55, dampingFraction: 0.8)) {
-            currentScreen = .onboardingQuestions
-        }
+        self.answers = answers
+        saveOnboardingAnswers(answers)
+        isSignedOut = false
+        withAnimation(MokoMotion.crossfade) { currentScreen = .done }
     }
 
     /// Saves every question and answer, the starting Insights scores, and marks onboarding complete.
@@ -314,8 +293,8 @@ struct AppRootView: View {
         let baselineScores = OnboardingScoring.scores(from: results)
         modelContext.insert(baselineScores.makeInsightsModel(date: .now))
 
-        // Deterministic onboarding reflection assessment: generates and persists exactly 4 strengths & 4 areas to grow.
-        try? OnboardingReflectionService.generateAndSave(from: results)
+        // This saves a balanced two-strength, two-growth reflection summary.
+        _ = try? OnboardingReflectionService.generateAndSave(from: results)
 
         if let state = onboardingStates.first {
             state.isCompleted = true

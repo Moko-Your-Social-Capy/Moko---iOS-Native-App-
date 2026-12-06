@@ -372,6 +372,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Moko/Moko.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 6A9JD4ZQX5;
@@ -380,6 +381,7 @@
 				INFOPLIST_FILE = Moko/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Moko;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Moko uses the front camera only during the Mirror Reflection exercise. Nothing is recorded or saved.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Use Face ID or your device passcode to confirm account deletion.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Moko uses your mic only when you record a voice reflection or start a Mirror practice. In Mirror, Moko listens for your voice level to nudge you if you go quiet. You can stop any time.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Moko uses speech recognition only when you answer a debrief question by voice. Recognition happens on-device when possible.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
@@ -392,7 +394,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.SRMIST.MokoAppFinalv2;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mahik.MokoAppFinalv10;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -409,7 +411,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_ENTITLEMENTS = "";
+				CODE_SIGN_ENTITLEMENTS = Moko/Moko.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 6A9JD4ZQX5;
@@ -418,6 +420,7 @@
 				INFOPLIST_FILE = Moko/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Moko;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Moko uses the front camera only during the Mirror Reflection exercise. Nothing is recorded or saved.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Use Face ID or your device passcode to confirm account deletion.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Moko uses your mic only when you record a voice reflection or start a Mirror practice. In Mirror, Moko listens for your voice level to nudge you if you go quiet. You can stop any time.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Moko uses speech recognition only when you answer a debrief question by voice. Recognition happens on-device when possible.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
@@ -430,7 +433,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.SRMIST.MokoAppFinalv2;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mahik.MokoAppFinalv10;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -448,7 +451,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 599ALZV448;
+				DEVELOPMENT_TEAM = 6A9JD4ZQX5;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = MokoLiveActivity/Info.plist;
@@ -460,7 +463,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.SRMIST.MokoAppFinalv2.MokoLiveActivity;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mahik.MokoAppFinalv10.MokoLiveActivity;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -479,7 +482,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 599ALZV448;
+				DEVELOPMENT_TEAM = 6A9JD4ZQX5;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = MokoLiveActivity/Info.plist;
@@ -491,7 +494,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.SRMIST.MokoAppFinal.MokoLiveActivity;
+				PRODUCT_BUNDLE_IDENTIFIER = com..mahik.MokoAppFinalv10.MokoLiveActivity;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;

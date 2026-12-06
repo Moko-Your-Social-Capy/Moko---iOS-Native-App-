@@ -155,7 +155,7 @@ final class SettingsStore {
         saveRemindersEnabled(true)
         await scheduleReminder()
         notificationMessage = nil
-        return true
+        return hasPendingReminder
     }
 
     /// Turns the daily reminder off and removes its pending notification.

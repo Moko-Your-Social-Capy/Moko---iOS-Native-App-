@@ -260,71 +260,27 @@ enum MokoDatabase {
 
 // MARK: - Shared style
 
-/// Quest screen colours, all taken from the shared Moko theme.
+/// Quest screens use the same small palette as the rest of the app.
 enum QuestStyle {
-    static var screenBg: Color { MokoScreenTheme.Colors.canvasTop }
-    // Use the theme's primary/CTA color so buttons match the active theme (not purple everywhere).
-    static var accent: Color { MokoScreenTheme.Colors.ctaAccent }
-    static var title: Color { MokoScreenTheme.Colors.textTitle }
-    /// The warm brand brown from `MokoTheme`, used for the quest's own title.
-    static var titleBrown: Color { MokoTheme.titleBrown }
-    static var subtext: Color { MokoScreenTheme.Colors.textBody }
-    static var chipSelectedFill: Color { MokoScreenTheme.Colors.surfaceLavender }
-    static var chipSelectedBorder: Color { MokoScreenTheme.Colors.dataGrid }
-    static var divider: Color { MokoScreenTheme.Colors.strokeInk.opacity(0.35) }
+    static var screenBg: Color { MokoColor.surface }
+    static var accent: Color { MokoColor.sky }
+    static var title: Color { MokoColor.night }
+    static var titleBrown: Color { MokoColor.night }
+    static var subtext: Color { MokoColor.night.opacity(0.75) }
+    static var chipSelectedFill: Color { MokoColor.sunshineTint }
+    static var chipSelectedBorder: Color { MokoColor.night }
+    static var divider: Color { MokoColor.skyTint }
 
-    /// Distinct colors for each XP tier (100, 150, 200) for clear visibility across all quest cards.
-    static func xpColor(for xp: Int) -> Color {
-        switch xp {
-        case ...100:
-            // 100 XP: Fresh energetic green
-            return Color(red: 47 / 255, green: 107 / 255, blue: 79 / 255)
-        case 101...150:
-            // 150 XP: Warm golden amber
-            return Color(red: 217 / 255, green: 130 / 255, blue: 43 / 255)
-        default:
-            // 200 XP: Rich berry coral
-            return Color(red: 204 / 255, green: 68 / 255, blue: 74 / 255)
-        }
+    static func xpColor(for _: Int) -> Color {
+        MokoColor.sky
     }
 
-    /// One calm colour for each category. The icon and the words share it, so a chip
-    /// feels like one object. These are deep enough to read easily on white.
-    static func categoryColor(for category: QuestCategory) -> Color {
-        switch category {
-        case .work:
-            // Calm office blue: steady and focused.
-            return Color(red: 52 / 255, green: 96 / 255, blue: 150 / 255)
-        case .dating:
-            // Soft rose: warm and gentle, not loud.
-            return Color(red: 176 / 255, green: 74 / 255, blue: 87 / 255)
-        case .friends:
-            // Quiet teal green: friendly and fresh.
-            return Color(red: 47 / 255, green: 110 / 255, blue: 80 / 255)
-        case .family:
-            // Mellow honey: cosy and bright without shouting.
-            return Color(red: 150 / 255, green: 98 / 255, blue: 31 / 255)
-        case .others:
-            // Dusty violet: curious and soft.
-            return Color(red: 104 / 255, green: 84 / 255, blue: 170 / 255)
-        }
+    static func categoryColor(for _: QuestCategory) -> Color {
+        return MokoColor.night
     }
 
-    /// A very pale wash of the category colour. It is used behind a selected chip
-    /// so the colour feels airy and restful, never like a bright block.
-    static func categoryTint(for category: QuestCategory) -> Color {
-        switch category {
-        case .work:
-            return Color(red: 233 / 255, green: 241 / 255, blue: 251 / 255)
-        case .dating:
-            return Color(red: 252 / 255, green: 237 / 255, blue: 239 / 255)
-        case .friends:
-            return Color(red: 232 / 255, green: 245 / 255, blue: 236 / 255)
-        case .family:
-            return Color(red: 251 / 255, green: 243 / 255, blue: 227 / 255)
-        case .others:
-            return Color(red: 240 / 255, green: 236 / 255, blue: 251 / 255)
-        }
+    static func categoryTint(for _: QuestCategory) -> Color {
+        MokoColor.skyTint
     }
 }
 
@@ -953,9 +909,8 @@ enum DebriefDraftStore {
 
 enum MokoTab: String, CaseIterable, Identifiable, Hashable {
     case overview
-    case quests
     case relax
-    case library
+    case simulate
 
     var id: String { rawValue }
 }

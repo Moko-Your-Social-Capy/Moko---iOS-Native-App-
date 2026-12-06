@@ -157,9 +157,9 @@ struct QuestsScreen: View {
 
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Quest")
-                        .mokoText(MokoScreenTheme.Typeface.title1)
-                        .foregroundStyle(MokoScreenTheme.Colors.textTitle)
-                        .padding(.horizontal, MokoScreenTheme.Space.page)
+                        .mokoText(MokoFont.Typeface.title1)
+                        .foregroundStyle(MokoColor.night)
+                        .padding(.horizontal, MokoLayout.Space.page)
                         .padding(.top, 14)
 
                     filterBar
@@ -208,7 +208,7 @@ struct QuestsScreen: View {
                     chip(for: option)
                 }
             }
-            .padding(.horizontal, MokoScreenTheme.Space.page)
+            .padding(.horizontal, MokoLayout.Space.page)
         }
     }
 
@@ -238,7 +238,7 @@ struct QuestsScreen: View {
                         .font(.system(size: 11, weight: .semibold))
                 }
                 Text(option?.rawValue ?? "All")
-                    .mokoText(MokoScreenTheme.Typeface.caption)
+                    .mokoText(MokoFont.Typeface.caption)
             }
             .foregroundStyle(ink)
             .padding(.horizontal, 12)
@@ -247,7 +247,6 @@ struct QuestsScreen: View {
             .overlay(Capsule().stroke(border, lineWidth: 1))
             // A soft glow under the selected chip ties the colour to the screen.
             // It is faint on purpose so it calms the eye instead of drawing a box.
-            .shadow(color: isSelected ? (categoryColor ?? Color.clear).opacity(0.22) : Color.clear, radius: 6, y: 3)
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -257,9 +256,9 @@ struct QuestsScreen: View {
     private var content: some View {
         if isLoading {
             VStack(alignment: .leading, spacing: 16) {
-                MokoSkeletonView(style: MokoScreenTheme.Typeface.body, lines: 1)
-                MokoSkeletonView(style: MokoScreenTheme.Typeface.body, lines: 2)
-                MokoSkeletonView(style: MokoScreenTheme.Typeface.body, lines: 2)
+                MokoSkeletonView(style: MokoFont.Typeface.body, lines: 1)
+                MokoSkeletonView(style: MokoFont.Typeface.body, lines: 2)
+                MokoSkeletonView(style: MokoFont.Typeface.body, lines: 2)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         } else if customQuests.isEmpty {
@@ -280,19 +279,19 @@ struct QuestsScreen: View {
     private func emptyCard(title: String, message: String) -> some View {
         VStack(spacing: 14) {
             Text(title)
-                .mokoText(MokoScreenTheme.Typeface.section)
+                .mokoText(MokoFont.Typeface.section)
                 .foregroundStyle(QuestStyle.title)
 
             Text(message)
-                .mokoText(MokoScreenTheme.Typeface.body)
+                .mokoText(MokoFont.Typeface.body)
                 .foregroundStyle(QuestStyle.subtext)
                 .multilineTextAlignment(.center)
                 .lineSpacing(3)
         }
-        .padding(MokoScreenTheme.Space.cardHorizontal)
+        .padding(MokoLayout.Space.cardHorizontal)
         .frame(maxWidth: .infinity, minHeight: 250)
         .mokoCard()
-        .padding(.horizontal, MokoScreenTheme.Space.page)
+        .padding(.horizontal, MokoLayout.Space.page)
         .padding(.top, 70)
     }
 
@@ -301,15 +300,15 @@ struct QuestsScreen: View {
         List {
             ForEach(groups) { group in
                 Text(QuestFormat.groupTitle(group.day))
-                    .mokoText(MokoScreenTheme.Typeface.body)
+                    .mokoText(MokoFont.Typeface.body)
                     .foregroundStyle(QuestStyle.subtext)
-                    .listRowInsets(EdgeInsets(top: 18, leading: MokoScreenTheme.Space.page, bottom: 4, trailing: MokoScreenTheme.Space.page))
+                    .listRowInsets(EdgeInsets(top: 18, leading: MokoLayout.Space.page, bottom: 4, trailing: MokoLayout.Space.page))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
 
                 ForEach(group.quests, id: \.id) { quest in
                     questCard(quest)
-                        .listRowInsets(EdgeInsets(top: 8, leading: MokoScreenTheme.Space.page, bottom: 8, trailing: MokoScreenTheme.Space.page))
+                        .listRowInsets(EdgeInsets(top: 8, leading: MokoLayout.Space.page, bottom: 8, trailing: MokoLayout.Space.page))
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -340,22 +339,22 @@ struct QuestsScreen: View {
         return HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(quest.title)
-                    .mokoText(MokoScreenTheme.Typeface.cardTitle)
+                    .mokoText(MokoFont.Typeface.cardTitle)
                     .foregroundStyle(isDebriefed ? QuestStyle.subtext : QuestStyle.title)
                     .lineLimit(2)
 
                 HStack(spacing: 6) {
                     Text("\(quest.awardedXP) XP")
-                        .mokoText(MokoScreenTheme.Typeface.caption)
+                        .mokoText(MokoFont.Typeface.caption)
                         .foregroundStyle(isDebriefed ? QuestStyle.subtext : QuestStyle.xpColor(for: quest.awardedXP))
 
                     if quest.debriefRecorded {
                         Text("· Debrief done")
-                            .mokoText(MokoScreenTheme.Typeface.caption)
+                            .mokoText(MokoFont.Typeface.caption)
                             .foregroundStyle(QuestStyle.subtext)
                     } else if quest.isCompleted {
                         Text("· Completed")
-                            .mokoText(MokoScreenTheme.Typeface.caption)
+                            .mokoText(MokoFont.Typeface.caption)
                             .foregroundStyle(QuestStyle.subtext)
                     }
                 }
@@ -386,7 +385,7 @@ struct QuestsScreen: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .mokoCard(
-            fill: isDebriefed ? MokoScreenTheme.Colors.surfaceLavender : MokoScreenTheme.Colors.surfaceWhite,
+            fill: isDebriefed ? MokoColor.skyTint : MokoColor.surface,
             lift: !isDebriefed
         )
         // Tapping the card itself still opens the quest briefing; the two buttons take priority.
@@ -419,7 +418,7 @@ struct QuestsScreen: View {
                     Circle().fill(
                         isEnabled
                             ? (filled ? QuestStyle.accent : QuestStyle.screenBg)
-                            : MokoScreenTheme.Colors.dataGrid
+                            : MokoColor.skyTint
                     )
                 )
                 .contentShape(Circle())
@@ -448,7 +447,6 @@ struct QuestsScreen: View {
                 .foregroundStyle(.white)
                 .frame(width: 62, height: 62)
                 .background(Circle().fill(QuestStyle.accent))
-                .shadow(color: MokoScreenTheme.Elevation.ambientColor, radius: MokoScreenTheme.Elevation.ambientRadius, x: 0, y: MokoScreenTheme.Elevation.ambientOffset)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -578,8 +576,6 @@ struct QuestDetailScreen: View {
 
     // Pops this screen off the navigation stack.
     @Environment(\.dismiss) private var dismiss
-    // SwiftData's "save box". Completing the quest writes through it.
-    @Environment(\.modelContext) private var modelContext
     // Switches the Overview tab after the debrief. Provided by MokoRootView (see MokoNavigation.swift).
     @Environment(\.openOverview) private var openOverview
 
@@ -589,12 +585,12 @@ struct QuestDetailScreen: View {
     @State private var showingDebrief = false
 
     // Timeline colours: lavender + violet for the scene and goal, blue for who.
-    private let sceneFill = MokoScreenTheme.Colors.surfaceLavender
-    private let sceneIcon = MokoScreenTheme.Colors.dataVioletDeep
-    private let whoFill = MokoScreenTheme.Colors.accentBlueTint
-    private let whoIcon = MokoScreenTheme.Colors.countdownValue
-    private let goalFill = MokoScreenTheme.Colors.surfaceLavender
-    private let goalIcon = MokoScreenTheme.Colors.dataVioletDeep
+    private let sceneFill = MokoColor.skyTint
+    private let sceneIcon = MokoColor.nightMuted
+    private let whoFill = MokoColor.skyTint
+    private let whoIcon = MokoColor.tangerine
+    private let goalFill = MokoColor.skyTint
+    private let goalIcon = MokoColor.nightMuted
 
     var body: some View {
         ZStack {
@@ -609,7 +605,7 @@ struct QuestDetailScreen: View {
                     .transition(.move(edge: .leading))
             }
         }
-        .background(MokoBackdrop())
+        .background(MokoColor.surface)
         // The NavigationStack supplies the default back button on the detail; the debrief is
         // chat-only, so no bar (and no back button) sits above its conversation.
         .navigationBarTitleDisplayMode(.inline)
@@ -636,31 +632,30 @@ struct QuestDetailScreen: View {
     // MARK: Detail content
     private var detail: some View {
         ZStack {
-            MokoBackdrop()
+            MokoColor.surface
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Quest")
-                        .mokoText(MokoScreenTheme.Typeface.title1)
-                        .foregroundStyle(MokoScreenTheme.Colors.textTitle)
-                        .padding(.horizontal, MokoScreenTheme.Space.page)
+                        .mokoText(MokoFont.Typeface.title1)
+                        .foregroundStyle(MokoColor.night)
+                        .padding(.horizontal, MokoLayout.Space.page)
                         .padding(.top, 8)
 
                     card
-                        .padding(.horizontal, MokoScreenTheme.Space.page)
+                        .padding(.horizontal, MokoLayout.Space.page)
                         .padding(.top, 20)
                         .padding(.bottom, 24)
                 }
             }
         }
         .safeAreaInset(edge: .bottom) {
-            QuestSlideButton(title: "Slide to debrief") {
-                markCompleted()
-                withAnimation(.easeInOut(duration: 0.35)) {
+            MokoPrimaryButton(title: "Start debrief") {
+                withAnimation(.easeInOut(duration: 0.28)) {
                     showingDebrief = true
                 }
             }
-            .padding(.horizontal, MokoScreenTheme.Space.page)
+            .padding(.horizontal, MokoLayout.Space.page)
             .padding(.bottom, 12)
         }
     }
@@ -682,11 +677,6 @@ struct QuestDetailScreen: View {
         dismiss()
     }
 
-    /// Sliding to debrief is what completes the quest and awards its XP/streak.
-    private func markCompleted() {
-        QuestProgress.complete(quest, in: modelContext)
-    }
-
     // MARK: Card
     private var card: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -696,7 +686,7 @@ struct QuestDetailScreen: View {
                 // Title + XP
                 HStack(alignment: .top, spacing: 12) {
                     Text(quest.title)
-                        .mokoText(MokoScreenTheme.Typeface.title2)
+                        .mokoText(MokoFont.Typeface.title2)
                         .foregroundStyle(QuestStyle.titleBrown)
                         .fixedSize(horizontal: false, vertical: true)
 
@@ -706,7 +696,7 @@ struct QuestDetailScreen: View {
                         Image(systemName: "bolt.fill")
                             .font(.system(size: 11, weight: .bold))
                         Text("\(quest.awardedXP) XP")
-                            .mokoText(MokoScreenTheme.Typeface.slider)
+                            .mokoText(MokoFont.Typeface.slider)
                     }
                     .foregroundStyle(QuestStyle.xpColor(for: quest.awardedXP))
                     .padding(.horizontal, 12)
@@ -732,7 +722,7 @@ struct QuestDetailScreen: View {
                     Image(systemName: "sparkles")
                         .font(.system(size: 12, weight: .semibold))
                     Text("Briefing")
-                        .mokoText(MokoScreenTheme.Typeface.caption)
+                        .mokoText(MokoFont.Typeface.caption)
                 }
                 .foregroundStyle(QuestStyle.accent)
                 .padding(.bottom, 18)
@@ -764,7 +754,7 @@ struct QuestDetailScreen: View {
             .padding(22)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .clipShape(RoundedRectangle(cornerRadius: MokoScreenTheme.Radius.card, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: MokoLayout.Radius.card, style: .continuous))
         .mokoCard()
     }
 
@@ -808,54 +798,22 @@ struct QuestDetailScreen: View {
     /// load.
     private var categoryPlaceholder: some View {
         let art = QuestCategoryArt.art(for: quest.category)
-
-        // The base view fixes the size; the artwork sits in overlays so a large
-        // image can never make the card wider than the screen.
-        return Color.clear
+        return MokoColor.skyTint
             .frame(maxWidth: .infinity)
             .frame(height: 190)
-            .background {
-                LinearGradient(colors: [art.top, art.bottom], startPoint: .topLeading, endPoint: .bottomTrailing)
-            }
-            // Placeholder art, different for each category.
             .overlay {
-                ZStack {
-                    Circle()
-                        .fill(Color.white.opacity(0.35))
-                        .frame(width: 170, height: 170)
-                        .offset(x: -110, y: 50)
-
-                    Circle()
-                        .fill(Color.white.opacity(0.25))
-                        .frame(width: 120, height: 120)
-                        .offset(x: 120, y: -50)
-
-                    Image(systemName: art.symbol)
-                        .symbolRenderingMode(.hierarchical)
-                        .font(.system(size: 52, weight: .medium))
-                        .foregroundStyle(art.accent)
-                        .frame(width: 108, height: 108)
-                        .background(
-                            Circle()
-                                .fill(Color.white.opacity(0.8))
-                                .shadow(color: art.accent.opacity(0.22), radius: 14, x: 0, y: 8)
-                        )
-                }
+                Image(systemName: art.symbol)
+                    .font(.system(size: 64, weight: .medium))
+                    .foregroundStyle(MokoColor.night)
+                    .accessibilityHidden(true)
             }
-            // The real image, once it's in Assets. A missing image draws nothing, so the art above shows.
-            .overlay {
-                Image(quest.category.bannerImageName)
-                    .resizable()
-                    .scaledToFill()
-            }
-            .clipped()
     }
 
     private var intensityColor: Color {
         switch quest.intensity {
-        case .easy:   return MokoScreenTheme.Colors.dataViolet
-        case .medium: return Color(red: 232/255, green: 176/255, blue: 76/255)
-        case .hard:   return Color(red: 222/255, green: 108/255, blue: 92/255)
+        case .easy:   return MokoColor.sky
+        case .medium: return MokoColor.sunshine
+        case .hard:   return MokoColor.night
         }
     }
 
@@ -870,7 +828,7 @@ struct QuestDetailScreen: View {
                 Circle().fill(dot).frame(width: 8, height: 8)
             }
             Text(text)
-                .mokoText(MokoScreenTheme.Typeface.caption)
+                .mokoText(MokoFont.Typeface.caption)
         }
         .foregroundStyle(QuestStyle.title)
         .padding(.horizontal, 12)
@@ -885,7 +843,7 @@ struct QuestDetailScreen: View {
             Image(systemName: category.symbol)
                 .font(.system(size: 11, weight: .semibold))
             Text(category.rawValue)
-                .mokoText(MokoScreenTheme.Typeface.caption)
+                .mokoText(MokoFont.Typeface.caption)
         }
         .foregroundStyle(QuestStyle.categoryColor(for: category))
         .padding(.horizontal, 12)
@@ -904,27 +862,24 @@ struct QuestDetailScreen: View {
                              lineTo nextFill: Color?) -> some View {
         HStack(alignment: .top, spacing: 16) {
             VStack(spacing: 0) {
-                // Round node with a soft white ring and a two-tone symbol.
                 ZStack {
                     Circle()
                         .fill(fill)
 
                     Circle()
-                        .stroke(Color.white.opacity(0.75), lineWidth: 1.5)
+                        .stroke(MokoColor.night, lineWidth: 1.5)
                         .padding(3)
 
                     Image(systemName: icon)
-                        .symbolRenderingMode(.hierarchical)
                         .font(.system(size: 21, weight: .semibold))
-                        .foregroundStyle(iconColor)
+                        .foregroundStyle(MokoColor.night)
                 }
                 .frame(width: 52, height: 52)
-                .shadow(color: iconColor.opacity(0.2), radius: 7, x: 0, y: 3)
 
                 // The line that joins this step to the next one.
-                if let nextFill {
+                if nextFill != nil {
                     Capsule()
-                        .fill(LinearGradient(colors: [fill, nextFill], startPoint: .top, endPoint: .bottom))
+                        .fill(MokoColor.sky)
                         .frame(width: 3)
                         .frame(maxHeight: .infinity)
                         .padding(.vertical, 6)
@@ -933,12 +888,12 @@ struct QuestDetailScreen: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(label)
-                    .mokoText(MokoScreenTheme.Typeface.caption)
+                    .mokoText(MokoFont.Typeface.caption)
                     .foregroundStyle(iconColor)
 
                 if let text {
                     Text(text)
-                        .mokoText(MokoScreenTheme.Typeface.body)
+                        .mokoText(MokoFont.Typeface.body)
                         .foregroundStyle(QuestStyle.title)
                         .lineSpacing(3)
                         .fixedSize(horizontal: false, vertical: true)
@@ -962,8 +917,8 @@ struct QuestSkeletonLines: View {
         HStack(spacing: 10) {
             MokoInlineLoader(size: 28)
             Text("Loading…")
-                .mokoText(MokoScreenTheme.Typeface.caption)
-                .foregroundStyle(MokoScreenTheme.Colors.textBody)
+                .mokoText(MokoFont.Typeface.caption)
+                .foregroundStyle(MokoColor.nightMuted)
         }
         .accessibilityLabel("Loading")
     }
@@ -982,9 +937,9 @@ struct QuestSlideButton: View {
     // True right after a successful slide. Shows a checkmark and plays a success buzz.
     @State private var completed = false
 
-    private let height = MokoScreenTheme.Control.trackHeight
-    private let knob = MokoScreenTheme.Control.knob
-    private let inset = MokoScreenTheme.Control.knobInset
+    private let height = MokoLayout.Control.trackHeight
+    private let knob = MokoLayout.Control.knob
+    private let inset = MokoLayout.Control.knobInset
 
     var body: some View {
         // GeometryReader tells us the track width, so we know how far the knob can go.
@@ -994,7 +949,7 @@ struct QuestSlideButton: View {
 
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(MokoScreenTheme.Colors.accentBlue)
+                    .fill(MokoColor.sky)
 
                 // Lighter trail behind the knob.
                 Capsule()
@@ -1003,19 +958,18 @@ struct QuestSlideButton: View {
 
                 // The title fades out as the knob moves over it.
                 Text(title)
-                    .mokoText(MokoScreenTheme.Typeface.slider)
+                    .mokoText(MokoFont.Typeface.slider)
                     .foregroundStyle(Color.white.opacity(1 - 0.7 * Double(fraction)))
                     .frame(maxWidth: .infinity)
                     .padding(.leading, knob * 0.5)
 
                 ZStack {
                     Circle()
-                        .fill(MokoScreenTheme.Colors.surfaceWhite)
-                        .shadow(color: MokoScreenTheme.Elevation.knobColor, radius: MokoScreenTheme.Elevation.knobRadius, x: 0, y: MokoScreenTheme.Elevation.knobOffset)
+                        .fill(MokoColor.surface)
 
                     Image(systemName: completed ? "checkmark" : "arrow.right")
                         .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(MokoScreenTheme.Colors.textTitle)
+                        .foregroundStyle(MokoColor.night)
                 }
                 .frame(width: knob, height: knob)
                 .offset(x: inset + drag)
@@ -1130,7 +1084,7 @@ struct NewQuestScreen: View {
                         }
                     }
                 }
-                .listRowBackground(MokoScreenTheme.Colors.surfaceWhite)
+                .listRowBackground(MokoColor.surface)
 
                 Section("Schedule") {
                     // Both pickers edit the same `scheduled` date: one the day, one the time.
@@ -1143,10 +1097,10 @@ struct NewQuestScreen: View {
                                selection: $scheduled,
                                displayedComponents: .hourAndMinute)
                 }
-                .listRowBackground(MokoScreenTheme.Colors.surfaceWhite)
+                .listRowBackground(MokoColor.surface)
             }
-            .mokoText(MokoScreenTheme.Typeface.body)
-            .foregroundStyle(MokoScreenTheme.Colors.textTitle)
+            .mokoText(MokoFont.Typeface.body)
+            .foregroundStyle(MokoColor.night)
             .textCase(nil)
             .scrollContentBackground(.hidden)
             .background { MokoBackdrop() }
@@ -1167,7 +1121,7 @@ struct NewQuestScreen: View {
             .safeAreaInset(edge: .bottom) {
                 Button(action: save) {
                     Text(isEditing ? "Save Changes" : "Create Quest")
-                        .mokoText(MokoScreenTheme.Typeface.slider)
+                        .mokoText(MokoFont.Typeface.slider)
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
                 }
@@ -1175,7 +1129,7 @@ struct NewQuestScreen: View {
                 .tint(QuestStyle.accent)
                 .controlSize(.large)
                 .disabled(trimmedTitle.isEmpty)
-                .padding(.horizontal, MokoScreenTheme.Space.page)
+                .padding(.horizontal, MokoLayout.Space.page)
                 .padding(.bottom, 12)
             }
         }
@@ -1232,14 +1186,14 @@ enum DebriefOutcome {
 
 /// The debrief's colours, all taken from the shared Moko theme.
 enum DebriefStyle {
-    static var screenBg: Color { MokoScreenTheme.Colors.canvasTop }
+    static var screenBg: Color { MokoColor.surface }
     // Match the active theme's accent instead of a fixed purple.
-    static var accent: Color { MokoScreenTheme.Colors.ctaAccent }
-    static var title: Color { MokoScreenTheme.Colors.textTitle }
-    static var subtext: Color { MokoScreenTheme.Colors.textBody }
-    static var soft: Color { MokoScreenTheme.Colors.surfaceLavender }
-    static var border: Color { MokoScreenTheme.Colors.dataGrid }
-    static var danger: Color { MokoScreenTheme.Colors.error }
+    static var accent: Color { MokoColor.tangerine }
+    static var title: Color { MokoColor.night }
+    static var subtext: Color { MokoColor.nightMuted }
+    static var soft: Color { MokoColor.skyTint }
+    static var border: Color { MokoColor.skyTint }
+    static var danger: Color { MokoColor.error }
 }
 
 // MARK: - The four parameters
@@ -2056,7 +2010,7 @@ struct QuestDebriefScreen: View {
 
             Text(session.context.questTitle)
                 .font(.system(size: 18, weight: .bold))
-                .foregroundStyle(MokoScreenTheme.Colors.textTitle)
+                .foregroundStyle(MokoColor.night)
                 .lineLimit(1)
                 .truncationMode(.tail)
 
@@ -2145,8 +2099,8 @@ struct QuestDebriefScreen: View {
                 HStack(spacing: 10) {
                     MokoInlineLoader(size: 28)
                     Text("Your coach is thinking...")
-                        .mokoText(MokoScreenTheme.Typeface.caption)
-                        .foregroundStyle(MokoScreenTheme.Colors.textBody)
+                        .mokoText(MokoFont.Typeface.caption)
+                        .foregroundStyle(MokoColor.nightMuted)
                 }
                 .transition(.opacity)
             }
@@ -2178,7 +2132,7 @@ struct QuestDebriefScreen: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .padding(.horizontal, MokoScreenTheme.Space.page)
+        .padding(.horizontal, MokoLayout.Space.page)
         .padding(.top, 16)
         .padding(.bottom, 20)
         .animation(.spring(response: 0.45, dampingFraction: 0.85), value: session.isCoachTyping)
@@ -2213,17 +2167,10 @@ struct QuestDebriefScreen: View {
 
                 composer
             }
-            .padding(.horizontal, MokoScreenTheme.Space.page)
+            .padding(.horizontal, MokoLayout.Space.page)
             .padding(.top, 10)
             .padding(.bottom, 8)
-            .background(
-                LinearGradient(
-                    colors: [DebriefStyle.screenBg.opacity(0), DebriefStyle.screenBg],
-                    startPoint: .top,
-                    endPoint: .center
-                )
-                .ignoresSafeArea()
-            )
+            .background(DebriefStyle.screenBg.ignoresSafeArea())
             .animation(.spring(response: 0.5, dampingFraction: 0.85), value: session.isRecording)
         }
     }
@@ -2237,7 +2184,7 @@ struct QuestDebriefScreen: View {
     private var composer: some View {
         HStack(spacing: 8) {
             TextField(placeholder, text: $draft, axis: .vertical)
-                .mokoText(MokoScreenTheme.Typeface.body)
+                .mokoText(MokoFont.Typeface.body)
                 .lineLimit(1...4)
                 .focused($isTyping)
                 .disabled(!session.canAnswer || session.isRecording)
@@ -2404,7 +2351,7 @@ struct DebriefCoachBubble: View {
                 Text(text).opacity(0) // reserves the final size so the bubble doesn't jump
                 Text(String(text.prefix(shownCount)))
             }
-            .mokoText(MokoScreenTheme.Typeface.body)
+            .mokoText(MokoFont.Typeface.body)
             .foregroundStyle(DebriefStyle.title)
             .lineSpacing(3)
             .padding(.horizontal, 18)
@@ -2454,7 +2401,7 @@ struct DebriefUserBubble: View {
 
             VStack(alignment: .leading, spacing: 0) {
                 Text(text)
-                    .mokoText(MokoScreenTheme.Typeface.body)
+                    .mokoText(MokoFont.Typeface.body)
                     .foregroundStyle(DebriefStyle.title)
                     .lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
@@ -2472,7 +2419,7 @@ struct DebriefUserBubble: View {
                         .transition(.opacity.combined(with: .move(edge: .top)))
                 }
             }
-            .mokoCard(fill: MokoScreenTheme.Colors.surfaceLavender)
+            .mokoCard(fill: MokoColor.skyTint)
         }
         // `initial: true` also runs this once when the bubble first appears.
         .onChange(of: grade, initial: true) { _, _ in syncMeter() }
@@ -2502,21 +2449,21 @@ struct DebriefUserBubble: View {
         } label: {
             HStack(spacing: 12) {
                 Text("Confidence")
-                    .mokoText(MokoScreenTheme.Typeface.caption)
+                    .mokoText(MokoFont.Typeface.caption)
                     .foregroundStyle(DebriefStyle.subtext)
 
                 meterBar
 
                 if let grade {
                     Text("\(grade.confidence)")
-                        .mokoText(MokoScreenTheme.Typeface.slider)
+                        .mokoText(MokoFont.Typeface.slider)
                         .foregroundStyle(DebriefStyle.accent)
                         .monospacedDigit()
                 } else if isBeingGraded {
                     MokoInlineLoader(size: 18)
                 } else {
                     Text("Not scored")
-                        .mokoText(MokoScreenTheme.Typeface.caption)
+                        .mokoText(MokoFont.Typeface.caption)
                         .foregroundStyle(DebriefStyle.subtext)
                 }
 
@@ -2540,13 +2487,7 @@ struct DebriefUserBubble: View {
                 Capsule().fill(DebriefStyle.soft.opacity(0.9))
 
                 Capsule()
-                    .fill(
-                        LinearGradient(
-                            colors: [DebriefStyle.soft, DebriefStyle.accent],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
+                    .fill(DebriefStyle.accent)
                     .frame(width: max(6, geo.size.width * meter))
                     .opacity(waiting ? 0.35 : 1)
             }
@@ -2558,7 +2499,7 @@ struct DebriefUserBubble: View {
     private func details(_ grade: DebriefGrade) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(grade.note)
-                .mokoText(MokoScreenTheme.Typeface.caption)
+                .mokoText(MokoFont.Typeface.caption)
                 .foregroundStyle(DebriefStyle.subtext)
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
@@ -2569,7 +2510,7 @@ struct DebriefUserBubble: View {
                         Image(systemName: focus.symbol)
                             .font(.system(size: 11, weight: .semibold))
                         Text("\(focus.rawValue) \(grade.score)")
-                            .mokoText(MokoScreenTheme.Typeface.caption)
+                            .mokoText(MokoFont.Typeface.caption)
                     }
                     .foregroundStyle(focus.accent)
                     .padding(.horizontal, 10)
@@ -2577,7 +2518,7 @@ struct DebriefUserBubble: View {
                     .background(Capsule().fill(focus.tint))
                 } else {
                     Text("Your story")
-                        .mokoText(MokoScreenTheme.Typeface.caption)
+                        .mokoText(MokoFont.Typeface.caption)
                         .foregroundStyle(DebriefStyle.accent)
                         .padding(.horizontal, 10)
                         .frame(height: 26)
@@ -2599,13 +2540,13 @@ struct DebriefQuestionHeader: View {
     var body: some View {
         HStack {
             Text("Follow-up questions")
-                .mokoText(MokoScreenTheme.Typeface.caption)
-                .foregroundStyle(MokoScreenTheme.Colors.textBody)
+                .mokoText(MokoFont.Typeface.caption)
+                .foregroundStyle(MokoColor.nightMuted)
 
             Spacer()
 
             Text("Question \(number) of \(DebriefSession.maxFollowUpCount)")
-                .mokoText(MokoScreenTheme.Typeface.caption)
+                .mokoText(MokoFont.Typeface.caption)
                 .foregroundStyle(DebriefStyle.title)
                 .padding(.horizontal, 12)
                 .frame(height: 28)
@@ -2646,7 +2587,7 @@ struct DebriefRecordingCard: View {
                 waveform
 
                 Text(elapsed)
-                    .mokoText(MokoScreenTheme.Typeface.caption)
+                    .mokoText(MokoFont.Typeface.caption)
                     .monospacedDigit()
                     .foregroundStyle(DebriefStyle.subtext)
             }
@@ -2660,13 +2601,13 @@ struct DebriefRecordingCard: View {
 
                 // Putting one Text inside another keeps both colours in a single line of text.
                 Text("\(words)\(caret)")
-                    .mokoText(MokoScreenTheme.Typeface.body)
+                    .mokoText(MokoFont.Typeface.body)
                     .lineSpacing(3)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .padding(16)
-        .mokoCard(fill: MokoScreenTheme.Colors.surfaceLavender)
+        .mokoCard(fill: MokoColor.skyTint)
     }
 
     /// Newest sound on the right, older sound fading out on the left.
@@ -2676,7 +2617,7 @@ struct DebriefRecordingCard: View {
                 let age = Double(index) / Double(max(levels.count - 1, 1))
 
                 Capsule()
-                    .fill(age > 0.6 ? DebriefStyle.accent : MokoScreenTheme.Colors.dataViolet)
+                    .fill(age > 0.6 ? DebriefStyle.accent : MokoColor.sky)
                     .opacity(0.35 + 0.65 * age)
                     .frame(width: 3, height: 5 + CGFloat(levels[index]) * 26)
             }
@@ -2702,19 +2643,12 @@ struct DebriefOrb: View {
             DebriefDottedRing(count: 30, radius: 60, color: DebriefStyle.accent)
                 .rotationEffect(.degrees(spin ? 360 : 0))
 
-            DebriefDottedRing(count: 18, radius: 47, color: MokoScreenTheme.Colors.dataViolet)
+            DebriefDottedRing(count: 18, radius: 47, color: MokoColor.sky)
                 .rotationEffect(.degrees(spin ? -360 : 0))
 
-            // Glow that follows the voice
+            // A flat sky tint grows slightly with the user's voice.
             Circle()
-                .fill(
-                    RadialGradient(
-                        colors: [DebriefStyle.accent.opacity(0.35), DebriefStyle.accent.opacity(0)],
-                        center: .center,
-                        startRadius: 8,
-                        endRadius: 62
-                    )
-                )
+                .fill(MokoColor.skyTint)
                 .frame(width: 124, height: 124)
                 .scaleEffect(1 + 0.22 * level)
                 .animation(.easeOut(duration: 0.12), value: level)
@@ -2727,23 +2661,9 @@ struct DebriefOrb: View {
 
             // Core
             Circle()
-                .fill(
-                    LinearGradient(
-                        colors: [MokoScreenTheme.Colors.dataViolet, DebriefStyle.accent],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
+                .fill(DebriefStyle.accent)
                 .frame(width: 58, height: 58)
-                .overlay(Circle().stroke(Color.white.opacity(0.4), lineWidth: 2).padding(7))
-                .overlay(
-                    Circle()
-                        .fill(Color.white.opacity(0.85))
-                        .frame(width: 10, height: 10)
-                        .blur(radius: 1)
-                        .offset(x: -11, y: -12)
-                )
-                .shadow(color: DebriefStyle.accent.opacity(0.35), radius: 12, x: 0, y: 6)
+                .overlay(Circle().stroke(MokoColor.night, lineWidth: 2).padding(7))
                 .scaleEffect(1 + 0.08 * level)
                 .animation(.easeOut(duration: 0.12), value: level)
         }
@@ -2803,30 +2723,29 @@ struct DebriefLeaveSheet: View {
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Leave debrief early?")
-                        .mokoText(MokoScreenTheme.Typeface.section)
+                        .mokoText(MokoFont.Typeface.section)
                         .foregroundStyle(DebriefStyle.title)
 
                     Text("Take a breath. No penalty for stepping away.")
-                        .mokoText(MokoScreenTheme.Typeface.caption)
+                        .mokoText(MokoFont.Typeface.caption)
                         .foregroundStyle(DebriefStyle.subtext)
                 }
             }
 
-            // Orange warning pill: something unsent would be lost.
+            // A sunshine pill warns that unsent text would be lost.
             if let unsentText {
                 HStack(spacing: 8) {
                     Circle()
-                        .fill(Color(red: 232/255, green: 120/255, blue: 60/255))
+                        .fill(MokoColor.sunshine)
                         .frame(width: 6, height: 6)
 
                     Text(unsentText)
-                        .mokoText(MokoScreenTheme.Typeface.caption)
-                        .foregroundStyle(Color(red: 170/255, green: 90/255, blue: 40/255))
+                        .mokoText(MokoFont.Typeface.caption)
+                        .foregroundStyle(MokoColor.night)
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: 32)
-                .background(Capsule().fill(Color(red: 253/255, green: 241/255, blue: 228/255)))
-                .overlay(Capsule().stroke(Color(red: 248/255, green: 222/255, blue: 196/255), lineWidth: 1))
+                .background(Capsule().fill(MokoColor.sunshineTint))
             }
 
             VStack(spacing: 10) {
@@ -2924,11 +2843,11 @@ struct DebriefLeaveOption: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .mokoText(MokoScreenTheme.Typeface.slider)
+                        .mokoText(MokoFont.Typeface.slider)
                         .foregroundStyle(titleColor)
 
                     Text(subtitle)
-                        .mokoText(MokoScreenTheme.Typeface.caption)
+                        .mokoText(MokoFont.Typeface.caption)
                         .foregroundStyle(subtitleColor)
                 }
 

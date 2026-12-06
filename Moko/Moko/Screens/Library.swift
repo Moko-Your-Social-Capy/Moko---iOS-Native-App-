@@ -80,8 +80,8 @@ struct QuestLibraryView: View {
                         MokoLottieView(animation: .loading2, loopMode: .loop)
                             .frame(width: 260, height: 260)
                         Text("Loading quests…")
-                            .mokoText(MokoScreenTheme.Typeface.body)
-                            .foregroundStyle(MokoScreenTheme.Colors.textBody)
+                            .mokoText(MokoFont.Typeface.body)
+                            .foregroundStyle(MokoColor.nightMuted)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
@@ -90,7 +90,7 @@ struct QuestLibraryView: View {
                             headerSection
 
                             searchBar
-                                .padding(.horizontal, MokoScreenTheme.Space.page)
+                                .padding(.horizontal, MokoLayout.Space.page)
 
                             // Only show the chips once there is something to filter.
                             if !store.sections.isEmpty {
@@ -118,7 +118,7 @@ struct QuestLibraryView: View {
             }
             // Matches the Overview, Quests and Relax tab headers.
             .navigationTitle("Quest Library")
-            .tint(MokoScreenTheme.Colors.dataVioletDeep)
+            .tint(MokoColor.nightMuted)
             .toolbar(.hidden, for: .navigationBar)
             // Pushes the briefing whenever `openedQuest` is set.
             .navigationDestination(item: $openedQuest) { quest in
@@ -134,24 +134,24 @@ struct QuestLibraryView: View {
     private var searchBar: some View {
         ZStack {
             Capsule()
-                .fill(MokoScreenTheme.Colors.surfaceWhite)
+                .fill(MokoColor.surface)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(MokoScreenTheme.Colors.textMuted)
+                    .foregroundStyle(MokoColor.nightMuted.opacity(0.75))
                     .accessibilityHidden(true)
 
                 TextField(
                     "",
                     text: $searchText,
                     prompt: Text("Search quests")
-                        .foregroundStyle(MokoScreenTheme.Colors.textMuted)
+                        .foregroundStyle(MokoColor.nightMuted.opacity(0.75))
                 )
                 .font(.body)
-                .foregroundStyle(MokoScreenTheme.Colors.textTitle)
-                .tint(MokoScreenTheme.Colors.ctaAccent)
+                .foregroundStyle(MokoColor.night)
+                .tint(MokoColor.tangerine)
                 .submitLabel(.search)
                 .accessibilityLabel("Search quests")
 
@@ -161,7 +161,7 @@ struct QuestLibraryView: View {
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(MokoScreenTheme.Colors.textMuted)
+                            .foregroundStyle(MokoColor.nightMuted.opacity(0.75))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Clear search")
@@ -171,15 +171,15 @@ struct QuestLibraryView: View {
         }
         .frame(height: 48)
         .overlay {
-            Capsule().stroke(MokoScreenTheme.Colors.borderSubtle, lineWidth: 1)
+            Capsule().stroke(MokoColor.skyTint, lineWidth: 1)
         }
     }
 
     private var headerSection: some View {
         HStack(alignment: .firstTextBaseline) {
             Text("Quest Library")
-                .mokoText(MokoScreenTheme.Typeface.title1)
-                .foregroundStyle(MokoScreenTheme.Colors.textTitle)
+                .mokoText(MokoFont.Typeface.title1)
+                .foregroundStyle(MokoColor.night)
 
             Spacer(minLength: 12)
 
@@ -196,7 +196,7 @@ struct QuestLibraryView: View {
             .disabled(store.isLoading)
             .accessibilityLabel("Refresh quests")
         }
-        .padding(.horizontal, MokoScreenTheme.Space.page)
+        .padding(.horizontal, MokoLayout.Space.page)
         .padding(.top, 14)
     }
 
@@ -271,7 +271,7 @@ struct QuestLibraryView: View {
                 .font(.system(size: 13, weight: .semibold))
 
             Text(message)
-                .mokoText(MokoScreenTheme.Typeface.caption)
+                .mokoText(MokoFont.Typeface.caption)
                 .fixedSize(horizontal: false, vertical: true)
 
             Spacer(minLength: 6)
@@ -279,13 +279,13 @@ struct QuestLibraryView: View {
             Button("Retry") {
                 Task { await store.load() }
             }
-            .mokoText(MokoScreenTheme.Typeface.caption)
+            .mokoText(MokoFont.Typeface.caption)
             .foregroundStyle(QuestStyle.accent)
         }
         .foregroundStyle(QuestStyle.title)
         .padding(14)
-        .mokoCard(fill: MokoScreenTheme.Colors.surfaceLavender, radius: MokoScreenTheme.Radius.inner, lift: false)
-        .padding(.horizontal, MokoScreenTheme.Space.page)
+        .mokoCard(fill: MokoColor.skyTint, radius: MokoLayout.Radius.inner, lift: false)
+        .padding(.horizontal, MokoLayout.Space.page)
     }
 
     // MARK: - Section View
@@ -298,9 +298,9 @@ struct QuestLibraryView: View {
 
         VStack(alignment: .leading, spacing: 14) {
             Text(section.title)
-                .mokoText(MokoScreenTheme.Typeface.title2)
-                .foregroundStyle(MokoScreenTheme.Colors.textTitle)
-                .padding(.leading, MokoScreenTheme.Space.page)
+                .mokoText(MokoFont.Typeface.title2)
+                .foregroundStyle(MokoColor.night)
+                .padding(.leading, MokoLayout.Space.page)
 
             // Horizontal scroll that snaps so a card always lines up with the left edge.
             ScrollView(.horizontal) {
@@ -314,7 +314,7 @@ struct QuestLibraryView: View {
             }
             .scrollIndicators(.hidden)
             .scrollTargetBehavior(.viewAligned)
-            .contentMargins(.horizontal, MokoScreenTheme.Space.page, for: .scrollContent)
+            .contentMargins(.horizontal, MokoLayout.Space.page, for: .scrollContent)
             .scrollClipDisabled()
         }
     }
@@ -337,16 +337,16 @@ struct QuestLibraryView: View {
                     .foregroundStyle(QuestStyle.categoryColor(for: section.category))
 
                 Text(section.title)
-                    .mokoText(MokoScreenTheme.Typeface.body)
+                    .mokoText(MokoFont.Typeface.body)
                     .foregroundStyle(QuestStyle.subtext)
 
                 Spacer(minLength: 8)
 
                 Text(questCountText)
-                    .mokoText(MokoScreenTheme.Typeface.caption)
+                    .mokoText(MokoFont.Typeface.caption)
                     .foregroundStyle(QuestStyle.subtext)
             }
-            .padding(.horizontal, MokoScreenTheme.Space.page)
+            .padding(.horizontal, MokoLayout.Space.page)
 
             // The big cards stack vertically and use the full screen width.
             LazyVStack(spacing: 16) {
@@ -357,7 +357,7 @@ struct QuestLibraryView: View {
                     .questCardEntrance(order: firstCardIndex + questIndex, reduceMotion: reduceMotion)
                 }
             }
-            .padding(.horizontal, MokoScreenTheme.Space.page)
+            .padding(.horizontal, MokoLayout.Space.page)
         }
     }
 
@@ -378,17 +378,17 @@ struct QuestLibraryView: View {
     private func cardContent(for quest: LibraryQuest, in section: QuestSection) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             // 1. Picture area, filled with the quest's pastel tint behind the artwork.
-            RoundedRectangle(cornerRadius: MokoScreenTheme.Radius.inner, style: .continuous)
+            RoundedRectangle(cornerRadius: MokoLayout.Radius.inner, style: .continuous)
                 .fill(quest.tint)
                 .frame(width: cardWidth - 24, height: 106)
                 .overlay {
                     QuestLibraryArtwork(quest: quest, category: section.category)
                 }
-                .clipShape(RoundedRectangle(cornerRadius: MokoScreenTheme.Radius.inner, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: MokoLayout.Radius.inner, style: .continuous))
 
             // 2. Title: up to 2 lines. Brown color matches brand quest titles.
             Text(quest.title)
-                .mokoText(MokoScreenTheme.Typeface.cardTitle)
+                .mokoText(MokoFont.Typeface.cardTitle)
                 .foregroundStyle(QuestStyle.titleBrown)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
@@ -400,7 +400,7 @@ struct QuestLibraryView: View {
 
             // 4. XP label with distinct, high-visibility color per XP tier.
             Text("\(quest.xp) XP")
-                .mokoText(MokoScreenTheme.Typeface.slider)
+                .mokoText(MokoFont.Typeface.slider)
                 .foregroundStyle(QuestStyle.xpColor(for: quest.xp))
                 .frame(maxWidth: .infinity, minHeight: 21.5, alignment: .leading)
         }
@@ -583,7 +583,7 @@ struct QuestLibraryFilterBar: View {
                     }
                 }
             }
-            .padding(.horizontal, MokoScreenTheme.Space.page)
+            .padding(.horizontal, MokoLayout.Space.page)
         }
         .scrollIndicators(.hidden)
         .accessibilityElement(children: .contain)
@@ -624,7 +624,7 @@ struct QuestLibraryFilterBar: View {
                 }
 
                 Text(title)
-                    .mokoText(MokoScreenTheme.Typeface.caption)
+                    .mokoText(MokoFont.Typeface.caption)
             }
             .foregroundStyle(ink)
             .padding(.horizontal, 12)
@@ -632,8 +632,6 @@ struct QuestLibraryFilterBar: View {
             .background(Capsule().fill(fill))
             .overlay(Capsule().stroke(border, lineWidth: 1))
             // A soft glow under the selected chip ties its colour to the screen.
-            .shadow(color: isSelected ? (categoryColor ?? Color.clear).opacity(0.22) : Color.clear,
-                    radius: 6, y: 3)
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -667,18 +665,18 @@ struct QuestLibraryLargeCard: View {
     private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
             // The picture grows to the full card width and is taller than the small card.
-            RoundedRectangle(cornerRadius: MokoScreenTheme.Radius.inner, style: .continuous)
-                .fill(quest.tint)
+            RoundedRectangle(cornerRadius: MokoLayout.cardRadius, style: .continuous)
+                .fill(MokoColor.skyTint)
                 .frame(maxWidth: .infinity)
                 .frame(height: 176)
                 .overlay {
                     QuestLibraryArtwork(quest: quest, category: section.category)
                 }
-                .clipShape(RoundedRectangle(cornerRadius: MokoScreenTheme.Radius.inner, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: MokoLayout.cardRadius, style: .continuous))
 
             // Title: up to 2 lines. Brown matches the other quest titles in the app.
             Text(quest.title)
-                .mokoText(MokoScreenTheme.Typeface.cardTitle)
+                .mokoText(MokoFont.Typeface.cardTitle)
                 .foregroundStyle(QuestStyle.titleBrown)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
@@ -692,7 +690,7 @@ struct QuestLibraryLargeCard: View {
                         .font(.system(size: 11, weight: .semibold))
 
                     Text(section.title)
-                        .mokoText(MokoScreenTheme.Typeface.caption)
+                        .mokoText(MokoFont.Typeface.caption)
                 }
                 .foregroundStyle(QuestStyle.categoryColor(for: section.category))
                 .padding(.horizontal, 10)
@@ -702,7 +700,7 @@ struct QuestLibraryLargeCard: View {
                 Spacer(minLength: 8)
 
                 Text("\(quest.xp) XP")
-                    .mokoText(MokoScreenTheme.Typeface.slider)
+                    .mokoText(MokoFont.Typeface.slider)
                     .foregroundStyle(QuestStyle.xpColor(for: quest.xp))
             }
             .padding(.top, 10)
@@ -740,19 +738,15 @@ struct MokoFlashScreen: View {
     var body: some View {
         ZStack {
             // Background from the shared theme.
-            MokoScreenTheme.Colors.canvasTop
+            MokoColor.surface
                 .ignoresSafeArea()
 
             VStack(spacing: 0) {
                 // MARK: Moko mascot area
                 ZStack {
                     if mokoIsVisible {
-                        // The mascot picture from Assets.xcassets.
-                        Image("MokoMascot")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: MokoScreenTheme.Size.mascotFlash,
-                                   height: MokoScreenTheme.Size.mascotFlash)
+                        // Moko celebrates the completed quest.
+                        MokoMascot(mood: .cheer, size: MokoLayout.Size.mascotFlash)
                             .symbolEffect(.bounce, value: mokoIsVisible)
                     }
                 }
@@ -761,10 +755,10 @@ struct MokoFlashScreen: View {
                 // MARK: Task text area
                 if stage == .task {
                     Text(questTitle)
-                        .mokoText(MokoScreenTheme.Typeface.title1)
-                        .foregroundStyle(MokoScreenTheme.Colors.textTitle)
+                        .mokoText(MokoFont.Typeface.title1)
+                        .foregroundStyle(MokoColor.night)
                         .multilineTextAlignment(.center)
-                        .padding(MokoScreenTheme.Space.page)
+                        .padding(MokoLayout.Space.page)
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
             }
@@ -798,13 +792,13 @@ struct MokoFlashScreen: View {
         mokoIsVisible = true
 
         // Stage 2: show the task name for a few seconds.
-        withAnimation(MokoScreenTheme.Motion.crossfade) {
+        withAnimation(MokoMotion.crossfade) {
             stage = .task
         }
         try? await Task.sleep(for: .seconds(4))
 
         // Stage 3: hide the task name and mark the screen as done.
-        withAnimation(MokoScreenTheme.Motion.crossfade) {
+        withAnimation(MokoMotion.crossfade) {
             stage = .done
         }
     }
@@ -819,6 +813,51 @@ struct MokoFlashScreen: View {
 // ==========================================================================
 // MARK: - SimulationScreen
 // ==========================================================================
+
+/// Gives the Simulate tab one low-pressure rehearsal and explains what it does.
+struct SimulationTabView: View {
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 24) {
+                Spacer(minLength: 24)
+
+                MokoMascot(mood: .listening, size: 190)
+                    .accessibilityHidden(true)
+
+                Text("Practice a conversation")
+                    .font(MokoFont.headlineLG)
+                    .foregroundStyle(MokoColor.night)
+                    .multilineTextAlignment(.center)
+
+                Text("Try out what you might say with Moko before the real moment. Nothing is recorded.")
+                    .font(MokoFont.bodyMD)
+                    .foregroundStyle(MokoColor.night.opacity(0.8))
+                    .multilineTextAlignment(.center)
+
+                Spacer(minLength: 24)
+
+                NavigationLink {
+                    SimulationScreen(questTitle: "Start a friendly conversation")
+                } label: {
+                    Text("Start a practice")
+                        .font(MokoFont.bodyBold)
+                        .foregroundStyle(MokoColor.night)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: MokoLayout.primaryButtonHeight)
+                        .background {
+                            MokoPrimaryButtonBackground(fill: MokoColor.tangerine)
+                        }
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(MokoColor.surface.ignoresSafeArea())
+            .navigationTitle("Simulate")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}
 
 
 /// The main simulation screen. It runs a short video-call-style conversation
@@ -858,65 +897,62 @@ struct SimulationScreen: View {
 
     var body: some View {
         ZStack {
-            MokoBackdrop()
+            MokoColor.surface.ignoresSafeArea()
 
             ScrollView {
               VStack(spacing: 0) {
-                // MARK: Video-call style header
+                // MARK: Practice header
                 HStack {
                     Image(systemName: "bubble.left.and.bubble.right.fill")
                         .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(MokoScreenTheme.Colors.textTitle)
-                    Text("Guided rehearsal")
-                        .mokoText(MokoScreenTheme.Typeface.section)
-                        .foregroundStyle(MokoScreenTheme.Colors.textTitle)
+                        .foregroundStyle(MokoColor.sky)
+                    Text("Practice with Moko")
+                        .mokoText(MokoFont.Typeface.section)
+                        .foregroundStyle(MokoColor.night)
                     Spacer()
-                    Image(systemName: "person.fill")
-                        .font(.system(size: 17))
-                        .foregroundStyle(MokoScreenTheme.Colors.textMuted)
                 }
-                .padding(MokoScreenTheme.Space.page)
+                .padding(MokoLayout.Space.page)
 
-                // MARK: Moko mascot (the "video" person)
-                ZStack {
-                    RoundedRectangle(cornerRadius: MokoScreenTheme.Radius.card)
-                        .fill(MokoScreenTheme.Colors.surfaceWhite)
-                        .frame(height: 320)
-                    MokoMascot(mood: .waving, size: MokoScreenTheme.Size.mascotFlash)
-                }
-                .padding(.horizontal, MokoScreenTheme.Space.page)
+                MokoMascot(mood: .listening, size: 210)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityHidden(true)
 
-                Text("Step \(currentLine + 1) of \(lines.count) · At your pace")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text("Step \(currentLine + 1) of \(lines.count)")
+                    .font(MokoFont.bodyBold)
+                    .foregroundStyle(MokoColor.night)
                     .padding(.top)
 
                 // MARK: Conversation line
                 if stage == .talking {
-                    Text(lines[currentLine])
-                        .mokoText(MokoScreenTheme.Typeface.title2)
-                        .foregroundStyle(MokoScreenTheme.Colors.textBody)
-                        .multilineTextAlignment(.center)
-                        .padding(MokoScreenTheme.Space.page)
-                        .contentTransition(.opacity)
+                    HStack(alignment: .bottom, spacing: 12) {
+                        MokoMascot(mood: .listening, size: 72)
+                            .accessibilityHidden(true)
+                        Text(lines[currentLine])
+                            .font(MokoFont.bodyMD)
+                            .foregroundStyle(MokoColor.night)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(18)
+                            .background(
+                                MokoColor.skyTint,
+                                in: RoundedRectangle(cornerRadius: MokoLayout.cardRadius)
+                            )
+                    }
+                    .padding(.horizontal, MokoLayout.Space.page)
+                    .contentTransition(.opacity)
                 }
 
                 Spacer(minLength: 0)
 
                 // MARK: Continue button
-                Button {
+                MokoPrimaryButton(
+                    title: stage == .talking && currentLine == lines.count - 1
+                        ? "Finish practice"
+                        : "Next"
+                ) {
                     nextLine()
-                } label: {
-                    Text(stage == .talking && currentLine == lines.count - 1
-                         ? "Finish practice" : "Next")
-                        .fontWeight(.semibold)
-                        .frame(maxWidth: .infinity, minHeight: 50)
-                        .background(MokoScreenTheme.Colors.forest)
-                        .foregroundStyle(.white)
-                        .clipShape(RoundedRectangle(cornerRadius: MokoScreenTheme.Radius.pill))
                 }
-                .padding(.horizontal, MokoScreenTheme.Space.page)
-                .padding(.bottom, MokoScreenTheme.Space.s7)
+                .padding(.horizontal, MokoLayout.Space.page)
+                .padding(.bottom, MokoLayout.Space.s7)
                 .disabled(stage == .done)
               }
             }
@@ -958,58 +994,29 @@ private struct ConversationDonePopup: View {
     let onPracticeAgain: () -> Void
 
     var body: some View {
-        ZStack {
-            // Dim the screen behind the popup.
-            Color.black.opacity(0.35)
-                .ignoresSafeArea()
-                .transition(.opacity)
+        VStack(spacing: 24) {
+            MokoMascot(mood: .cheer, size: 160)
+                .accessibilityHidden(true)
 
-            VStack(spacing: MokoScreenTheme.Space.s4) {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 50, weight: .medium))
-                    .foregroundStyle(MokoScreenTheme.Colors.forest)
+            Text("A little more ready")
+                .font(MokoFont.headlineLG)
+                .foregroundStyle(MokoColor.night)
+                .multilineTextAlignment(.center)
 
-                Text("A little more ready")
-                    .mokoText(MokoScreenTheme.Typeface.title1)
-                    .foregroundStyle(MokoScreenTheme.Colors.textTitle)
-                    .multilineTextAlignment(.center)
+            Text("Practice is complete. Return to your quest and try it in real life.")
+                .font(MokoFont.bodyMD)
+                .foregroundStyle(MokoColor.night.opacity(0.8))
+                .multilineTextAlignment(.center)
 
-                Text("Practice is complete. Return to your quest and try it in real life. Debrief afterward to reflect on what actually happened.")
-                    .mokoText(MokoScreenTheme.Typeface.body)
-                    .foregroundStyle(MokoScreenTheme.Colors.textBody)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, MokoScreenTheme.Space.page)
+            MokoPrimaryButton(title: "Back to quest", action: onReviewQuest)
 
-                VStack(spacing: MokoScreenTheme.Space.s3) {
-                    Button("Back to quest") {
-                        onReviewQuest()
-                    }
-                    .fontWeight(.semibold)
-                    .frame(maxWidth: .infinity, minHeight: 50)
-                    .background(MokoScreenTheme.Colors.forest)
-                    .foregroundStyle(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: MokoScreenTheme.Radius.pill))
-
-                    Button("Practice again") {
-                        onPracticeAgain()
-                    }
-                    .fontWeight(.semibold)
-                    .frame(maxWidth: .infinity, minHeight: 50)
-                    .background(MokoScreenTheme.Colors.surfaceLavender)
-                    .foregroundStyle(MokoScreenTheme.Colors.textTitle)
-                    .clipShape(RoundedRectangle(cornerRadius: MokoScreenTheme.Radius.pill))
-                }
-                .padding(.horizontal, MokoScreenTheme.Space.page)
-            }
-            .padding(MokoScreenTheme.Space.s6)
-            .background(MokoScreenTheme.Colors.surfaceWhite)
-            .clipShape(RoundedRectangle(cornerRadius: MokoScreenTheme.Radius.card))
-            .shadow(color: MokoScreenTheme.Elevation.ambientColor,
-                    radius: MokoScreenTheme.Elevation.ambientRadius,
-                    x: 0, y: MokoScreenTheme.Elevation.ambientOffset)
-            .padding(.horizontal, MokoScreenTheme.Space.page)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            Button("Practice again", action: onPracticeAgain)
+                .font(MokoFont.bodyBold)
+                .foregroundStyle(MokoColor.sky)
         }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(MokoColor.surface.ignoresSafeArea())
     }
 }
 

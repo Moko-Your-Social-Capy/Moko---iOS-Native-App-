@@ -42,16 +42,6 @@ enum RelaxSession: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Short text on the grid card.
-    var cardDescription: String {
-        switch self {
-        case .boxBreathing: return "Breathe in, hold, breathe out, and repeat slowly."
-        case .grounding:    return "Use senses to focus on the present."
-        case .imagery:      return "Breathing and guided imagery paired together"
-        case .mirror:       return "Look at yourself kindly and breathe slowly."
-        }
-    }
-
     /// Longer text shown in the session sheet.
     var detailText: String {
         switch self {
@@ -63,6 +53,26 @@ enum RelaxSession: String, CaseIterable, Identifiable {
             return "Close your eyes and picture a calm, safe place in detail. Breathe slowly as you explore what you see, hear and feel there."
         case .mirror:
             return "Look at yourself in the mirror and relax your face. Breathe slowly and steadily, and say something kind to yourself."
+        }
+    }
+
+    /// Small symbol shown in the round icon badge on each tile.
+    var symbol: String {
+        switch self {
+        case .boxBreathing: return "wind"
+        case .grounding:    return "hand.raised"
+        case .imagery:      return "cloud.sun"
+        case .mirror:       return "face.smiling"
+        }
+    }
+
+    /// One short line under the tile title, like the reference layout.
+    var quickHint: String {
+        switch self {
+        case .boxBreathing: return "4 · 4 · 4 · 4"
+        case .grounding:    return "5–4–3–2–1"
+        case .imagery:      return "A calm place"
+        case .mirror:       return "Say it kindly"
         }
     }
 
@@ -80,13 +90,13 @@ enum RelaxSession: String, CaseIterable, Identifiable {
     var bannerColors: (top: Color, bottom: Color) {
         switch self {
         case .boxBreathing:
-            return (MokoScreenTheme.Colors.accentBlueTint, MokoScreenTheme.Colors.surfaceLavender)
+            return (MokoColor.skyTint, MokoColor.skyTint)
         case .grounding:
-            return (MokoScreenTheme.Colors.canvasTop, MokoScreenTheme.Colors.canvasBottom)
+            return (MokoColor.surface, MokoColor.surface)
         case .imagery:
-            return (MokoScreenTheme.Colors.surfaceWhite, MokoScreenTheme.Colors.canvasBottom)
+            return (MokoColor.surface, MokoColor.surface)
         case .mirror:
-            return (MokoScreenTheme.Colors.surfaceLavender, MokoScreenTheme.Colors.avatarFill)
+            return (MokoColor.skyTint, MokoColor.skyTint)
         }
     }
 }
@@ -100,6 +110,27 @@ private enum ActiveRelaxSheet: Identifiable {
         switch self {
         case .breathing: return "breathing"
         case .session(let session): return "session-\(session.id)"
+        }
+    }
+}
+
+/// One choice on the Relax home grid. The timer stands beside the guided sessions.
+private enum RelaxTile: Identifiable, CaseIterable {
+    case breathing
+    case session(RelaxSession)
+
+    // The order the cards appear in: Breathing, Grounding, Mirror, Imagery.
+    static let allCases: [RelaxTile] = [
+        .breathing,
+        .session(.grounding),
+        .session(.mirror),
+        .session(.imagery)
+    ]
+
+    var id: String {
+        switch self {
+        case .breathing: return "breathing"
+        case .session(let session): return session.id
         }
     }
 }
@@ -138,14 +169,14 @@ struct RelaxScreen: View {
     // Reads the user's text size so the grid can drop to one column for very large text.
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    private let accent = MokoScreenTheme.Colors.dataVioletDeep
-    private let ink = MokoScreenTheme.Colors.textTitle
-    private let bodyText = MokoScreenTheme.Colors.textBody
-    private let stepperFill = MokoScreenTheme.Colors.surfaceLavender
+    private let accent = MokoColor.nightMuted
+    private let ink = MokoColor.night
+    private let bodyText = MokoColor.nightMuted
+    private let stepperFill = MokoColor.skyTint
 
     private var gridColumns: [GridItem] {
         Array(
-            repeating: GridItem(.flexible(), spacing: MokoScreenTheme.Space.gapCard),
+            repeating: GridItem(.flexible(), spacing: MokoLayout.Space.gapCard),
             count: dynamicTypeSize.isAccessibilitySize ? 1 : 2
         )
     }
@@ -160,52 +191,25 @@ struct RelaxScreen: View {
         // `path:` lets us push and pop screens from code by editing `navigationPath`.
         NavigationStack(path: $navigationPath) {
             ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: 26) {
                     headerSection
 
                     if isLoading {
-                        VStack(alignment: .leading, spacing: 14) {
-                            Text("Breathing")
-                                .mokoText(MokoScreenTheme.Typeface.title2)
-                                .foregroundStyle(ink)
-
-                            MokoSkeletonView(style: MokoScreenTheme.Typeface.body, lines: 2)
-                                .padding(.horizontal, MokoScreenTheme.Space.page)
-
-                            LazyVGrid(columns: gridColumns, spacing: MokoScreenTheme.Space.gapCard) {
-                                ForEach(0..<2) { _ in
-                                    VStack(alignment: .leading, spacing: 10) {
-                                        MokoSkeletonView(style: MokoScreenTheme.Typeface.cardTitle, lines: 1)
-                                            .frame(height: 20, alignment: .leading)
-                                        MokoSkeletonView(style: MokoScreenTheme.Typeface.body, lines: 2)
-                                            .frame(height: 40, alignment: .leading)
-                                    }
-                                    .padding(MokoScreenTheme.Space.cardHorizontal)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .mokoCard()
-                                }
-                            }
-                            .padding(.horizontal, MokoScreenTheme.Space.page)
-                        }
+                        skeletonContent
                     } else {
-                        breathingCard
-                            .padding(.horizontal, MokoScreenTheme.Space.page)
+                        // The featured box-breathing card, then the four choices.
+                        boxBreathingHero
+                            .padding(.horizontal, MokoLayout.Space.page)
 
-                        VStack(alignment: .leading, spacing: 14) {
-                            Text("Guided Sessions")
-                                .mokoText(MokoScreenTheme.Typeface.title2)
-                                .foregroundStyle(ink)
-
-                            LazyVGrid(columns: gridColumns, spacing: MokoScreenTheme.Space.gapCard) {
-                                ForEach(RelaxSession.allCases) { session in
-                                    sessionCard(session)
-                                }
+                        LazyVGrid(columns: gridColumns, spacing: MokoLayout.Space.gapCard) {
+                            ForEach(RelaxTile.allCases) { tile in
+                                tileCard(tile)
                             }
                         }
-                        .padding(.horizontal, MokoScreenTheme.Space.page)
+                        .padding(.horizontal, MokoLayout.Space.page)
                     }
                 }
-                .padding(.bottom, 24)
+                .padding(.bottom, 28)
             }
             .task {
                 isLoading = false
@@ -408,64 +412,182 @@ struct RelaxScreen: View {
     // MARK: - Header
 
     private var headerSection: some View {
-        Text("Relax")
-            .mokoText(MokoScreenTheme.Typeface.title1)
-            .foregroundStyle(ink)
-            .padding(.horizontal, MokoScreenTheme.Space.page)
-            .padding(.top, 14)
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Relax")
+                .mokoText(MokoFont.Typeface.title1)
+                .foregroundStyle(ink)
+
+            Text("Take a breath, then choose one")
+                .mokoText(MokoFont.Typeface.body)
+                .foregroundStyle(bodyText)
+        }
+        .padding(.horizontal, MokoLayout.Space.page)
+        .padding(.top, 14)
     }
 
-    // MARK: - Breathing card
+    // MARK: - Loading placeholders
 
-    private var breathingCard: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // Tapping the title or text opens the breathing sheet.
-            Button {
-                activeSheet = .breathing
-            } label: {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(alignment: .top) {
-                        Text("Breathing")
-                            .mokoText(MokoScreenTheme.Typeface.section)
-                            .foregroundStyle(accent)
+    /// Grey blocks that copy the hero plus the grid, so nothing jumps when content arrives.
+    private var skeletonContent: some View {
+        VStack(spacing: MokoLayout.Space.gapCard) {
+            RoundedRectangle(cornerRadius: 30, style: .continuous)
+                .fill(MokoColor.skyTint.opacity(0.6))
+                .frame(height: 380)
 
-                        Spacer()
-
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(ink)
-                    }
-
-                    Text("Set your own meditation timer for a calmer mind")
-                        .mokoText(MokoScreenTheme.Typeface.body)
-                        .foregroundStyle(bodyText)
-                        .lineSpacing(3)
-                        .multilineTextAlignment(.leading)
-                        .frame(maxWidth: 240, alignment: .leading)
+            LazyVGrid(columns: gridColumns, spacing: MokoLayout.Space.gapCard) {
+                ForEach(0..<4, id: \.self) { _ in
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .fill(MokoColor.skyTint.opacity(0.6))
+                        .frame(height: 168)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                // Makes the empty space inside the label tappable too.
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, MokoLayout.Space.page)
+        .accessibilityHidden(true)
+    }
 
-            // The stepper sits outside the button above, so tapping + or − never opens the sheet.
-            minutesStepper(style: MokoScreenTheme.Typeface.slider, labelWidth: 44)
-                .padding(.top, 20)
+    // MARK: - Featured box breathing card
+
+    /// The big dark card at the top: icon, breathing rings, title and a Start button.
+    private var boxBreathingHero: some View {
+        VStack(spacing: 0) {
+            HStack {
+                iconBadge(symbol: "wind",
+                          tint: MokoColor.surface,
+                          ring: MokoColor.surface.opacity(0.35))
+
+                Spacer(minLength: 0)
+            }
+
+            // Two soft rings give the card its calm, premium centre.
+            ZStack {
+                Circle()
+                    .stroke(MokoColor.surface.opacity(0.20), lineWidth: 1.5)
+                    .frame(width: 210, height: 210)
+
+                Circle()
+                    .stroke(MokoColor.surface.opacity(0.12), lineWidth: 1.5)
+                    .frame(width: 158, height: 158)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 4)
+            .accessibilityHidden(true)
+
+            Text("Box breathing")
+                .mokoText(MokoFont.Typeface.title2)
+                .foregroundStyle(MokoColor.surface)
+                .padding(.top, 14)
+
+            Text("4 · 4 · 4 · 4")
+                .mokoText(MokoFont.Typeface.caption)
+                .foregroundStyle(MokoColor.surface.opacity(0.72))
+                .padding(.top, 4)
+
+            // Opens the info sheet where the number of cycles is picked.
+            Button {
+                activeSheet = .session(.boxBreathing)
+            } label: {
+                Text("Start")
+                    .mokoText(MokoFont.Typeface.button)
+                    .foregroundStyle(MokoColor.surface)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: MokoLayout.primaryButtonHeight)
+                    .background(MokoColor.sky, in: Capsule())
+            }
+            .buttonStyle(MokoPressStyle())
+            .padding(.top, 26)
         }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .bottomTrailing) {
-            BreathingDotsIcon(color: accent)
-                .frame(width: 56, height: 56)
-                .padding(20)
-                .allowsHitTesting(false)   // decoration only: taps pass through it
+        .padding(22)
+        // A slow gradient from deep to soft indigo makes the card feel rich, not flat.
+        .background {
+            LinearGradient(
+                colors: [MokoColor.night, MokoColor.nightMuted],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
         }
-        .mokoCard()
+        .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+        .accessibilityElement(children: .contain)
+    }
+
+    // MARK: - Choice tiles
+
+    /// One square tile: round symbol badge, title and a short hint.
+    private func tileCard(_ tile: RelaxTile) -> some View {
+        let info = tileInfo(tile)
+
+        return Button {
+            activeSheet = info.sheet
+        } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                iconBadge(symbol: info.symbol,
+                          tint: ink,
+                          ring: ink.opacity(0.22))
+
+                Spacer(minLength: 20)
+
+                Text(info.title)
+                    .mokoText(MokoFont.Typeface.cardTitle)
+                    .foregroundStyle(ink)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Text(info.hint)
+                    .mokoText(MokoFont.Typeface.caption)
+                    .foregroundStyle(bodyText)
+                    .padding(.top, 3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(18)
+            .frame(maxWidth: .infinity, minHeight: 168, alignment: .topLeading)
+            .background(info.tint, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        }
+        .buttonStyle(MokoPressStyle())
+        .accessibilityLabel("\(info.title), \(info.hint)")
+    }
+
+    /// The text, colour and sheet for one tile.
+    private func tileInfo(_ tile: RelaxTile) -> (title: String, hint: String, symbol: String, tint: Color, sheet: ActiveRelaxSheet) {
+        switch tile {
+        case .breathing:
+            return ("Breathing",
+                    "1–60 min timer",
+                    "timer",
+                    MokoColor.tangerine.opacity(0.13),
+                    .breathing)
+        case .session(let session):
+            return (session.title,
+                    session.quickHint,
+                    session.symbol,
+                    sessionTileTint(session),
+                    .session(session))
+        }
+    }
+
+    /// A pale theme colour per session, so each tile has its own gentle identity.
+    private func sessionTileTint(_ session: RelaxSession) -> Color {
+        switch session {
+        case .grounding:    return MokoColor.skyTint
+        case .mirror:       return MokoColor.sunshineTint
+        case .imagery:      return MokoColor.night.opacity(0.06)
+        case .boxBreathing: return MokoColor.skyTint
+        }
+    }
+
+    /// A round outline badge with a small symbol inside.
+    private func iconBadge(symbol: String, tint: Color, ring: Color) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(tint)
+            .frame(width: 42, height: 42)
+            .overlay {
+                Circle().strokeBorder(ring, lineWidth: 1)
+            }
+            .accessibilityHidden(true)
     }
 
     /// The "−  5 min  +" control. Used on the card and in the breathing sheet.
-    private func minutesStepper(style: MokoScreenTheme.TextStyle, labelWidth: CGFloat) -> some View {
+    private func minutesStepper(style: MokoTextStyle, labelWidth: CGFloat) -> some View {
         HStack(spacing: 18) {
             stepperButton(systemName: "minus", enabled: minutes > 1) {
                 minutes = max(1, minutes - 1)
@@ -487,7 +609,7 @@ struct RelaxScreen: View {
         Button(action: action) {
             Image(systemName: systemName)
                 .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(enabled ? ink : MokoScreenTheme.Colors.textMuted)
+                .foregroundStyle(enabled ? ink : MokoColor.nightMuted.opacity(0.75))
                 .frame(width: 44, height: 44)
                 .background(Circle().fill(stepperFill))
                 .contentShape(Circle())
@@ -495,50 +617,6 @@ struct RelaxScreen: View {
         .buttonStyle(.plain)
         .disabled(!enabled)
         .accessibilityLabel(systemName == "minus" ? "Decrease minutes" : "Increase minutes")
-    }
-
-    // MARK: - Session card
-
-    private func sessionCard(_ session: RelaxSession) -> some View {
-        Button {
-            activeSheet = .session(session)
-        } label: {
-            VStack(spacing: 0) {
-                HStack {
-                    Text(session.title)
-                        .mokoText(MokoScreenTheme.Typeface.cardTitle)
-                        .foregroundStyle(accent)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    Spacer(minLength: 4)
-
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(ink)
-                }
-
-                Spacer(minLength: 8)
-
-                RelaxSessionIcon(session: session, color: accent)
-                    .frame(height: 44)
-
-                Spacer(minLength: 8)
-
-                Text(session.cardDescription)
-                    .mokoText(MokoScreenTheme.Typeface.body)
-                    .foregroundStyle(bodyText)
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(2)
-                    // Lets the text wrap onto more lines instead of being cut off with "…".
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 18)
-            .padding(.bottom, 16)
-            .frame(maxWidth: .infinity, minHeight: 190)
-            .mokoCard()
-        }
-        .buttonStyle(.plain)
     }
 
     // MARK: - Breathing sheet
@@ -552,7 +630,7 @@ struct RelaxScreen: View {
                     "Breathe out gently and let go of tension"],
             buttonTitle: "Start",
             onStart: { pendingBreathing = true },
-            extra: { minutesStepper(style: MokoScreenTheme.Typeface.cardTitle, labelWidth: 60) }
+            extra: { minutesStepper(style: MokoFont.Typeface.cardTitle, labelWidth: 60) }
         )
     }
 }
@@ -573,7 +651,7 @@ struct RelaxDetailSheet<Extra: View>: View {
     // Closes this sheet.
     @Environment(\.dismiss) private var dismiss
 
-    private let accent = MokoScreenTheme.Colors.dataVioletDeep
+    private let accent = MokoColor.nightMuted
 
     init(title: String,
          subtitle: String,
@@ -596,14 +674,14 @@ struct RelaxDetailSheet<Extra: View>: View {
             // ── Title + subtitle ─────────────────────────────────────────────
             VStack(spacing: 6) {
                 Text(title)
-                    .mokoText(MokoScreenTheme.Typeface.title2)
-                    .foregroundStyle(MokoScreenTheme.Colors.textTitle)
+                    .mokoText(MokoFont.Typeface.title2)
+                    .foregroundStyle(MokoColor.night)
 
                 Text(subtitle)
-                    .mokoText(MokoScreenTheme.Typeface.body)
-                    .foregroundStyle(MokoScreenTheme.Colors.textBody)
+                    .mokoText(MokoFont.Typeface.body)
+                    .foregroundStyle(MokoColor.nightMuted)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, MokoScreenTheme.Space.page)
+                    .padding(.horizontal, MokoLayout.Space.page)
             }
             .padding(.top, 24)
 
@@ -620,35 +698,27 @@ struct RelaxDetailSheet<Extra: View>: View {
                     HStack(alignment: .top, spacing: 12) {
                         // Numbered circle badge.
                         Text("\(index + 1)")
-                            .mokoText(MokoScreenTheme.Typeface.caption)
+                            .mokoText(MokoFont.Typeface.caption)
                             .foregroundStyle(.white)
                             .frame(width: 22, height: 22)
                             .background(Circle().fill(accent))
                         Text(step)
-                            .mokoText(MokoScreenTheme.Typeface.body)
-                            .foregroundStyle(MokoScreenTheme.Colors.textTitle)
+                            .mokoText(MokoFont.Typeface.body)
+                            .foregroundStyle(MokoColor.night)
                     }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, MokoScreenTheme.Space.page)
+            .padding(.horizontal, MokoLayout.Space.page)
 
             Spacer()
 
             // ── Continue / Start button ──────────────────────────────────────
-            Button {
+            MokoPrimaryButton(title: buttonTitle) {
                 onStart()
                 dismiss()
-            } label: {
-                Text(buttonTitle)
-                    .mokoText(MokoScreenTheme.Typeface.slider)
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: MokoScreenTheme.Control.trackHeight)
-                    .background(Capsule().fill(accent))
             }
-            .buttonStyle(.plain)
-            .padding(.horizontal, MokoScreenTheme.Space.page)
+            .padding(.horizontal, MokoLayout.Space.page)
             .padding(.bottom, 20)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -668,7 +738,7 @@ struct RelaxSessionSheet: View {
     // Closes this sheet.
     @Environment(\.dismiss) private var dismiss
 
-    private let accent = MokoScreenTheme.Colors.dataVioletDeep
+    private let accent = MokoColor.nightMuted
 
     var body: some View {
         Group {
@@ -691,27 +761,19 @@ struct RelaxSessionSheet: View {
                 banner
 
                 Text(session.title)
-                    .mokoText(MokoScreenTheme.Typeface.title2)
-                    .foregroundStyle(MokoScreenTheme.Colors.textTitle)
+                    .mokoText(MokoFont.Typeface.title2)
+                    .foregroundStyle(MokoColor.night)
                     .padding(.top, 24)
 
                 Text(session.detailText)
-                    .mokoText(MokoScreenTheme.Typeface.body)
-                    .foregroundStyle(MokoScreenTheme.Colors.textBody)
+                    .mokoText(MokoFont.Typeface.body)
+                    .foregroundStyle(MokoColor.nightMuted)
                     .multilineTextAlignment(.center)
                     .lineSpacing(5)
                     .padding(.top, 14)
                     .padding(.horizontal, 28)
 
-                Button(action: onContinue) {
-                    Text("Continue")
-                        .mokoText(MokoScreenTheme.Typeface.cardTitle)
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 56)
-                        .background(Capsule().fill(accent))
-                }
-                .buttonStyle(.plain)
+                MokoPrimaryButton(title: "Continue", action: onContinue)
                 .padding(.top, 32)
                 .padding(.horizontal, 28)
 
@@ -719,7 +781,7 @@ struct RelaxSessionSheet: View {
                     dismiss()
                 } label: {
                     Text("Not now")
-                        .mokoText(MokoScreenTheme.Typeface.cardTitle)
+                        .mokoText(MokoFont.Typeface.cardTitle)
                         .foregroundStyle(accent)
                         .frame(maxWidth: .infinity)
                         .frame(height: 44)
@@ -737,18 +799,12 @@ struct RelaxSessionSheet: View {
         .ignoresSafeArea(edges: .top)
     }
 
-    /// Gradient + icon, with the illustration on top. If the image is missing, the icon shows through.
+    /// A flat color sits behind the illustration when no image is available.
     private var banner: some View {
         Color.clear
             .frame(maxWidth: .infinity)
             .frame(height: 280)
-            .background {
-                LinearGradient(
-                    colors: [session.bannerColors.top, session.bannerColors.bottom],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            }
+            .background(MokoColor.skyTint)
             .overlay {
                 RelaxSessionIcon(session: session, color: accent.opacity(0.6), size: 96)
             }
@@ -807,49 +863,6 @@ struct BoxBreathingIcon: View {
     }
 }
 
-/// One dot in the middle, a ring of 6 dots and an outer ring of 12 dots.
-struct BreathingDotsIcon: View {
-    var color: Color
-
-    var body: some View {
-        // GeometryReader gives us the space we have, so the pattern scales to any frame.
-        GeometryReader { geo in
-            let center = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
-            // The pattern was designed on an 80 x 80 grid. `unit` scales it to the real size.
-            let unit = min(geo.size.width, geo.size.height) / 80
-
-            ZStack {
-                dot(size: 11 * unit, at: center)
-
-                ForEach(0..<6, id: \.self) { i in
-                    dot(size: 9 * unit, at: point(center: center, radius: 17 * unit, index: i, count: 6))
-                }
-
-                ForEach(0..<12, id: \.self) { i in
-                    dot(size: (i % 2 == 0 ? 6.5 : 4.5) * unit,
-                        at: point(center: center, radius: 33 * unit, index: i, count: 12))
-                }
-            }
-        }
-    }
-
-    private func dot(size: CGFloat, at position: CGPoint) -> some View {
-        Circle()
-            .fill(color)
-            .frame(width: size, height: size)
-            .position(position)
-    }
-
-    /// Point number `index` of `count` points spaced evenly on a circle, starting at the top.
-    private func point(center: CGPoint, radius: CGFloat, index: Int, count: Int) -> CGPoint {
-        let angle = (Double(index) / Double(count)) * 2 * .pi - .pi / 2
-        return CGPoint(
-            x: center.x + radius * CGFloat(cos(angle)),
-            y: center.y + radius * CGFloat(sin(angle))
-        )
-    }
-}
-
 #Preview {
     RelaxScreen()
 }
@@ -882,16 +895,16 @@ struct BoxBreathingInfoView: View {
                     .accessibilityHidden(true)
 
                 Text("Box Breathing")
-                    .mokoText(MokoScreenTheme.Typeface.title2)
+                    .mokoText(MokoFont.Typeface.title2)
                     .foregroundStyle(BBColor.titleBrown)
                     .padding(.top, 20)
 
                 Text("Breathe in for 4 seconds, hold for 4 seconds.\nBreathe out for 4 seconds, hold for 4 seconds.\nRepeat this cycle at your own pace.")
-                    .mokoText(MokoScreenTheme.Typeface.body)
+                    .mokoText(MokoFont.Typeface.body)
                     .lineSpacing(3)
                     .multilineTextAlignment(.center)
                     .foregroundStyle(BBColor.muted)
-                    .padding(.horizontal, MokoScreenTheme.Space.page)
+                    .padding(.horizontal, MokoLayout.Space.page)
                     .padding(.top, 10)
 
                 // Cycle counter: minus and plus keep the number between 1 and 20.
@@ -901,7 +914,7 @@ struct BoxBreathingInfoView: View {
                             .font(.system(size: 16, weight: .bold))
                             .foregroundStyle(cycles > 1 ? BBColor.button : .gray)
                             .frame(width: 44, height: 44)
-                            .background(Circle().fill(MokoScreenTheme.Colors.surfaceLavender))
+                            .background(Circle().fill(MokoColor.skyTint))
                     }
                     .buttonStyle(.plain)
                     .disabled(cycles <= 1)
@@ -909,10 +922,10 @@ struct BoxBreathingInfoView: View {
 
                     VStack(spacing: 2) {
                         Text("\(cycles)")
-                            .mokoText(MokoScreenTheme.Typeface.title2)
+                            .mokoText(MokoFont.Typeface.title2)
                             .foregroundStyle(BBColor.title)
                         Text(cycles == 1 ? "Cycle" : "Cycles")
-                            .mokoText(MokoScreenTheme.Typeface.caption)
+                            .mokoText(MokoFont.Typeface.caption)
                             .foregroundStyle(BBColor.subtitle)
                     }
                     .frame(minWidth: 70)
@@ -922,7 +935,7 @@ struct BoxBreathingInfoView: View {
                             .font(.system(size: 16, weight: .bold))
                             .foregroundStyle(cycles < 20 ? BBColor.button : .gray)
                             .frame(width: 44, height: 44)
-                            .background(Circle().fill(MokoScreenTheme.Colors.surfaceLavender))
+                            .background(Circle().fill(MokoColor.skyTint))
                     }
                     .buttonStyle(.plain)
                     .disabled(cycles >= 20)
@@ -930,23 +943,15 @@ struct BoxBreathingInfoView: View {
                 }
                 .padding(.top, 16)
 
-                Button(action: onContinue) {
-                    Text("Continue")
-                        .mokoText(MokoScreenTheme.Typeface.cardTitle)
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 56)
-                        .background(Capsule().fill(BBColor.button))
-                }
-                .buttonStyle(.plain)
-                .padding(.horizontal, MokoScreenTheme.Space.page)
+                MokoPrimaryButton(title: "Continue", action: onContinue)
+                .padding(.horizontal, MokoLayout.Space.page)
                 .padding(.top, 20)
 
                 Button(action: onNotNow) {
                     Text("Not now")
-                        .mokoText(MokoScreenTheme.Typeface.cardTitle)
+                        .mokoText(MokoFont.Typeface.cardTitle)
                         .foregroundStyle(BBColor.button)
-                        .padding(.horizontal, MokoScreenTheme.Space.page)
+                        .padding(.horizontal, MokoLayout.Space.page)
                         .padding(.vertical, 8)
                         .contentShape(Rectangle())
                 }
@@ -974,13 +979,13 @@ struct BoxBreathingInfoView: View {
 
 /// Box Breathing colours, shared with `BoxBreathingInfoView`.
 enum BBColor {
-    static let button     = MokoScreenTheme.Colors.dataVioletDeep   // buttons
-    static let dark       = MokoScreenTheme.Colors.dataVioletDeep   // corner dots + filled box edges
-    static let track      = MokoScreenTheme.Colors.surfaceLavender  // the empty box edges and arc
-    static let title      = MokoScreenTheme.Colors.textTitle
-    static let subtitle   = MokoScreenTheme.Colors.textMuted
-    static let muted      = MokoScreenTheme.Colors.textBody
-    static let titleBrown = MokoScreenTheme.Colors.textTitle
+    static let button     = MokoColor.nightMuted   // buttons
+    static let dark       = MokoColor.nightMuted   // corner dots + filled box edges
+    static let track      = MokoColor.skyTint  // the empty box edges and arc
+    static let title      = MokoColor.night
+    static let subtitle   = MokoColor.nightMuted.opacity(0.75)
+    static let muted      = MokoColor.nightMuted
+    static let titleBrown = MokoColor.night
 }
 
 /// Where the session is right now.
@@ -1156,13 +1161,13 @@ struct BoxBreathingView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Box Breathing")
-                .mokoText(MokoScreenTheme.Typeface.title1)
+                .mokoText(MokoFont.Typeface.title1)
                 .foregroundStyle(BBColor.titleBrown)
-                .padding(.horizontal, MokoScreenTheme.Space.page)
+                .padding(.horizontal, MokoLayout.Space.page)
 
             HStack {
                 Text(cyclesText)
-                    .mokoText(MokoScreenTheme.Typeface.caption)
+                    .mokoText(MokoFont.Typeface.caption)
                     .foregroundStyle(BBColor.muted)
 
                 Spacer()
@@ -1170,13 +1175,13 @@ struct BoxBreathingView: View {
                 // Cycle counter — only visible once the session has started
                 if state == .running || state == .paused || state == .finishing {
                     Text("Cycle \(currentCycle) of \(initialCycles)")
-                        .mokoText(MokoScreenTheme.Typeface.caption)
+                        .mokoText(MokoFont.Typeface.caption)
                         .foregroundStyle(BBColor.muted)
                         .monospacedDigit()
                         .transition(.opacity)
                 }
             }
-            .padding(.horizontal, MokoScreenTheme.Space.page)
+            .padding(.horizontal, MokoLayout.Space.page)
             .animation(.easeInOut(duration: 0.25), value: state)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1223,12 +1228,12 @@ struct BoxBreathingView: View {
     private var phaseLabel: some View {
         VStack(spacing: 0) {
             Text(phase.title)
-                .mokoText(MokoScreenTheme.Typeface.title1)
+                .mokoText(MokoFont.Typeface.title1)
                 .tracking(-0.5)
                 .foregroundStyle(BBColor.titleBrown)
 
             Text("For \(Int(phaseLength)) Seconds")
-                .mokoText(MokoScreenTheme.Typeface.caption)
+                .mokoText(MokoFont.Typeface.caption)
                 .foregroundStyle(BBColor.subtitle)
                 .opacity(state == .idle ? 0 : 1)
         }
@@ -1244,9 +1249,9 @@ struct BoxBreathingView: View {
             .frame(width: 200, height: 100, alignment: .top)
             .overlay(alignment: .bottom) {
                 Text(timeString)
-                    .mokoText(MokoScreenTheme.Typeface.numeral)
+                    .mokoText(MokoFont.Typeface.numeral)
                     .monospacedDigit()
-                    .foregroundStyle(MokoScreenTheme.Colors.dataNumeral)
+                    .foregroundStyle(MokoColor.night)
             }
     }
 
@@ -1256,7 +1261,7 @@ struct BoxBreathingView: View {
         switch state {
         case .idle:
             BreathingPillButton(title: "Start", action: start)
-                .padding(.horizontal, MokoScreenTheme.Space.page)
+                .padding(.horizontal, MokoLayout.Space.page)
 
         case .running, .paused, .finishing:
             HStack {
@@ -1361,7 +1366,7 @@ private struct BreathingPillButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .mokoText(MokoScreenTheme.Typeface.section)
+                .mokoText(MokoFont.Typeface.section)
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .frame(height: 63)
@@ -1423,9 +1428,9 @@ struct BreathingSessionScreen: View {
     private let inhaleDuration: TimeInterval = 4
     private let exhaleDuration: TimeInterval = 6
 
-    private let accent = MokoScreenTheme.Colors.dataVioletDeep
-    private let bodyText = MokoScreenTheme.Colors.textBody
-    private let mist = MokoScreenTheme.Colors.surfaceLavender
+    private let accent = MokoColor.nightMuted
+    private let bodyText = MokoColor.nightMuted
+    private let mist = MokoColor.skyTint
 
     /// `previewCompleted` is only for the Xcode preview of the done screen.
     init(minutes: Int, onFinish: (() -> Void)? = nil, previewCompleted: Bool = false) {
@@ -1497,7 +1502,7 @@ struct BreathingSessionScreen: View {
             breathingFocus
             Spacer(minLength: 12)
         }
-        .padding(.horizontal, MokoScreenTheme.Space.page)
+        .padding(.horizontal, MokoLayout.Space.page)
         .padding(.top, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(MokoBackdrop())
@@ -1555,10 +1560,7 @@ struct BreathingSessionScreen: View {
                         .accessibilityLabel("Session progress, \(Int(progress * 100)) percent")
 
                     // Brick breathing Lottie animates gently between inhale/exhale in the circle.
-                    Image("MokoMascot")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 200, height: 200)
+                    MokoMascot(mood: .idle, size: 200)
                         // Grows from the feet up, so the mascot looks like it is filling with air.
                         .scaleEffect(breathScale, anchor: .bottom)
                         .animation(
@@ -1584,13 +1586,13 @@ struct BreathingSessionScreen: View {
             .accessibilityLabel(runState == .completed ? "Breathing session complete" : "Moko breathing animation")
 
             Text(phaseTitle)
-                .mokoText(MokoScreenTheme.Typeface.title1)
+                .mokoText(MokoFont.Typeface.title1)
                 .foregroundStyle(accent)
                 // Fade between "Inhale" and "Exhale" instead of snapping.
                 .contentTransition(.opacity)
 
             Text(phaseHint)
-                .mokoText(MokoScreenTheme.Typeface.body)
+                .mokoText(MokoFont.Typeface.body)
                 .foregroundStyle(bodyText)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1607,7 +1609,7 @@ struct BreathingSessionScreen: View {
         VStack(spacing: 14) {
             if runState != .completed {
                 Text(timeText)
-                    .mokoText(MokoScreenTheme.Typeface.numeral)
+                    .mokoText(MokoFont.Typeface.numeral)
                     .monospacedDigit()   // digits all the same width, so the text does not jump
                     .foregroundStyle(accent)
             }
@@ -1617,7 +1619,7 @@ struct BreathingSessionScreen: View {
         .padding(.vertical, 18)
         .frame(maxWidth: .infinity)
         .mokoCard()
-        .padding(.horizontal, MokoScreenTheme.Space.page)
+        .padding(.horizontal, MokoLayout.Space.page)
         .padding(.bottom, 8)
     }
 
@@ -1626,11 +1628,11 @@ struct BreathingSessionScreen: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Gentle Breathing")
-                .mokoText(MokoScreenTheme.Typeface.title1)
-                .foregroundStyle(MokoScreenTheme.Colors.textTitle)
+                .mokoText(MokoFont.Typeface.title1)
+                .foregroundStyle(MokoColor.night)
 
             Text("Set your own meditation timer for a calmer mind")
-                .mokoText(MokoScreenTheme.Typeface.body)
+                .mokoText(MokoFont.Typeface.body)
                 .foregroundStyle(bodyText)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1672,15 +1674,7 @@ struct BreathingSessionScreen: View {
     }
 
     private func primaryButton(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .mokoText(MokoScreenTheme.Typeface.cardTitle)
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                .frame(height: 56)
-                .background(Capsule().fill(accent))
-        }
-        .buttonStyle(.plain)
+        MokoPrimaryButton(title: title, action: action)
     }
 
     private func circleButton(systemName: String, label: String, action: @escaping () -> Void) -> some View {
@@ -1793,10 +1787,10 @@ struct GroundingExerciseScreen: View {
 
     // MARK: - Colors
 
-    private let accent = MokoScreenTheme.Colors.dataVioletDeep
-    private let track = MokoScreenTheme.Colors.surfaceLavender
-    private let ink = MokoScreenTheme.Colors.textTitle
-    private let bodyText = MokoScreenTheme.Colors.textBody
+    private let accent = MokoColor.nightMuted
+    private let track = MokoColor.skyTint
+    private let ink = MokoColor.night
+    private let bodyText = MokoColor.nightMuted
 
     // MARK: - Steps
 
@@ -1895,35 +1889,35 @@ struct GroundingExerciseScreen: View {
         ScrollView {
             VStack(spacing: 0) {
                 pill("Step \(currentStepIndex + 1) of \(steps.count)")
-                    .padding(.horizontal, MokoScreenTheme.Space.page)
+                    .padding(.horizontal, MokoLayout.Space.page)
                     .padding(.top, 8)
 
                 header
-                    .padding(.horizontal, MokoScreenTheme.Space.page)
+                    .padding(.horizontal, MokoLayout.Space.page)
                     .padding(.top, 18)
 
                 progressBars
-                    .padding(.horizontal, MokoScreenTheme.Space.page)
+                    .padding(.horizontal, MokoLayout.Space.page)
                     .padding(.top, 24)
 
                 Spacer(minLength: 4)
 
                 sensoryContent
-                    .padding(.horizontal, MokoScreenTheme.Space.page)
+                    .padding(.horizontal, MokoLayout.Space.page)
                     .offset(y: -16)
 
                 everydayAnchorsCard
-                    .padding(.horizontal, MokoScreenTheme.Space.page)
+                    .padding(.horizontal, MokoLayout.Space.page)
                     .padding(.top, 1)
 
                 numberButtons
-                    .padding(.horizontal, MokoScreenTheme.Space.page)
+                    .padding(.horizontal, MokoLayout.Space.page)
                     .padding(.top, 24)
 
                 Spacer(minLength: 20)
 
                 continueButton
-                    .padding(.horizontal, MokoScreenTheme.Space.page)
+                    .padding(.horizontal, MokoLayout.Space.page)
                     .padding(.bottom, 28)
             }
         }
@@ -1937,7 +1931,7 @@ struct GroundingExerciseScreen: View {
             Spacer()
 
             Text(text)
-                .mokoText(MokoScreenTheme.Typeface.caption)
+                .mokoText(MokoFont.Typeface.caption)
                 .foregroundStyle(accent)
                 .padding(.horizontal, 14)
                 .frame(height: 30)
@@ -1950,11 +1944,11 @@ struct GroundingExerciseScreen: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Grounding Exercise")
-                .mokoText(MokoScreenTheme.Typeface.title1)
+                .mokoText(MokoFont.Typeface.title1)
                 .foregroundStyle(ink)
 
             Text("5-4-3-2-1 sensory reset")
-                .mokoText(MokoScreenTheme.Typeface.caption)
+                .mokoText(MokoFont.Typeface.caption)
                 .foregroundStyle(bodyText)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1978,13 +1972,13 @@ struct GroundingExerciseScreen: View {
 
             // Minimum heights keep the layout from jumping between steps.
             Text(currentStep.title)
-                .mokoText(MokoScreenTheme.Typeface.title1)
+                .mokoText(MokoFont.Typeface.title1)
                 .foregroundStyle(ink)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: 34)
 
             Text(currentStep.instruction)
-                .mokoText(MokoScreenTheme.Typeface.body)
+                .mokoText(MokoFont.Typeface.body)
                 .foregroundStyle(bodyText)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -2006,8 +2000,8 @@ struct GroundingExerciseScreen: View {
                 .frame(width: 100, height: 100)
 
             Text("\(currentStep.number)")
-                .mokoText(MokoScreenTheme.Typeface.numeral)
-                .foregroundStyle(MokoScreenTheme.Colors.surfaceWhite)
+                .mokoText(MokoFont.Typeface.numeral)
+                .foregroundStyle(MokoColor.surface)
                 .contentTransition(.numericText())
         }
         .frame(width: 160, height: 160)
@@ -2023,19 +2017,19 @@ struct GroundingExerciseScreen: View {
                     .foregroundStyle(accent)
 
                 Text("Everyday anchors")
-                    .mokoText(MokoScreenTheme.Typeface.slider)
+                    .mokoText(MokoFont.Typeface.slider)
                     .foregroundStyle(ink)
             }
 
             Text(currentStep.examples)
-                .mokoText(MokoScreenTheme.Typeface.body)
+                .mokoText(MokoFont.Typeface.body)
                 .foregroundStyle(bodyText)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, minHeight: 54, alignment: .topLeading)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(MokoScreenTheme.Space.cardHorizontal)
+        .padding(MokoLayout.Space.cardHorizontal)
         .mokoCard()
     }
 
@@ -2044,7 +2038,7 @@ struct GroundingExerciseScreen: View {
     private var numberButtons: some View {
         VStack(alignment: .center, spacing: 12) {
             Text("Choose each one as you notice it")
-                .mokoText(MokoScreenTheme.Typeface.body)
+                .mokoText(MokoFont.Typeface.body)
                 .foregroundStyle(bodyText)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -2067,7 +2061,7 @@ struct GroundingExerciseScreen: View {
             selectNumber(number)
         } label: {
             Text("\(number)")
-                .mokoText(MokoScreenTheme.Typeface.cardTitle)
+                .mokoText(MokoFont.Typeface.cardTitle)
                 .foregroundStyle(picked ? .white : accent)
                 .frame(maxWidth: .infinity)
                 .frame(height: 48)
@@ -2085,7 +2079,7 @@ struct GroundingExerciseScreen: View {
     private var continueButton: some View {
         Button(action: advanceStep) {
             Text(isLastStep ? "Finish" : "Continue")
-                .mokoText(MokoScreenTheme.Typeface.cardTitle)
+                .mokoText(MokoFont.Typeface.cardTitle)
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .frame(height: 56)
@@ -2370,9 +2364,9 @@ struct ImageryGuideListView: View {
     // @ScaledMetric makes the card taller when the user picks a bigger text size.
     @ScaledMetric(relativeTo: .title2) private var cardHeight: CGFloat = 240
 
-    private let accent = MokoScreenTheme.Colors.dataVioletDeep
-    private let ink = MokoScreenTheme.Colors.textTitle
-    private let lavender = MokoScreenTheme.Colors.surfaceLavender
+    private let accent = MokoColor.nightMuted
+    private let ink = MokoColor.night
+    private let lavender = MokoColor.skyTint
 
     private var screen: ImageryGuideScreenContent? { store.screen }
 
@@ -2385,7 +2379,7 @@ struct ImageryGuideListView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
-                .padding(.horizontal, MokoScreenTheme.Space.page)
+                .padding(.horizontal, MokoLayout.Space.page)
                 .padding(.top, 18)
 
             chips
@@ -2401,7 +2395,7 @@ struct ImageryGuideListView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 if let screen {
                     Text(screen.format(screen.guidesCountFormat, ["count": "\(store.guides.count)"]))
-                        .mokoText(MokoScreenTheme.Typeface.caption)
+                        .mokoText(MokoFont.Typeface.caption)
                         .tracking(0.7)
                         .foregroundStyle(accent)
                         .padding(.horizontal, 12)
@@ -2425,12 +2419,12 @@ struct ImageryGuideListView: View {
         if let screen {
             VStack(alignment: .leading, spacing: 7) {
                 Text(screen.eyebrow)
-                    .mokoText(MokoScreenTheme.Typeface.caption)
+                    .mokoText(MokoFont.Typeface.caption)
                     .tracking(1.6)
                     .foregroundStyle(accent)
 
                 Text(screen.title)
-                    .mokoText(MokoScreenTheme.Typeface.title1)
+                    .mokoText(MokoFont.Typeface.title1)
                     .tracking(-0.7)
                     .foregroundStyle(ink)
             }
@@ -2456,13 +2450,13 @@ struct ImageryGuideListView: View {
                         }
                     }
                 }
-                .padding(.horizontal, MokoScreenTheme.Space.page)
+                .padding(.horizontal, MokoLayout.Space.page)
             }
             .scrollClipDisabled()
         }
     }
 
-    /// One filter chip. The picked chip is lavender, the others white.
+    /// One filter chip. The picked chip uses the light blue tint.
     private func chip(title: String, symbol: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 6) {
@@ -2470,14 +2464,13 @@ struct ImageryGuideListView: View {
                     .font(.system(size: 11, weight: .semibold))
 
                 Text(title)
-                    .mokoText(MokoScreenTheme.Typeface.caption)
+                    .mokoText(MokoFont.Typeface.caption)
             }
-            .foregroundStyle(MokoScreenTheme.Colors.textTitle)
+            .foregroundStyle(MokoColor.night)
             .padding(.horizontal, 14)
             .frame(minHeight: 44)
-            .background(Capsule().fill(isSelected ? lavender : Color.white))
-            .overlay(Capsule().stroke(isSelected ? accent.opacity(0.22) : Color.black.opacity(0.06), lineWidth: 1))
-            .shadow(color: Color.black.opacity(isSelected ? 0.08 : 0.03), radius: 7, x: 0, y: 3)
+            .background(Capsule().fill(isSelected ? MokoColor.skyTint : Color.white))
+            .overlay(Capsule().stroke(isSelected ? MokoColor.night : MokoColor.skyTint, lineWidth: 1))
             .contentShape(Capsule())
         }
         .buttonStyle(ImageryGuidePressStyle())
@@ -2493,8 +2486,8 @@ struct ImageryGuideListView: View {
                 MokoInlineLoader(size: 48, tint: accent)
                 if let text = screen?.loadingText, !text.isEmpty {
                     Text(text)
-                        .mokoText(MokoScreenTheme.Typeface.caption)
-                        .foregroundStyle(MokoScreenTheme.Colors.textBody)
+                        .mokoText(MokoFont.Typeface.caption)
+                        .foregroundStyle(MokoColor.nightMuted)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -2541,7 +2534,7 @@ struct ImageryGuideListView: View {
                         .accessibilityHint(screen?.listAccessibilityHint ?? "")
                     }
                 }
-                .padding(.horizontal, MokoScreenTheme.Space.page)
+                .padding(.horizontal, MokoLayout.Space.page)
                 .padding(.top, 18)
                 .padding(.bottom, 28)
             }
@@ -2565,39 +2558,24 @@ struct ImageryGuideListView: View {
 
     // MARK: Guide card
 
-    /// One big card: photo, dark fade at the bottom, title, and two pills on top.
+    /// One flat card with its image above the title and details.
     private func card(for guide: ImageryGuide) -> some View {
-        Color.clear
-            .frame(maxWidth: .infinity)
-            .frame(height: cardHeight)
-            .background {
-                cardImage(for: guide)
-            }
-            .overlay {
-                LinearGradient(
-                    stops: [
-                        .init(color: Color.black.opacity(0.12), location: 0),
-                        .init(color: Color.clear, location: 0.28),
-                        .init(color: accent.opacity(0.18), location: 0.58),
-                        .init(color: MokoScreenTheme.Colors.dataNode.opacity(0.95), location: 1)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            }
-            .overlay(alignment: .bottom) {
-                cardDetails(for: guide)
-            }
-            .overlay(alignment: .topLeading) {
+        VStack(alignment: .leading, spacing: 12) {
+            cardImage(for: guide)
+                .frame(maxWidth: .infinity)
+                .frame(height: cardHeight * 0.56)
+                .clipShape(RoundedRectangle(cornerRadius: MokoLayout.cardRadius, style: .continuous))
+
+            HStack {
                 tagPill(for: guide)
-                    .padding(14)
-            }
-            .overlay(alignment: .topTrailing) {
+                Spacer()
                 durationPill(for: guide)
-                    .padding(14)
             }
-            .clipShape(RoundedRectangle(cornerRadius: MokoScreenTheme.Radius.card, style: .continuous))
-            .mokoCard()
+
+            cardDetails(for: guide)
+        }
+        .padding(14)
+        .mokoCard()
     }
 
     /// The card photo. AsyncImage downloads it and gives us a `phase`:
@@ -2613,11 +2591,7 @@ struct ImageryGuideListView: View {
                         .scaledToFill()
                 case .empty:
                     ZStack {
-                        LinearGradient(
-                            colors: [lavender, accent.opacity(0.35)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
+                        MokoColor.skyTint
 
                         MokoInlineLoader(size: 24, tint: accent)
                     }
@@ -2632,18 +2606,14 @@ struct ImageryGuideListView: View {
         }
     }
 
-    /// Shown when a guide has no photo: a soft gradient with its SF Symbol.
+    /// Shown when a guide has no photo: a flat tint with its SF Symbol.
     private func iconFallback(for guide: ImageryGuide) -> some View {
         ZStack {
-            LinearGradient(
-                colors: [lavender, accent.opacity(0.35)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+            MokoColor.skyTint
 
             Image(systemName: guide.icon)
                 .font(.system(size: 64, weight: .semibold))
-                .foregroundStyle(accent.opacity(0.6))
+                .foregroundStyle(MokoColor.sky)
         }
     }
 
@@ -2651,15 +2621,15 @@ struct ImageryGuideListView: View {
         HStack(alignment: .bottom, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(guide.title)
-                    .mokoText(MokoScreenTheme.Typeface.title2)
+                    .mokoText(MokoFont.Typeface.title2)
                     .tracking(-0.3)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(MokoColor.night)
                     .lineLimit(2)
                     .minimumScaleFactor(0.85)
 
                 Text(guide.description)
-                    .mokoText(MokoScreenTheme.Typeface.caption)
-                    .foregroundStyle(.white.opacity(0.78))
+                    .mokoText(MokoFont.Typeface.caption)
+                    .foregroundStyle(MokoColor.night.opacity(0.72))
                     .lineSpacing(2)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
@@ -2670,14 +2640,14 @@ struct ImageryGuideListView: View {
 
             ZStack {
                 Circle()
-                    .fill(Color.white.opacity(0.16))
+                    .fill(MokoColor.skyTint)
 
                 Circle()
-                    .stroke(Color.white.opacity(0.25), lineWidth: 1)
+                    .stroke(MokoColor.night, lineWidth: 1)
 
                 Image(systemName: screen?.cardOpenIcon ?? "arrow.up.right")
                     .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(MokoColor.night)
             }
             .frame(width: 40, height: 40)
         }
@@ -2693,12 +2663,12 @@ struct ImageryGuideListView: View {
                 .font(.system(size: 10, weight: .semibold))
 
             Text(guide.tag)
-                .mokoText(MokoScreenTheme.Typeface.caption)
+                .mokoText(MokoFont.Typeface.caption)
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(MokoColor.night)
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(Capsule().fill(MokoScreenTheme.Colors.dataNode))
+        .background(Capsule().fill(MokoColor.skyTint))
     }
 
     private func durationPill(for guide: ImageryGuide) -> some View {
@@ -2707,12 +2677,12 @@ struct ImageryGuideListView: View {
                 .font(.system(size: 10, weight: .semibold))
 
             Text(guide.durationLabel)
-                .mokoText(MokoScreenTheme.Typeface.caption)
+                .mokoText(MokoFont.Typeface.caption)
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(MokoColor.night)
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(Capsule().fill(MokoScreenTheme.Colors.dataNode))
+        .background(Capsule().fill(MokoColor.sunshineTint))
     }
 }
 
@@ -2870,11 +2840,11 @@ struct GuideSessionView: View {
     // Keeps the "is the song ready?" listener alive.
     @State private var audioCancellables = Set<AnyCancellable>()
 
-    private let accent   = MokoScreenTheme.Colors.dataVioletDeep
-    private let tileFill = MokoScreenTheme.Colors.surfaceLavender
-    private let ink      = MokoScreenTheme.Colors.textTitle
-    private let caption  = MokoScreenTheme.Colors.textBody
-    private let track    = MokoScreenTheme.Colors.surfaceLavender
+    private let accent   = MokoColor.nightMuted
+    private let tileFill = MokoColor.skyTint
+    private let ink      = MokoColor.night
+    private let caption  = MokoColor.nightMuted
+    private let track    = MokoColor.skyTint
 
     // MARK: Derived state
 
@@ -2922,7 +2892,7 @@ struct GuideSessionView: View {
             background
 
             panel
-                .padding(.horizontal, MokoScreenTheme.Space.page)
+                .padding(.horizontal, MokoLayout.Space.page)
                 .padding(.bottom, 22)
         }
         .navigationTitle(guide.title)
@@ -2998,7 +2968,7 @@ struct GuideSessionView: View {
             // Step label + subtle controls
             HStack {
                 Text(headerText)
-                    .mokoText(MokoScreenTheme.Typeface.caption)
+                    .mokoText(MokoFont.Typeface.caption)
                     .tracking(0.3)
                     .foregroundStyle(caption)
                 Spacer()
@@ -3009,7 +2979,7 @@ struct GuideSessionView: View {
             // Instruction (cross-fades when it changes)
             ZStack(alignment: .topLeading) {
                 Text(instruction)
-                    .mokoText(MokoScreenTheme.Typeface.section)
+                    .mokoText(MokoFont.Typeface.section)
                     .lineSpacing(3)
                     .foregroundStyle(ink)
                     .fixedSize(horizontal: false, vertical: true)
@@ -3037,7 +3007,7 @@ struct GuideSessionView: View {
                 Spacer()
                 Text(remainingLabel)
             }
-            .mokoText(MokoScreenTheme.Typeface.body)
+            .mokoText(MokoFont.Typeface.body)
             .monospacedDigit()
             .foregroundStyle(caption)
             .padding(.top, 10)
@@ -3046,7 +3016,7 @@ struct GuideSessionView: View {
             if isComplete {
                 Button(action: onContinue) {
                     Text(screen?.sessionContinueButton ?? "")
-                        .mokoText(MokoScreenTheme.Typeface.cardTitle)
+                        .mokoText(MokoFont.Typeface.cardTitle)
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
                         .frame(height: 52)
@@ -3477,7 +3447,7 @@ struct MirrorEditAffirmationsButton: View {
                     .font(.system(size: 12, weight: .semibold))
 
                 Text("Edit")
-                    .mokoText(MokoScreenTheme.Typeface.caption)
+                    .mokoText(MokoFont.Typeface.caption)
             }
             .foregroundStyle(MirrorPalette.accent)
             .padding(.horizontal, 12)
@@ -3508,7 +3478,7 @@ struct MirrorAffirmationsSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     Text("These lines play one at a time during the \(practiceMinutes) practice, \(slotSeconds) seconds each. Rewrite any of them so they sound like you.")
-                        .mokoText(MokoScreenTheme.Typeface.body)
+                        .mokoText(MokoFont.Typeface.body)
                         .foregroundStyle(MirrorPalette.subtext)
                         .fixedSize(horizontal: false, vertical: true)
 
@@ -3520,7 +3490,7 @@ struct MirrorAffirmationsSheet: View {
                         store.resetToDefaults()
                     } label: {
                         Text("Reset to the default lines")
-                            .mokoText(MokoScreenTheme.Typeface.caption)
+                            .mokoText(MokoFont.Typeface.caption)
                             .foregroundStyle(MirrorPalette.accent)
                             .frame(maxWidth: .infinity)
                             .frame(height: 44)
@@ -3528,7 +3498,7 @@ struct MirrorAffirmationsSheet: View {
                     .buttonStyle(.plain)
                     .padding(.top, 4)
                 }
-                .padding(.horizontal, MokoScreenTheme.Space.page)
+                .padding(.horizontal, MokoLayout.Space.page)
                 .padding(.vertical, 18)
             }
             .scrollDismissesKeyboard(.interactively)
@@ -3557,18 +3527,18 @@ struct MirrorAffirmationsSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("Line \(index + 1)")
-                    .mokoText(MokoScreenTheme.Typeface.caption)
+                    .mokoText(MokoFont.Typeface.caption)
                     .foregroundStyle(MirrorPalette.subtext)
 
                 Spacer()
 
                 Text("\(slotSeconds)s")
-                    .mokoText(MokoScreenTheme.Typeface.caption)
+                    .mokoText(MokoFont.Typeface.caption)
                     .foregroundStyle(MirrorPalette.accent.opacity(0.6))
             }
 
             TextField("Write your affirmation", text: $store.quotes[index], axis: .vertical)
-                .mokoText(MokoScreenTheme.Typeface.body)
+                .mokoText(MokoFont.Typeface.body)
                 .foregroundStyle(MirrorPalette.title)
                 .tint(MirrorPalette.accent)
                 .lineLimit(1...3)
@@ -3576,7 +3546,7 @@ struct MirrorAffirmationsSheet: View {
                 .submitLabel(.done)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(MokoScreenTheme.Space.cardHorizontal)
+        .padding(MokoLayout.Space.cardHorizontal)
         .mokoCard()
     }
 
@@ -3931,10 +3901,7 @@ struct MokoMirrorMascot: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Image("MokoMascot")
-            .resizable()
-            .scaledToFit()
-            .frame(width: size, height: size)
+        MokoMascot(mood: .listening, size: size)
             // A small, soft pulse while the user speaks.
             .scaleEffect(reduceMotion ? 1 : CGFloat(isSpeaking ? 1.04 + level * 0.06 : 1))
             .animation(.spring(response: 0.35, dampingFraction: 0.7), value: isSpeaking)
@@ -3994,7 +3961,7 @@ struct MirrorVoicePill: View {
             }
 
             Text(text)
-                .mokoText(MokoScreenTheme.Typeface.caption)
+                .mokoText(MokoFont.Typeface.caption)
         }
         .foregroundStyle(tint)
         .padding(.horizontal, 10)
@@ -4040,14 +4007,11 @@ struct MirrorNudgeBubble: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image("MokoMascot")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 30, height: 30)
+            MokoMascot(mood: .listening, size: 30)
                 .accessibilityHidden(true)
 
             Text(text)
-                .mokoText(MokoScreenTheme.Typeface.caption)
+                .mokoText(MokoFont.Typeface.caption)
                 .foregroundStyle(MirrorPalette.title)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -4056,7 +4020,6 @@ struct MirrorNudgeBubble: View {
         .background {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .fill(Color.white)
-                .shadow(color: MirrorPalette.accent.opacity(0.16), radius: 10, y: 4)
         }
         .overlay {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -4089,11 +4052,11 @@ struct CameraNudgeBanner: View {
 
             VStack(alignment: .leading, spacing: 1) {
                 Text("Moko")
-                    .mokoText(MokoScreenTheme.Typeface.caption)
+                    .mokoText(MokoFont.Typeface.caption)
                     .foregroundStyle(MirrorPalette.subtext)
 
                 Text(text)
-                    .mokoText(MokoScreenTheme.Typeface.body)
+                    .mokoText(MokoFont.Typeface.body)
                     .foregroundStyle(MirrorPalette.title)
             }
 
@@ -4103,13 +4066,12 @@ struct CameraNudgeBanner: View {
         .padding(.vertical, 8)
         .background {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(.regularMaterial)
+                .fill(Color.white)
         }
         .overlay {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color.white.opacity(0.6), lineWidth: 1)
+                .stroke(MokoColor.skyTint, lineWidth: 1)
         }
-        .shadow(color: Color.black.opacity(0.16), radius: 14, y: 6)
         .accessibilityElement(children: .combine)
     }
 }
@@ -4159,23 +4121,11 @@ struct CameraPhoneHero: View {
     // Flipped once on appear. `repeatForever` then moves the phone up and down on its own.
     @State private var float = false
 
-    private let green = MirrorPalette.accent
-    private let phoneEdge = Color(red: 40/255, green: 50/255, blue: 45/255)
+    private let green = MokoColor.sky
+    private let phoneEdge = MokoColor.night
 
     var body: some View {
         ZStack {
-            // Halo
-            Circle()
-                .fill(
-                    RadialGradient(
-                        colors: [green.opacity(0.10 + 0.20 * level), green.opacity(0)],
-                        center: .center,
-                        startRadius: 20,
-                        endRadius: 170
-                    )
-                )
-                .frame(width: 340, height: 340)
-
             // Phone
             ZStack {
                 // Side buttons
@@ -4186,38 +4136,13 @@ struct CameraPhoneHero: View {
 
                 // Body
                 RoundedRectangle(cornerRadius: 36, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [Color(red: 62/255, green: 74/255, blue: 68/255),
-                                     Color(red: 28/255, green: 36/255, blue: 32/255)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
+                    .fill(phoneEdge)
                     .frame(width: 148, height: 278)
-                    .shadow(color: green.opacity(0.28), radius: 20, x: 0, y: 12)
 
                 // Screen
                 RoundedRectangle(cornerRadius: 29, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [Color(red: 240/255, green: 248/255, blue: 243/255),
-                                     MirrorPalette.track],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
+                    .fill(MokoColor.surface)
                     .frame(width: 134, height: 264)
-
-                // Glare, cut to the screen shape.
-                Capsule()
-                    .fill(Color.white.opacity(0.35))
-                    .frame(width: 22, height: 250)
-                    .rotationEffect(.degrees(20))
-                    .offset(x: -34)
-                    .clipShape(RoundedRectangle(cornerRadius: 29, style: .continuous))
-                    .frame(width: 134, height: 264)
-                    .clipped()
 
                 // Dynamic island
                 Capsule()
@@ -4328,7 +4253,7 @@ struct CameraTimerScreen: View {
     // The SwiftData database. Used to save the finished session.
     @Environment(\.modelContext) private var modelContext
 
-    private let cardRadius = MokoScreenTheme.Radius.card
+    private let cardRadius = MokoLayout.Radius.card
 
     // The shared affirmation lines. It is @Observable, so this screen redraws when they are edited.
     private let affirmationStore = MirrorAffirmationStore.shared
@@ -4352,15 +4277,15 @@ struct CameraTimerScreen: View {
                             }
                         }
                     }
-                    .padding(.horizontal, MokoScreenTheme.Space.page)
+                    .padding(.horizontal, MokoLayout.Space.page)
                     .padding(.top, 18)
 
                 cameraCard
-                    .padding(.horizontal, MokoScreenTheme.Space.page)
+                    .padding(.horizontal, MokoLayout.Space.page)
                     .padding(.top, 18)
 
                 Text(clock.timeText)
-                    .mokoText(MokoScreenTheme.Typeface.numeral)
+                    .mokoText(MokoFont.Typeface.numeral)
                     .monospacedDigit()   // digits all the same width, so the text does not jump
                     .foregroundStyle(MirrorPalette.accent)
                     .padding(.top, 12)
@@ -4419,13 +4344,7 @@ struct CameraTimerScreen: View {
     private var cameraCard: some View {
         ZStack(alignment: .bottom) {
             RoundedRectangle(cornerRadius: cardRadius, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [MirrorPalette.track.opacity(0.55), Color.white],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
+                .fill(MokoColor.skyTint)
 
             if clock.runState == .completed {
                 MokoCompletionAnimation(ringDiameter: 150)
@@ -4435,14 +4354,12 @@ struct CameraTimerScreen: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                 if hasFeed {
-                    // Darkens the lower part so the affirmations stay readable
-                    LinearGradient(
-                        colors: [Color.black.opacity(0), Color.black.opacity(0.72)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .frame(height: 250)
-                    .allowsHitTesting(false)
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .fill(MokoColor.night.opacity(0.84))
+                        .frame(height: 250)
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 12)
+                        .allowsHitTesting(false)
                 }
 
                 affirmationsArea
@@ -4452,11 +4369,11 @@ struct CameraTimerScreen: View {
         }
         .overlay(alignment: .topLeading) {
             Text(clock.statusText)
-                .mokoText(MokoScreenTheme.Typeface.caption)
-                .foregroundStyle(MokoScreenTheme.Colors.dataVioletDeep)
+                .mokoText(MokoFont.Typeface.caption)
+                .foregroundStyle(MokoColor.nightMuted)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
-                .background(MokoScreenTheme.Colors.surfaceLavender, in: Capsule())
+                .background(MokoColor.skyTint, in: Capsule())
                 .padding(14)
         }
         .overlay(alignment: .topTrailing) {
@@ -4517,16 +4434,16 @@ struct CameraTimerScreen: View {
                     .foregroundStyle(MirrorPalette.accent)
 
                 Text(camera.status == .denied ? "Camera access is off" : "Camera isn’t available here")
-                    .mokoText(MokoScreenTheme.Typeface.cardTitle)
+                    .mokoText(MokoFont.Typeface.cardTitle)
                     .foregroundStyle(MirrorPalette.title)
 
                 Text(camera.status == .denied
                      ? "Turn it on in Settings to see yourself during the practice. You can still continue without it."
                      : "Try this on an iPhone to see yourself here. You can still continue without it.")
-                    .mokoText(MokoScreenTheme.Typeface.body)
+                    .mokoText(MokoFont.Typeface.body)
                     .foregroundStyle(MirrorPalette.subtext)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, MokoScreenTheme.Space.page)
+                    .padding(.horizontal, MokoLayout.Space.page)
 
                 if camera.status == .denied {
                     Button {
@@ -4535,7 +4452,7 @@ struct CameraTimerScreen: View {
                         }
                     } label: {
                         Text("Open Settings")
-                            .mokoText(MokoScreenTheme.Typeface.slider)
+                            .mokoText(MokoFont.Typeface.slider)
                             .foregroundStyle(.white)
                             .padding(.horizontal, 18)
                             .frame(height: 36)
@@ -4570,9 +4487,8 @@ struct CameraTimerScreen: View {
 
         return ZStack {
             Text(affirmationStore.quotes[index])
-                .mokoText(MokoScreenTheme.Typeface.title2)
-                .foregroundStyle(hasFeed ? Color.white : MirrorPalette.title)
-                .shadow(color: hasFeed ? Color.black.opacity(0.55) : Color.clear, radius: 4, y: 1)
+                .mokoText(MokoFont.Typeface.title2)
+            .foregroundStyle(hasFeed ? Color.white : MirrorPalette.title)
                 .multilineTextAlignment(.center)
                 .minimumScaleFactor(0.7)
                 .lineLimit(4)
@@ -4590,9 +4506,8 @@ struct CameraTimerScreen: View {
             VStack(spacing: 8) {
                 ForEach(affirmationStore.quotes.indices, id: \.self) { index in
                     Text(affirmationStore.quotes[index])
-                        .mokoText(MokoScreenTheme.Typeface.body)
+                        .mokoText(MokoFont.Typeface.body)
                         .foregroundStyle(hasFeed ? Color.white : MirrorPalette.subtext)
-                        .shadow(color: hasFeed ? Color.black.opacity(0.5) : Color.clear, radius: 3, y: 1)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
                 }
@@ -4628,11 +4543,11 @@ struct CameraTimerScreen: View {
 // MARK: - Shared palette
 
 enum MirrorPalette {
-    static let accent = MokoScreenTheme.Colors.dataVioletDeep     // buttons, ring, icons
-    static let accentSoft = MokoScreenTheme.Colors.dataViolet     // start of the ring gradient
-    static let track = MokoScreenTheme.Colors.surfaceLavender     // empty ring, chips, soft fills
-    static let title = MokoScreenTheme.Colors.textTitle
-    static let subtext = MokoScreenTheme.Colors.textBody
+    static let accent = MokoColor.nightMuted     // buttons, ring, icons
+    static let accentSoft = MokoColor.sky     // start of the ring gradient
+    static let track = MokoColor.skyTint     // empty ring, chips, soft fills
+    static let title = MokoColor.night
+    static let subtext = MokoColor.nightMuted
 }
 
 // MARK: - Shared 2:00 clock
@@ -4723,11 +4638,11 @@ struct MirrorHeader: View {
     var body: some View {
         VStack(alignment: centered ? .center : .leading, spacing: 4) {
             Text("Mirror Reflection")
-                .mokoText(MokoScreenTheme.Typeface.title1)
+                .mokoText(MokoFont.Typeface.title1)
                 .foregroundStyle(MirrorPalette.title)
 
             Text("A self-reflective confidence practice")
-                .mokoText(MokoScreenTheme.Typeface.body)
+                .mokoText(MokoFont.Typeface.body)
                 .foregroundStyle(MirrorPalette.subtext)
         }
         .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
@@ -4742,7 +4657,7 @@ struct MirrorPrimaryButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .mokoText(MokoScreenTheme.Typeface.cardTitle)
+                .mokoText(MokoFont.Typeface.cardTitle)
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .frame(height: 56)
@@ -4852,34 +4767,34 @@ struct MirrorPrepScreen<Hero: View>: View {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 0) {
                     MirrorHeader()
-                        .padding(.horizontal, MokoScreenTheme.Space.page)
+                        .padding(.horizontal, MokoLayout.Space.page)
                         .padding(.top, 18)
 
                     hero(Double(revealed) / Double(max(items.count, 1)))
                         .padding(.top, 8)
 
                     Text(title)
-                        .mokoText(MokoScreenTheme.Typeface.title2)
+                        .mokoText(MokoFont.Typeface.title2)
                         .foregroundStyle(MirrorPalette.title)
                         .multilineTextAlignment(.center)
                         .padding(.top, 10)
-                        .padding(.horizontal, MokoScreenTheme.Space.page)
+                        .padding(.horizontal, MokoLayout.Space.page)
 
                     Text(listTitle)
-                        .mokoText(MokoScreenTheme.Typeface.body)
+                        .mokoText(MokoFont.Typeface.body)
                         .foregroundStyle(MirrorPalette.subtext)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, MokoScreenTheme.Space.page)
+                        .padding(.horizontal, MokoLayout.Space.page)
                         .padding(.top, 24)
 
                     bulletCard
-                        .padding(.horizontal, MokoScreenTheme.Space.page)
+                        .padding(.horizontal, MokoLayout.Space.page)
                         .padding(.top, 10)
 
                     // Set expectations: the microphone is part of the practice,
                     // and it only listens for voice level, not words.
                     Text("Moko will listen while you say each line. If you pause, Moko will gently nudge you to continue.")
-                        .mokoText(MokoScreenTheme.Typeface.caption)
+                        .mokoText(MokoFont.Typeface.caption)
                         .foregroundStyle(MirrorPalette.subtext)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 30)
@@ -4887,7 +4802,7 @@ struct MirrorPrepScreen<Hero: View>: View {
                         .opacity(revealed == items.count ? 1 : 0)
 
                     Text("Take your time. Continue when you’re ready.")
-                        .mokoText(MokoScreenTheme.Typeface.body)
+                        .mokoText(MokoFont.Typeface.body)
                         .foregroundStyle(MirrorPalette.subtext)
                         .multilineTextAlignment(.center)
                         .padding(.top, 8)
@@ -4899,7 +4814,7 @@ struct MirrorPrepScreen<Hero: View>: View {
         // Pins the Continue button to the bottom, above the home indicator.
         .safeAreaInset(edge: .bottom) {
             MirrorPrimaryButton(title: "Continue", action: onContinue)
-                .padding(.horizontal, MokoScreenTheme.Space.page)
+                .padding(.horizontal, MokoLayout.Space.page)
                 .padding(.bottom, 12)
         }
         // `.task` runs when the screen appears and stops by itself if the user leaves early.
@@ -4926,7 +4841,7 @@ struct MirrorPrepScreen<Hero: View>: View {
             }
         }
         .padding(.vertical, 4)
-        .clipShape(RoundedRectangle(cornerRadius: MokoScreenTheme.Radius.card, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: MokoLayout.Radius.card, style: .continuous))
         .mokoCard()
     }
 
@@ -4945,7 +4860,7 @@ struct MirrorPrepScreen<Hero: View>: View {
             }
 
             Text(text)
-                .mokoText(MokoScreenTheme.Typeface.body)
+                .mokoText(MokoFont.Typeface.body)
                 .foregroundStyle(MirrorPalette.title)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -5012,12 +4927,12 @@ struct MirrorTimerScreen: View {
                             }
                         }
                     }
-                    .padding(.horizontal, MokoScreenTheme.Space.page)
+                    .padding(.horizontal, MokoLayout.Space.page)
                     .padding(.top, 18)
 
                 affirmationsArea
                     .padding(.top, 22)
-                    .padding(.horizontal, MokoScreenTheme.Space.page)
+                    .padding(.horizontal, MokoLayout.Space.page)
 
                 statusArea
                     .padding(.top, 18)
@@ -5033,7 +4948,7 @@ struct MirrorTimerScreen: View {
                 .padding(.top, 10)
 
                 Text(clock.timeText)
-                    .mokoText(MokoScreenTheme.Typeface.numeral)
+                    .mokoText(MokoFont.Typeface.numeral)
                     .monospacedDigit()   // digits all the same width, so the text does not jump
                     .foregroundStyle(MirrorPalette.accent)
                     .padding(.top, 4)
@@ -5042,7 +4957,7 @@ struct MirrorTimerScreen: View {
                 // Before Start, explain why the microphone will turn on.
                 if clock.runState == .idle {
                     Text("Say each line out loud. Moko will listen and gently nudge you if you pause.")
-                        .mokoText(MokoScreenTheme.Typeface.caption)
+                        .mokoText(MokoFont.Typeface.caption)
                         .foregroundStyle(MirrorPalette.subtext)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 30)
@@ -5053,7 +4968,7 @@ struct MirrorTimerScreen: View {
         }
         .safeAreaInset(edge: .bottom) {
             MirrorTimerControls(clock: clock, onContinue: onContinue, onReset: clock.reset)
-                .padding(.horizontal, MokoScreenTheme.Space.page)
+                .padding(.horizontal, MokoLayout.Space.page)
                 .padding(.bottom, 12)
         }
         // Immersive session: keep the tab bar out of the way.
@@ -5104,7 +5019,7 @@ struct MirrorTimerScreen: View {
             } else {
                 HStack(spacing: 10) {
                     Text(clock.statusText)
-                        .mokoText(MokoScreenTheme.Typeface.title2)
+                        .mokoText(MokoFont.Typeface.title2)
                         .foregroundStyle(MirrorPalette.title)
 
                     if clock.runState == .running || voice.isUnavailable {
@@ -5146,7 +5061,7 @@ struct MirrorTimerScreen: View {
 
         return ZStack {
             Text(affirmationStore.quotes[index])
-                .mokoText(MokoScreenTheme.Typeface.title2)
+                .mokoText(MokoFont.Typeface.title2)
                 .foregroundStyle(MirrorPalette.title)
                 .multilineTextAlignment(.center)
                 .minimumScaleFactor(0.7)
@@ -5165,7 +5080,7 @@ struct MirrorTimerScreen: View {
             VStack(spacing: 10) {
                 ForEach(affirmationStore.quotes.indices, id: \.self) { index in
                     Text(affirmationStore.quotes[index])
-                        .mokoText(MokoScreenTheme.Typeface.body)
+                        .mokoText(MokoFont.Typeface.body)
                         .foregroundStyle(MirrorPalette.subtext)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
@@ -5201,18 +5116,9 @@ struct MirrorTimerRing: View {
 
     var body: some View {
         ZStack {
-            // Soft glow, stronger while running.
+            // A flat sky tint pulses softly while the practice is running.
             Circle()
-                .fill(
-                    RadialGradient(
-                        // The glow gets a little brighter as the user's voice rises.
-                        colors: [MirrorPalette.accent.opacity(isRunning ? 0.18 + voiceLevel * 0.16 : 0.10),
-                                 MirrorPalette.accent.opacity(0)],
-                        center: .center,
-                        startRadius: 40,
-                        endRadius: 150
-                    )
-                )
+                .fill(MokoColor.skyTint)
                 .frame(width: 300, height: 300)
                 .scaleEffect(isRunning ? (pulse ? 1.06 : 0.94) : 1)
 
@@ -5225,12 +5131,7 @@ struct MirrorTimerRing: View {
             Circle()
                 .trim(from: 0, to: isCompleted ? 1 : CGFloat(progress))
                 .stroke(
-                    AngularGradient(
-                        colors: [MirrorPalette.accentSoft, MirrorPalette.accent],
-                        center: .center,
-                        startAngle: .degrees(0),
-                        endAngle: .degrees(isCompleted ? 360 : max(1, 360 * progress))
-                    ),
+                    MirrorPalette.accent,
                     style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
                 )
                 .rotationEffect(.degrees(-90))
@@ -5242,7 +5143,6 @@ struct MirrorTimerRing: View {
                     .fill(Color.white)
                     .frame(width: lineWidth * 0.95, height: lineWidth * 0.95)
                     .overlay(Circle().stroke(MirrorPalette.accent, lineWidth: 3))
-                    .shadow(color: MirrorPalette.accent.opacity(0.4), radius: 6)
                     .offset(
                         x: CGFloat(cos(endAngle)) * diameter / 2,
                         y: CGFloat(sin(endAngle)) * diameter / 2
@@ -5309,9 +5209,9 @@ struct MirrorReflectionScreen: View {
     // Runs when the user picks one of the two options.
     var onSelectOption: ((Option) -> Void)? = nil
 
-    private let accent = MokoScreenTheme.Colors.dataVioletDeep
-    private let ink = MokoScreenTheme.Colors.textTitle
-    private let bodyText = MokoScreenTheme.Colors.textBody
+    private let accent = MokoColor.nightMuted
+    private let ink = MokoColor.night
+    private let bodyText = MokoColor.nightMuted
 
     var body: some View {
         ZStack {
@@ -5320,21 +5220,21 @@ struct MirrorReflectionScreen: View {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 0) {
                     header
-                        .padding(.horizontal, MokoScreenTheme.Space.page)
+                        .padding(.horizontal, MokoLayout.Space.page)
                         .padding(.top, 18)
 
                     MirrorHero()
                         .padding(.top, 28)
 
                     Text("Meet yourself with kindness")
-                        .mokoText(MokoScreenTheme.Typeface.title2)
+                        .mokoText(MokoFont.Typeface.title2)
                         .foregroundStyle(ink)
                         .multilineTextAlignment(.center)
                         .padding(.top, 28)
-                        .padding(.horizontal, MokoScreenTheme.Space.page)
+                        .padding(.horizontal, MokoLayout.Space.page)
 
                     Text("Take a moment to look at yourself without judging. You don’t need to be perfect to be proud of who you are. Find one thing you appreciate about yourself and give yourself some credit.")
-                        .mokoText(MokoScreenTheme.Typeface.body)
+                        .mokoText(MokoFont.Typeface.body)
                         .foregroundStyle(bodyText)
                         .multilineTextAlignment(.center)
                         .lineSpacing(4)
@@ -5343,7 +5243,7 @@ struct MirrorReflectionScreen: View {
 
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Options")
-                            .mokoText(MokoScreenTheme.Typeface.body)
+                            .mokoText(MokoFont.Typeface.body)
                             .foregroundStyle(bodyText)
                             .padding(.leading, 8)
 
@@ -5356,7 +5256,7 @@ struct MirrorReflectionScreen: View {
                         }
                     }
                     .padding(.top, 30)
-                    .padding(.horizontal, MokoScreenTheme.Space.page)
+                    .padding(.horizontal, MokoLayout.Space.page)
                     .padding(.bottom, 32)
                 }
             }
@@ -5368,11 +5268,11 @@ struct MirrorReflectionScreen: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Mirror Reflection")
-                .mokoText(MokoScreenTheme.Typeface.title1)
+                .mokoText(MokoFont.Typeface.title1)
                 .foregroundStyle(ink)
 
             Text("A self-reflective confidence practice")
-                .mokoText(MokoScreenTheme.Typeface.body)
+                .mokoText(MokoFont.Typeface.body)
                 .foregroundStyle(bodyText)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -5385,7 +5285,7 @@ struct MirrorReflectionScreen: View {
         Button(action: action) {
             HStack {
                 Text(title)
-                    .mokoText(MokoScreenTheme.Typeface.body)
+                    .mokoText(MokoFont.Typeface.body)
                     .foregroundStyle(ink)
 
                 Spacer()
@@ -5394,8 +5294,8 @@ struct MirrorReflectionScreen: View {
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(accent)
             }
-            .padding(.horizontal, MokoScreenTheme.Space.page)
-            .padding(.vertical, MokoScreenTheme.Space.cardVertical)
+            .padding(.horizontal, MokoLayout.Space.page)
+            .padding(.vertical, MokoLayout.Space.cardVertical)
             .frame(minHeight: 58)
             .mokoCard()
         }
@@ -5405,7 +5305,7 @@ struct MirrorReflectionScreen: View {
 
 // MARK: - Hero: glowing arch mirror with Moko
 
-/// A rounded mirror with a soft glow behind it and three twinkling sparkles.
+/// A flat sky mirror with Moko and three small twinkling sparkles.
 struct MirrorHero: View {
     /// 0...1: how bright the glow is. The prep screen raises it as the user gets ready.
     var level: Double = 0.5
@@ -5417,57 +5317,25 @@ struct MirrorHero: View {
     @State private var glow = false
     @State private var sparkle = false
 
-    private let frameTop = Color(red: 226/255, green: 238/255, blue: 229/255)
-    private let frameBottom = Color(red: 200/255, green: 222/255, blue: 208/255)
-    private let glassTop = Color(red: 253/255, green: 254/255, blue: 253/255)
-    private let glassBottom = Color(red: 232/255, green: 243/255, blue: 236/255)
-    private let accent = MokoScreenTheme.Colors.dataVioletDeep
+    private let accent = MokoColor.nightMuted
 
     var body: some View {
         ZStack {
-            // Soft glow that slowly grows and shrinks.
+            // A flat tint moves gently behind the mirror.
             Circle()
-                .fill(
-                    RadialGradient(
-                        colors: [accent.opacity(0.10 + 0.20 * level), accent.opacity(0)],
-                        center: .center,
-                        startRadius: 20,
-                        endRadius: 170
-                    )
-                )
+                .fill(MokoColor.skyTint)
                 .frame(width: 340, height: 340)
                 .scaleEffect(glow ? 1.06 : 0.94)
 
             // Mirror frame
             RoundedRectangle(cornerRadius: 104, style: .continuous)
-                .fill(LinearGradient(colors: [frameTop, frameBottom], startPoint: .top, endPoint: .bottom))
+                .fill(MokoColor.sky)
                 .frame(width: 212, height: 282)
-                .shadow(color: accent.opacity(0.16), radius: 18, x: 0, y: 10)
 
             // Glass
             RoundedRectangle(cornerRadius: 88, style: .continuous)
-                .fill(LinearGradient(colors: [glassTop, glassBottom], startPoint: .top, endPoint: .bottom))
+                .fill(MokoColor.surface)
                 .frame(width: 176, height: 246)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 88, style: .continuous)
-                        .stroke(Color.white.opacity(0.9), lineWidth: 2)
-                }
-                // Two light streaks across the glass, cut to the glass shape.
-                .overlay {
-                    ZStack {
-                        Capsule()
-                            .fill(Color.white.opacity(0.55))
-                            .frame(width: 26, height: 260)
-                            .rotationEffect(.degrees(24))
-                            .offset(x: -42)
-                        Capsule()
-                            .fill(Color.white.opacity(0.4))
-                            .frame(width: 9, height: 260)
-                            .rotationEffect(.degrees(24))
-                            .offset(x: -14)
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: 88, style: .continuous))
-                }
 
             // Moko stands in the mirror instead of the old drawn face.
             MokoMirrorMascot(size: 126)
@@ -5524,12 +5392,11 @@ struct RelaxCompletionScreen: View {
     var onContinue: () -> Void = {}
 
     // Kept for call-site compatibility; the overlay always auto-returns.
-    var accent: Color = MokoScreenTheme.Colors.dataVioletDeep
+    var accent: Color = MokoColor.nightMuted
     var title: String = "Completed"
     var subtitle: String = ""
     var buttonLabel: String = "Complete"
 
-    @Environment(\.mokoTheme) private var theme
     // Prevents duplicate completion callbacks/navigation from multiple triggers.
     @State private var hasCompleted = false
     // Remembers whether the success sound has played, so it only happens once.
@@ -5542,7 +5409,7 @@ struct RelaxCompletionScreen: View {
                 .fill(.ultraThinMaterial.opacity(0.55))
                 .ignoresSafeArea()
             // Soft tint keeps it readable without heavy frosting.
-            theme.colors.screenBackground.opacity(0.08)
+            MokoColor.surface.opacity(0.08)
                 .ignoresSafeArea()
 
             VStack(spacing: 14) {
@@ -5552,17 +5419,17 @@ struct RelaxCompletionScreen: View {
 
                 Text("Completed")
                     .font(.system(size: 32, weight: .bold, design: .rounded))
-                    .foregroundStyle(theme.colors.textPrimary)
+                    .foregroundStyle(MokoColor.night)
                     .multilineTextAlignment(.center)
 
                 Text(exerciseTitle)
                     .font(.system(size: 18, weight: .medium, design: .rounded))
-                    .foregroundStyle(theme.colors.textSecondary)
+                    .foregroundStyle(MokoColor.nightMuted)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 24)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.horizontal, MokoScreenTheme.Space.page)
+            .padding(.horizontal, MokoLayout.Space.page)
         }
         .transition(.opacity)
         .onAppear {
@@ -5606,7 +5473,7 @@ struct RelaxCompleteView: View {
                 // Concentric expanding ripples (3 layers)
                 ForEach(0..<3, id: \.self) { i in
                     Circle()
-                        .fill(MokoScreenTheme.Colors.dataViolet.opacity(0.18))
+                        .fill(MokoColor.sky.opacity(0.18))
                         .frame(width: 160, height: 160)
                         .scaleEffect(expand ? 2.2 : 0.6)
                         .opacity(expand ? 0 : 1)
@@ -5627,7 +5494,7 @@ struct RelaxCompleteView: View {
             // Delayed message fade-in
             Text("Nicely done. Take one slow breath.")
                 .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(MokoScreenTheme.Colors.textTitle)
+                .foregroundStyle(MokoColor.night)
                 .multilineTextAlignment(.center)
                 .opacity(showText ? 1 : 0)
                 .animation(
@@ -5654,5 +5521,5 @@ struct RelaxCompleteView: View {
 #Preview {
     RelaxCompleteView()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(MokoScreenTheme.Colors.canvasTop)
+        .background(MokoColor.surface)
 }

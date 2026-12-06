@@ -7,11 +7,14 @@
 //
 
 import AVFAudio
+import Auth
 import Foundation
+import Lottie
 import OSLog
 import RiveRuntime
 import SwiftData
 import SwiftUI
+import UserNotifications
 
 // RiveRuntime also defines a `Color`, so point bare `Color` at SwiftUI's.
 typealias Color = SwiftUI.Color
@@ -23,12 +26,11 @@ typealias Color = SwiftUI.Color
 
 
 struct WelcomeView: View {
+
     /// The name the user typed on the previous screen.
     let name: String
     /// Called when the user taps “Start reflections”.
     var onStart: () -> Void = {}
-
-    @Environment(\.mokoTheme) private var theme
 
     /// “Nice to meet you, Sam”, or without the name if it is blank.
     private var greeting: String {
@@ -47,25 +49,25 @@ struct WelcomeView: View {
                 Label("WELCOME", systemImage: "sun.max.fill")
                     .font(.caption.weight(.bold))
                     .tracking(2.2)
-                    .foregroundStyle(theme.colors.ctaAccentText.opacity(0.75))
+                    .foregroundStyle(MokoColor.night.opacity(0.75))
 
                 Text(greeting)
                     .font(.system(size: 42, weight: .bold, design: .rounded))
                     .tracking(-1.2)
                     .lineSpacing(-2)
-                    .foregroundStyle(theme.colors.ctaAccentText)
+                    .foregroundStyle(MokoColor.night)
                     .padding(.top, 16)
 
                 Text("A few quick questions help Moko understand how you move through social moments.")
                     .font(.subheadline.weight(.medium))
                     .lineSpacing(3)
-                    .foregroundStyle(theme.colors.ctaAccentText.opacity(0.82))
+                    .foregroundStyle(MokoColor.night.opacity(0.82))
                     .padding(.top, 14)
 
                 Spacer(minLength: 22)
 
                 // Capybara mascot waving, hidden from VoiceOver.
-                MokoMascot(mood: .waving, size: 205)
+                MokoMascot(mood: .wave, size: 205)
                     .frame(maxWidth: .infinity)
                     .accessibilityHidden(true)
 
@@ -78,9 +80,9 @@ struct WelcomeView: View {
                         .font(.caption.weight(.semibold))
                     Spacer(minLength: 0)
                 }
-                .foregroundStyle(theme.colors.ctaAccentText.opacity(0.86))
+                .foregroundStyle(MokoColor.night.opacity(0.86))
                 .padding(12)
-                .background(theme.colors.inverseText.opacity(0.10), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .background(MokoColor.surface.opacity(0.10), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
         }
     }
@@ -90,7 +92,6 @@ struct WelcomeView: View {
     NavigationStack {
         WelcomeView(name: "Aditi")
     }
-    .mokoThemeRoot()
 }
 
 // ==========================================================================
@@ -110,7 +111,7 @@ struct FamiliarSituation: Identifiable {
     let headline: [HeadlineLine]
     /// The size that keeps this headline inside the colour header.
     let headlineSize: CGFloat
-    /// Height divided by width of the drawing, so it keeps its shape.
+    /// Height divided by width of the cropped situation illustration.
     let aspect: CGFloat
 
     /// A single headline line: words, an optional circled word, then more words.
@@ -137,7 +138,7 @@ extension FamiliarSituation {
                 .init(before: "ANYTHING.")
             ],
             headlineSize: 23,
-            aspect: 239.0 / 330.0
+            aspect: 218.0 / 192.0
         ),
         FamiliarSituation(
             id: 1,
@@ -149,7 +150,7 @@ extension FamiliarSituation {
                 .init(circled: "FROZEN", after: "IN PLACE.")
             ],
             headlineSize: 23,
-            aspect: 194.0 / 330.0
+            aspect: 218.0 / 192.0
         ),
         FamiliarSituation(
             id: 2,
@@ -163,7 +164,7 @@ extension FamiliarSituation {
                 .init(circled: "BLANK", after: "INSTANTLY.")
             ],
             headlineSize: 22,
-            aspect: 225.0 / 330.0
+            aspect: 218.0 / 192.0
         ),
         FamiliarSituation(
             id: 3,
@@ -178,7 +179,7 @@ extension FamiliarSituation {
                 .init(circled: "OPENING", after: "TO SPEAK.")
             ],
             headlineSize: 20,
-            aspect: 231.0 / 330.0
+            aspect: 218.0 / 192.0
         ),
         FamiliarSituation(
             id: 4,
@@ -193,7 +194,7 @@ extension FamiliarSituation {
                 .init(circled: "SENDING", after: "IT.")
             ],
             headlineSize: 20,
-            aspect: 239.0 / 330.0
+            aspect: 218.0 / 192.0
         )
     ]
 }
@@ -236,7 +237,11 @@ struct FamiliarScreen: View {
     var body: some View {
         // The drawing keeps the design's share of the width, so the layout looks the same on every phone.
         GeometryReader { proxy in
-            let artWidth = proxy.size.width * (330.0 / 390.0)
+            let headerHeight: CGFloat = 360
+            let buttonSpace: CGFloat = 84
+            let availableArtHeight = max(0, proxy.size.height - headerHeight - buttonSpace)
+            let artWidth = min(proxy.size.width * (330.0 / 390.0),
+                               availableArtHeight / situation.aspect)
             VStack(spacing: 0) {
                 header
                 illustration(width: artWidth)
@@ -252,6 +257,20 @@ struct FamiliarScreen: View {
         .ignoresSafeArea()
         // The back button of the navigation bar uses this dark ink.
         .tint(FamiliarPalette.ink)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Text("Situation \(step + 1) of \(total)")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(FamiliarPalette.ink)
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Skip", action: onSkip)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(FamiliarPalette.ink)
+            }
+        }
         // A tiny tap when this screen becomes the one on show.
         .sensoryFeedback(.selection, trigger: step)
     }
@@ -264,25 +283,12 @@ struct FamiliarScreen: View {
             FamiliarWaveHeader().fill(tint)
 
             VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    // Keeps the dashes off the left edge, where the system back button sits.
-                    Color.clear.frame(width: 32, height: 32)
-
-                    Spacer()
-                    FamiliarStepDashes(current: step, total: total)
-                    Spacer()
-
-                    FamiliarSkipButton(action: onSkip)
-                }
-
                 headline
-                    .padding(.top, 34)
+                    .padding(.top, 112)
             }
             .padding(.horizontal, 24)
-            // Leaves room for the phone's status bar at the very top.
-            .padding(.top, 60)
         }
-        .frame(height: 392)
+        .frame(height: 360)
     }
 
     private var headline: some View {
@@ -298,7 +304,7 @@ struct FamiliarScreen: View {
     // MARK: Illustration
 
     private func illustration(width: CGFloat) -> some View {
-        // The drawing comes straight from the Purist boards, so it stays sharp.
+        // The new image stays fully visible even on short screens.
         Image(situation.imageName)
             .resizable()
             .scaledToFit()
@@ -306,6 +312,33 @@ struct FamiliarScreen: View {
             .frame(maxWidth: .infinity)
             // The headline already tells the story, so VoiceOver can skip this.
             .accessibilityHidden(true)
+    }
+}
+
+/// Moves through every familiar story before opening the onboarding questions.
+struct OnboardingFamiliarFlowView: View {
+    var onFinish: () -> Void
+
+    // This remembers which familiar story is on screen.
+    @State private var currentStep = 0
+
+    var body: some View {
+        FamiliarScreen(
+            situation: FamiliarSituation.all[currentStep],
+            step: currentStep,
+            total: FamiliarSituation.all.count,
+            isLast: currentStep == FamiliarSituation.all.count - 1,
+            onAdvance: advance,
+            onSkip: onFinish
+        )
+    }
+
+    private func advance() {
+        if currentStep < FamiliarSituation.all.count - 1 {
+            currentStep += 1
+        } else {
+            onFinish()
+        }
     }
 }
 
@@ -378,39 +411,17 @@ struct FamiliarWaveHeader: Shape {
     }
 }
 
-// MARK: - Step dashes
-
-/// Short bars at the top: the steps behind, the step now, the steps left.
-struct FamiliarStepDashes: View {
-    let current: Int
-    let total: Int
-
-    var body: some View {
-        HStack(spacing: 12) {
-            ForEach(0..<total, id: \.self) { step in
-                Capsule()
-                    // Dark bars so they can be seen on every colour, not just green.
-                    .fill(FamiliarPalette.ink.opacity(opacity(for: step)))
-                    .frame(width: 34, height: 3)
-            }
-        }
-        .accessibilityElement()
-        .accessibilityLabel("Situation \(current + 1) of \(total)")
-    }
-
-    /// The step being read is solid, the ones behind are faint, the rest fainter.
-    private func opacity(for step: Int) -> Double {
-        if step == current { return 1 }
-        return step < current ? 0.55 : 0.28
-    }
-}
-
 // MARK: - Headline line
 
-/// One headline line. A single word can sit inside a lavender oval.
+/// One headline line. A single word gets a hand-drawn accent oval.
 struct FamiliarHeadlineLine: View {
     let line: FamiliarSituation.HeadlineLine
     let size: CGFloat
+
+    // This setting removes the moving ink for people who prefer less motion.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    // This value draws the accent oval after the highlighted word appears.
+    @State private var circleProgress = 0.0
 
     var body: some View {
         HStack(spacing: 8) {
@@ -436,9 +447,22 @@ struct FamiliarHeadlineLine: View {
         .font(.system(size: size, weight: .black))
         .textCase(.uppercase)
         .foregroundStyle(FamiliarPalette.ink)
+        // The oval draws once for each highlighted onboarding word.
+        .task(id: line.circled) {
+            guard line.circled != nil else { return }
+            guard !reduceMotion else {
+                circleProgress = 1
+                return
+            }
+
+            circleProgress = 0
+            withAnimation(MokoMotion.inkReveal) {
+                circleProgress = 1
+            }
+        }
     }
 
-    /// One word with the lavender oval drawn around it.
+    /// One word with the accent oval drawn around it.
     private func circledWord(_ word: String) -> some View {
         Text(word)
             .lineLimit(1)
@@ -447,8 +471,12 @@ struct FamiliarHeadlineLine: View {
             .padding(.horizontal, 9)
             .padding(.vertical, 1)
             .overlay {
-                // The oval is drawn around the word, not a real border.
-                Capsule().stroke(FamiliarPalette.lavender, lineWidth: 3)
+                Capsule()
+                    .trim(from: 0, to: circleProgress)
+                    .stroke(
+                        MokoColor.tangerine,
+                        style: StrokeStyle(lineWidth: 3, lineCap: .round)
+                    )
             }
     }
 }
@@ -498,21 +526,21 @@ struct FamiliarSkipButton: View {
 // ==========================================================================
 
 
+private enum NameAgeStep: Hashable {
+    case age
+}
+
+/// Keeps the older entry point on the same separate name and age screens.
 struct NameEntryView: View {
     var initialName = ""
     var initialAge = 20
     var ageRange: ClosedRange<Int> = 13...100
-    /// Called with the cleaned-up name and selected age when the user continues.
     var onContinue: (String, Int) -> Void = { _, _ in }
 
-    @Environment(\.mokoTheme) private var theme
-
-    // Tracks what the user is typing before it is saved to the Profile model.
-    @State private var name = ""
-    // The age chosen in the native picker below the username field.
-    @State private var selectedAge = 20
-    // Lets only the username field take keyboard focus.
-    @FocusState private var isFocused: Bool
+    // This carries the name from the first page to the age prompt.
+    @State private var enteredName: String
+    // This lets the native back button return from age to name.
+    @State private var path: [NameAgeStep] = []
 
     init(
         initialName: String = "",
@@ -524,145 +552,35 @@ struct NameEntryView: View {
         self.initialAge = initialAge
         self.ageRange = ageRange
         self.onContinue = onContinue
-        _name = State(initialValue: initialName)
-        _selectedAge = State(initialValue: initialAge)
+        _enteredName = State(initialValue: initialName)
     }
-
-    /// The name without leading/trailing spaces or new lines.
-    private var trimmedName: String {
-        name.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-    private var canContinue: Bool { !trimmedName.isEmpty }
 
     var body: some View {
-        OnboardingJourneyScaffold(
-            currentPage: 1,
-            buttonTitle: "Continue",
-            footer: "You can update your name and age anytime in Profile.",
-            isEnabled: canContinue,
-            action: submit
-        ) {
-            VStack(alignment: .leading, spacing: 0) {
-                Label("ABOUT YOU", systemImage: "sparkles")
-                    .font(.caption.weight(.bold))
-                    .tracking(2.2)
-                    .foregroundStyle(theme.colors.ctaAccentText.opacity(0.75))
-
-                Text("What should\nMoko call you?")
-                    .font(.system(size: 42, weight: .bold, design: .rounded))
-                    .tracking(-1.2)
-                    .lineSpacing(-2)
-                    .foregroundStyle(theme.colors.ctaAccentText)
-                    .padding(.top, 16)
-
-                Text("Tell us a little about yourself so Moko can personalize your daily practice.")
-                    .font(.subheadline.weight(.medium))
-                    .lineSpacing(3)
-                    .foregroundStyle(theme.colors.ctaAccentText.opacity(0.82))
-                    .padding(.top, 14)
-                    .padding(.bottom, 30)
-
-                usernameField
-
-                agePicker
-                    .padding(.top, 20)
+        NavigationStack(path: $path) {
+            OnboardingNameStepView(initialName: initialName) { name in
+                enteredName = name
+                path.append(.age)
             }
-        }
-        // Focuses the name field when this step opens, so the keyboard is ready immediately.
-        .task {
-            isFocused = true
-        }
-        .sensoryFeedback(.selection, trigger: selectedAge)
-    }
-
-    // MARK: Username field
-
-    private var usernameField: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("USERNAME")
-                .font(.caption2.weight(.bold))
-                .tracking(1.6)
-                .foregroundStyle(theme.colors.ctaAccentText.opacity(0.78))
-
-            HStack(spacing: 12) {
-                Image(systemName: "person.crop.circle.fill")
-                    .font(.title2)
-                    .foregroundStyle(canContinue ? theme.colors.ctaAccent : theme.colors.secondaryText)
-                    .accessibilityHidden(true)
-
-                TextField(
-                    "",
-                    text: $name,
-                    prompt: Text("e.g. John")
-                        .foregroundStyle(theme.colors.placeholder)
-                )
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(theme.colors.primaryText)
-                .tint(theme.colors.ctaAccent)
-                .focused($isFocused)
-                .textInputAutocapitalization(.words)
-                .autocorrectionDisabled()
-                .submitLabel(.continue)
-                .onSubmit(submit)
-                .accessibilityLabel("Username")
-
-                if canContinue {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(theme.colors.success)
-                        .accessibilityHidden(true)
+            .onboardingNavigationBar()
+            .navigationDestination(for: NameAgeStep.self) { _ in
+                OnboardingAgeStepView(
+                    initialName: enteredName,
+                    initialAge: initialAge,
+                    ageRange: ageRange
+                ) { age in
+                    onContinue(enteredName, age)
+                }
+                .onboardingNavigationBar()
+            }
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    MokoProgressBar(progress: path.isEmpty ? 0.1 : 0.14)
+                        .frame(width: 220, height: MokoLayout.progressBarHeight)
+                        .accessibilityLabel(path.isEmpty ? "Name step" : "Age step")
                 }
             }
-            .frame(height: 72)
-            .padding(.horizontal, 20)
-            .background(theme.colors.cardSurface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(
-                        theme.colors.focusColor.opacity(isFocused ? 0.9 : 0.12),
-                        lineWidth: isFocused ? 2 : 1
-                    )
-            }
-            .shadow(color: theme.colors.cardShadow.opacity(0.12), radius: 8, y: 4)
-            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            // Tapping anywhere in the field brings the keyboard back.
-            .onTapGesture { isFocused = true }
         }
-    }
-
-    // MARK: Age picker
-
-    private var agePicker: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("YOUR AGE")
-                .font(.caption2.weight(.bold))
-                .tracking(1.6)
-                .foregroundStyle(theme.colors.ctaAccentText.opacity(0.78))
-
-            Picker("Age", selection: $selectedAge) {
-                ForEach(Array(ageRange), id: \.self) { age in
-                    Text("\(age)")
-                        .font(.title3.weight(.semibold))
-                        .tag(age)
-                }
-            }
-            .pickerStyle(.wheel)
-            .labelsHidden()
-            .frame(height: 150)
-            .background(theme.colors.cardSurface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(theme.colors.cardBorder.opacity(0.72), lineWidth: 1)
-            }
-            .accessibilityLabel("Your age")
-            .accessibilityValue("\(selectedAge) years")
-        }
-    }
-
-    // MARK: Actions
-
-    private func submit() {
-        guard canContinue else { return }
-        onContinue(trimmedName, selectedAge)
+        .tint(MokoColor.night)
     }
 }
 
@@ -670,7 +588,6 @@ struct NameEntryView: View {
     NavigationStack {
         NameEntryView()
     }
-    .mokoThemeRoot()
 }
 
 // ==========================================================================
@@ -680,93 +597,124 @@ struct NameEntryView: View {
 
 // MARK: - Steps
 
-/// One pushed screen in the intro flow. The first familiar page is the root, so it has no case.
-enum OnboardingStep: Hashable {
-    /// A familiar situation page, by its place in the list (1...4).
-    case familiar(Int)
+/// One pushed screen in the short onboarding flow, in the order the user sees them.
+enum OnboardingStep: Int, Hashable, CaseIterable {
     case nameEntry
-    case welcome
+    case ageEntry
+    case screening
+    case screeningResult
+    case howItWorks
+    case microphonePermission
+    case reminderWarmUp
 }
 
-/// Hosts the intro screens in a NavigationStack and reports name + age when done.
+/// Hosts profile setup, the assessment, and optional permissions after the intro.
 struct OnboardingFlowContainer: View {
-    /// Called with the name and age when the user taps Start on the welcome screen.
-    var onComplete: (String, Int) -> Void
+    /// Called after the first quest, with the screening answers needed for Insights.
+    var onComplete: (String, Int, [Int: OnboardingAnswer], String) -> Void
 
-    /// The pushed screens. Appending a step pushes it; the Back button pops it.
+    /// Each pushed step keeps the system Back button and swipe-to-go-back gesture.
     @State private var path: [OnboardingStep] = []
 
-    // @AppStorage = a value saved in UserDefaults, so it survives app restarts.
+    // This remembers the name if the person leaves onboarding and comes back.
     @AppStorage("userName") private var userName = ""
+    // This remembers the age if the person leaves onboarding and comes back.
     @AppStorage("userAge") private var userAge = 20
 
-    // SwiftData is Apple’s storage. It saves the Profile on the phone.
-    @Environment(\.modelContext) private var modelContext
-    @Query private var profiles: [Profile]
-
+    // This keeps the yes/no answers until the app saves the finished plan.
+    @State private var screeningAnswers: [Int: OnboardingAnswer] = [:]
     var body: some View {
-        NavigationStack(path: $path) {
-            FamiliarIntroView(
-                onAdvance: { advance(from: $0) },
-                onSkip: { path.append(.nameEntry) }
-            )
-                // The first screen has no Back button, so hide the bar entirely.
-                .toolbar(.hidden, for: .navigationBar)
-                // Which view to show for each step pushed onto `path`.
+        ZStack {
+            MokoColor.surface.ignoresSafeArea()
+
+            NavigationStack(path: $path) {
+                OnboardingNameStepView(initialName: userName) { name in
+                    userName = name
+                    path.append(.ageEntry)
+                }
+                .onboardingNavigationBar()
+                .toolbar {
+                    ToolbarItem(placement: .principal) {
+                        MokoProgressBar(progress: Double(OnboardingStep.nameEntry.rawValue + 2) / Double(OnboardingStep.allCases.count + 1))
+                            .frame(width: 220, height: MokoLayout.progressBarHeight)
+                            .accessibilityLabel("Step 2 of \(OnboardingStep.allCases.count + 1)")
+                    }
+                }
                 .navigationDestination(for: OnboardingStep.self) { step in
                     destination(for: step)
-                        .onboardingNavigationBar()
-                }
+                        .toolbar {
+                            if step != .screeningResult && step != .howItWorks &&
+                                step != .microphonePermission &&
+                                step != .reminderWarmUp {
+                                ToolbarItem(placement: .principal) {
+                                    MokoProgressBar(progress: Double(step.rawValue + 2) / Double(OnboardingStep.allCases.count + 1))
+                                        .frame(width: 220, height: MokoLayout.progressBarHeight)
+                                        .accessibilityLabel("Step \(step.rawValue + 2) of \(OnboardingStep.allCases.count + 1)")
+                                }
+                            }
+                        }
+            }
         }
-        // Colors the system Back arrow.
-        .tint(MokoTheme.forestGreen)
-    }
-
-    /// The arrow pushes the next familiar page, or the name step after the last one.
-    private func advance(from index: Int) {
-        if index + 1 < FamiliarSituation.all.count {
-            path.append(.familiar(index + 1))
-        } else {
-            path.append(.nameEntry)
         }
+        .tint(MokoColor.night)
     }
 
     @ViewBuilder
     private func destination(for step: OnboardingStep) -> some View {
         switch step {
-        case .familiar(let index):
-            // Each page is pushed, so it gets the system back button and edge swipe.
-            FamiliarScreen(
-                situation: FamiliarSituation.all[index],
-                step: index,
-                total: FamiliarSituation.all.count,
-                isLast: index == FamiliarSituation.all.count - 1,
-                onAdvance: { advance(from: index) },
-                onSkip: { path.append(.nameEntry) }
-            )
-                .onboardingNavigationBar()
-
         case .nameEntry:
-            NameEntryView(initialName: userName, initialAge: userAge) { name, age in
+            OnboardingNameStepView(initialName: userName) { name in
                 userName = name
+                path.append(.ageEntry)
+            }
+            .onboardingNavigationBar()
+
+        case .ageEntry:
+            OnboardingAgeStepView(initialName: userName, initialAge: userAge) { age in
                 userAge = age
+                path.append(.screening)
+            }
+            .onboardingNavigationBar()
 
-                // Keep one saved Profile, so onboarding edits the same model the Profile tab uses.
-                if let profile = profiles.first {
-                    profile.username = name
-                    profile.age = age
-                    profile.updatedAt = .now
-                } else {
-                    modelContext.insert(Profile(username: name, age: age))
+        case .reminderWarmUp:
+            OnboardingReminderWarmUpView {
+                // Account creation is intentionally optional during this prototype.
+                onComplete(userName, userAge, screeningAnswers, "")
+            }
+
+        case .microphonePermission:
+            OnboardingMicrophonePermissionView {
+                path.append(.reminderWarmUp)
+            }
+
+        case .screening:
+            OnboardingFlowView(
+                questions: OnboardingCardQuestion.all,
+                totalSteps: OnboardingCardQuestion.totalSteps,
+                onFinish: { result in
+                    screeningAnswers = result
+                    path.append(.screeningResult)
+                },
+                onBack: { if !path.isEmpty { path.removeLast() } }
+            )
+
+        case .screeningResult:
+            OnboardingScreeningResultView(
+                answers: screeningAnswers,
+                onContinue: {
+                    path.append(.howItWorks)
+                },
+                onRetry: {
+                    if !path.isEmpty { path.removeLast() }
                 }
-                modelContext.saveOrLog("onboarding name and age")
+            )
+            .toolbar(.hidden, for: .navigationBar)
 
-                path.append(.welcome)
+        case .howItWorks:
+            OnboardingHowItWorksView {
+                path.append(.microphonePermission)
             }
-        case .welcome:
-            WelcomeView(name: userName) {
-                onComplete(userName, userAge)
-            }
+
         }
     }
 }
@@ -775,54 +723,30 @@ struct OnboardingFlowContainer: View {
 
 /// Rounded hero card used by both personalized onboarding screens.
 struct OnboardingJourneyCard<Content: View>: View {
-    @Environment(\.mokoTheme) private var theme
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         ZStack {
-            // Soft decorative glow behind the card content.
-            Circle()
-                .fill(theme.colors.inverseText.opacity(0.10))
-                .frame(width: 220, height: 220)
-                .offset(x: -110, y: -130)
-
-            Circle()
-                .fill(theme.colors.inverseText.opacity(0.08))
-                .frame(width: 170, height: 170)
-                .offset(x: 120, y: 150)
-
             content()
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .padding(28)
-        .background {
-            RoundedRectangle(cornerRadius: 30, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [theme.colors.profileAccent, theme.colors.ctaAccent],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 30, style: .continuous)
-                .stroke(theme.colors.inverseText.opacity(0.28), lineWidth: 2)
-        }
-        .shadow(color: theme.colors.cardShadow.opacity(0.18), radius: 18, y: 10)
+        .padding(24)
+        .background(MokoColor.skyTint, in: RoundedRectangle(
+            cornerRadius: MokoLayout.cardRadius,
+            style: .continuous
+        ))
     }
 }
 
 /// Small two-dot indicator shown below the card.
 struct OnboardingJourneyDots: View {
     let currentPage: Int
-    @Environment(\.mokoTheme) private var theme
 
     var body: some View {
         HStack(spacing: 7) {
             ForEach(1...2, id: \.self) { page in
                 Circle()
-                    .fill(page == currentPage ? theme.colors.ctaAccent : theme.colors.separator.opacity(0.7))
+                    .fill(page == currentPage ? MokoColor.tangerine : MokoColor.skyTint.opacity(0.7))
                     .frame(width: page == currentPage ? 8 : 6, height: page == currentPage ? 8 : 6)
             }
         }
@@ -839,7 +763,6 @@ struct OnboardingJourneyScaffold<Content: View>: View {
     let action: () -> Void
     @ViewBuilder let content: () -> Content
 
-    @Environment(\.mokoTheme) private var theme
 
     var body: some View {
         ScrollView {
@@ -852,23 +775,13 @@ struct OnboardingJourneyScaffold<Content: View>: View {
                 OnboardingJourneyDots(currentPage: currentPage)
                     .padding(.top, 18)
 
-                Button(action: action) {
-                    Text(buttonTitle)
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(theme.colors.primaryButtonText)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 58)
-                        .background(theme.colors.primaryButton, in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .disabled(!isEnabled)
-                .opacity(isEnabled ? 1 : 0.45)
-                .padding(.horizontal, 22)
-                .padding(.top, 22)
+                MokoPrimaryButton(title: buttonTitle, isEnabled: isEnabled, action: action)
+                    .padding(.horizontal, 22)
+                    .padding(.top, 22)
 
                 Text(footer)
                     .font(.caption)
-                    .foregroundStyle(theme.colors.secondaryText)
+                    .foregroundStyle(MokoColor.nightMuted)
                     .multilineTextAlignment(.center)
                     .padding(.top, 12)
                     .padding(.horizontal, 32)
@@ -876,15 +789,7 @@ struct OnboardingJourneyScaffold<Content: View>: View {
             }
         }
         .scrollIndicators(.hidden)
-        // A themed completion gradient keeps the screen consistent in Light and Dark mode.
-        .background {
-            LinearGradient(
-                colors: [theme.colors.completionBackground, theme.colors.screenBackground],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea()
-        }
+        .background(MokoColor.surface.ignoresSafeArea())
     }
 }
 
@@ -902,7 +807,7 @@ extension View {
 }
 
 #Preview {
-    OnboardingFlowContainer(onComplete: { _, _ in })
+    OnboardingFlowContainer(onComplete: { _, _, _, _ in })
 }
 
 // ==========================================================================
@@ -911,7 +816,6 @@ extension View {
 
 
 // Share the app's mint, white, forest, and readable text colors.
-private typealias PermissionTheme = MokoScreenTheme
 
 // MARK: - Microphone permission
 
@@ -928,25 +832,22 @@ struct MicrophonePermissionView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: PermissionTheme.Space.s4) {
-                Image("profile_empty_moko")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 180, height: 180)
+            VStack(alignment: .leading, spacing: MokoLayout.Space.s4) {
+                MokoMascot(mood: .curious, size: 180)
                     .overlay(alignment: .topTrailing) {
                         Image(systemName: settings.microphoneStatus == .granted ? "mic.fill" : "mic.slash")
                             .font(.title2.weight(.semibold))
-                            .foregroundStyle(PermissionTheme.Colors.forest)
-                            .padding(PermissionTheme.Space.s3)
-                            .background(PermissionTheme.Colors.surfaceWhite, in: Circle())
+                            .foregroundStyle(MokoColor.sky)
+                            .padding(MokoLayout.Space.s3)
+                            .background(MokoColor.surface, in: Circle())
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, PermissionTheme.Space.s6)
+                    .padding(.vertical, MokoLayout.Space.s6)
                     .accessibilityHidden(true)
 
                 Text("Microphone")
                     .font(.title.weight(.bold))
-                    .foregroundStyle(PermissionTheme.Colors.textTitle)
+                    .foregroundStyle(MokoColor.night)
                     .accessibilityAddTraits(.isHeader)
 
                 HStack {
@@ -955,37 +856,37 @@ struct MicrophonePermissionView: View {
                     Text(settings.microphoneStatusLabel)
                         .fontWeight(.semibold)
                         .foregroundStyle(settings.microphoneStatus == .granted
-                                         ? PermissionTheme.Colors.forest
-                                         : PermissionTheme.Colors.error)
+                                         ? MokoColor.sky
+                                         : MokoColor.error)
                 }
                 .font(.body)
-                .padding(PermissionTheme.Space.s4)
+                .padding(MokoLayout.Space.s4)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .mokoCard()
 
                 Text("Moko uses the microphone only when you record a voice reflection in a debrief. You can always type instead.")
                     .font(.body)
-                    .foregroundStyle(PermissionTheme.Colors.textBody)
+                    .foregroundStyle(MokoColor.nightMuted)
                     .fixedSize(horizontal: false, vertical: true)
 
                 if let message = settings.microphoneMessage {
                     Text(message)
                         .font(.footnote)
-                        .foregroundStyle(PermissionTheme.Colors.error)
+                        .foregroundStyle(MokoColor.error)
                 }
             }
-            .padding(PermissionTheme.Space.page)
+            .padding(MokoLayout.Space.page)
         }
         .background(MokoBackdrop())
         // Keep the action within reach while larger text scrolls above it.
         .safeAreaInset(edge: .bottom) {
             actionButton
                 .buttonStyle(.borderedProminent)
-                .tint(PermissionTheme.Colors.forest)
+                .tint(MokoColor.sky)
                 .buttonBorderShape(.capsule)
-                .padding(.horizontal, PermissionTheme.Space.page)
-                .padding(.vertical, PermissionTheme.Space.s3)
-                .background(PermissionTheme.Colors.surfaceWhite.ignoresSafeArea(edges: .bottom))
+                .padding(.horizontal, MokoLayout.Space.page)
+                .padding(.vertical, MokoLayout.Space.s3)
+                .background(MokoColor.surface.ignoresSafeArea(edges: .bottom))
         }
         .navigationTitle("Microphone")
         .navigationBarTitleDisplayMode(.inline)
@@ -1039,16 +940,16 @@ struct AccountDeletedConfirmation: View {
 
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: 56))
-                .foregroundStyle(PermissionTheme.Colors.forest)
+                .foregroundStyle(MokoColor.sky)
                 .accessibilityHidden(true)
 
             Text("Your account was deleted")
                 .font(.title.weight(.bold))
-                .foregroundStyle(PermissionTheme.Colors.textTitle)
+                .foregroundStyle(MokoColor.night)
 
             Text("Your account and local Moko data have been removed.")
                 .font(.body)
-                .foregroundStyle(PermissionTheme.Colors.textBody)
+                .foregroundStyle(MokoColor.nightMuted)
 
             Spacer()
 
@@ -1058,7 +959,7 @@ struct AccountDeletedConfirmation: View {
                     .frame(maxWidth: .infinity, minHeight: 52)
             }
             .buttonStyle(.borderedProminent)
-            .tint(PermissionTheme.Colors.forest)
+            .tint(MokoColor.sky)
             .buttonBorderShape(.capsule)
         }
         .padding(24)
@@ -1081,6 +982,1875 @@ struct AccountDeletedConfirmation: View {
 }
 
 // ==========================================================================
+// ==========================================================================
+// MARK: - Redesigned onboarding steps (2026-12)
+// ==========================================================================
+
+// MARK: - Welcome
+
+/// The first onboarding screen: a Sky wave band, Moko waving with a small
+/// speech bubble, a "Let's go" button and a "Log in" link.
+struct OnboardingWelcomeView: View {
+    /// Moves on to the consent screen.
+    var onLetsGo: () -> Void = {}
+    /// Sends the user to the sign-in screen instead of the flow.
+    var onLogIn: () -> Void = {}
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            // The Sky top band with the hand-drawn wave edge.
+            MokoWaveBand(color: MokoColor.sky, height: 120)
+                .frame(maxWidth: .infinity)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .ignoresSafeArea(edges: .top)
+
+            ScrollView {
+                VStack(spacing: 18) {
+                    Spacer(minLength: 24)
+
+                    // Moko sits at the bottom of the screen with a small speech bubble.
+                    VStack(alignment: .center, spacing: 10) {
+                        MokoMascot(mood: .wave, size: 180)
+                            .frame(maxWidth: .infinity)
+
+                        SpeechBubble(text: "Hi! Ready to try?")
+                            .padding(.bottom, 6)
+                    }
+
+                    Text("Hey, I'm Moko.")
+                        .font(MokoFont.headlineLG)
+                        .fontWeight(.bold)
+                        .foregroundStyle(MokoColor.night)
+                        .multilineTextAlignment(.center)
+                        .lineSpacing(0.8)
+
+                    Text("Small daily quests and one honest chat after are all it takes.")
+                        .font(MokoFont.bodyMD)
+                        .foregroundStyle(MokoColor.night.opacity(0.85))
+                        .multilineTextAlignment(.center)
+                        .lineSpacing(4)
+
+                    MokoPrimaryButton(title: "Let's go") {
+                        onLetsGo()
+                    }
+
+                    Button(action: onLogIn) {
+                        Text("Log in")
+                            .font(MokoFont.bodyBold)
+                            .foregroundStyle(MokoColor.sky)
+                    }
+                }
+                .padding(24)
+            }
+        }
+    }
+}
+
+/// A tiny speech bubble Moko talks from, sitting on top of the mascot.
+struct SpeechBubble: View {
+    var text: String
+
+    var body: some View {
+        Text(text)
+            .font(MokoFont.bodyBold)
+            .foregroundStyle(MokoColor.night)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(MokoColor.sunshineTint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(MokoColor.sunshine, lineWidth: 2)
+            }
+    }
+}
+
+// MARK: - Consent
+
+/// What Moko saves, and the two buttons with equal weight.
+struct OnboardingConsentView: View {
+    /// The user allows Moko to save their progress.
+    var onAllow: () -> Void = {}
+    /// The user does not want to continue with the plan.
+    var onNoThanks: () -> Void = {}
+
+    var body: some View {
+        VStack(spacing: 24) {
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                Text("Before we ")
+                    .font(MokoFont.headlineLG)
+                    .foregroundStyle(MokoColor.night)
+                MokoHandwrittenRevealText(text: "start", size: 34, color: MokoColor.tangerineEdge)
+            }
+            .accessibilityElement(children: .combine)
+
+            Text("Moko saves your name, age, screening answers and quest progress on this device to personalize your plan. You can delete your data in Settings.")
+                .font(MokoFont.bodyMD)
+                .foregroundStyle(MokoColor.night.opacity(0.85))
+                .multilineTextAlignment(.center)
+                .lineSpacing(4)
+
+            Spacer(minLength: 12)
+
+            consentChoiceButton("Continue", action: onAllow)
+            consentChoiceButton("No thanks", action: onNoThanks)
+        }
+        .padding(24)
+    }
+
+    private func consentChoiceButton(
+        _ title: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(MokoFont.bodyBold)
+                .foregroundStyle(MokoColor.night)
+                .frame(maxWidth: .infinity)
+                .frame(height: MokoLayout.primaryButtonHeight)
+                .background(MokoColor.sunshineTint, in: Capsule())
+                .overlay {
+                    Capsule()
+                        .strokeBorder(MokoColor.night, lineWidth: 1.5)
+                }
+        }
+        .buttonStyle(MokoPressStyle())
+    }
+}
+
+// MARK: - Name
+
+/// The speech-bubble prompt shared by the name and age steps.
+struct OnboardingMascotPrompt: View {
+    let message: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image("MokoCostume01")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 78, height: 88)
+                .accessibilityHidden(true)
+
+            Text(message)
+                .font(.system(size: 23, weight: .heavy, design: .rounded))
+                .foregroundStyle(MokoColor.night)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 17)
+                .background(MokoColor.skyTint, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+                .overlay(alignment: .leading) {
+                    OnboardingPromptTail()
+                        .fill(MokoColor.skyTint)
+                        .frame(width: 14, height: 20)
+                        .offset(x: -7)
+                }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// This small triangle joins Moko's speech bubble to the character.
+private struct OnboardingPromptTail: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.midY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// The name step: what Moko calls the user.
+struct OnboardingNameStepView: View {
+    var initialName: String = ""
+    var onContinue: (String) -> Void = { _ in }
+
+    // This holds the name while the person types.
+    @State private var name = ""
+    // This opens the keyboard as soon as the name step appears.
+    @FocusState private var isNameFocused: Bool
+
+    init(initialName: String = "", onContinue: @escaping (String) -> Void = { _ in }) {
+        self.initialName = initialName
+        self.onContinue = onContinue
+        _name = State(initialValue: initialName)
+    }
+
+    private var trimmedName: String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                OnboardingMascotPrompt(message: "Nice to meet you! What should I call you?")
+                    .padding(.top, 24)
+
+                TextField(
+                    "",
+                    text: $name,
+                    prompt: Text("Your name")
+                        .foregroundStyle(MokoColor.nightMuted.opacity(0.5))
+                )
+                .font(MokoFont.headlineMD)
+                .foregroundStyle(MokoColor.night)
+                .tint(MokoColor.sky)
+                .textInputAutocapitalization(.words)
+                .autocorrectionDisabled()
+                .submitLabel(.continue)
+                .focused($isNameFocused)
+                .onSubmit(submit)
+                .accessibilityLabel("Your name")
+                .padding(.top, 52)
+                .padding(.bottom, 10)
+                .overlay(alignment: .bottom) {
+                    Rectangle()
+                        .fill(MokoColor.sky)
+                        .frame(height: 3)
+                }
+            }
+            .padding(.horizontal, 24)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .scrollIndicators(.hidden)
+        .background(MokoColor.surface.ignoresSafeArea())
+        // This keeps the disabled action visible above the keyboard.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Button(action: submit) {
+                Text("Continue")
+                    .font(MokoFont.Typeface.button.font)
+                    .foregroundStyle(canContinue ? MokoColor.night : MokoColor.nightMuted)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: MokoLayout.primaryButtonHeight)
+                    .background(canContinue ? MokoColor.tangerine : MokoColor.skyTint, in: Capsule())
+            }
+            .disabled(!canContinue)
+            .padding(.horizontal, 22)
+            .padding(.vertical, 12)
+            .background(MokoColor.surface)
+        }
+        // The task focuses the name field so the system keyboard opens on arrival.
+        .task {
+            isNameFocused = true
+        }
+    }
+
+    private var canContinue: Bool {
+        !trimmedName.isEmpty
+    }
+
+    private func submit() {
+        guard canContinue else { return }
+        onContinue(trimmedName)
+    }
+}
+
+// MARK: - Age
+
+/// The age step: a wheel picker.
+struct OnboardingAgeStepView: View {
+    var initialName: String = ""
+    var initialAge: Int = 20
+    var ageRange: ClosedRange<Int> = 13...100
+    var onContinue: (Int) -> Void = { _ in }
+
+    // This remembers the number the picker is resting on.
+    @State private var selectedAge: Int
+
+    init(
+        initialName: String = "",
+        initialAge: Int = 20,
+        ageRange: ClosedRange<Int> = 13...100,
+        onContinue: @escaping (Int) -> Void = { _ in }
+    ) {
+        self.initialName = initialName
+        self.initialAge = initialAge
+        self.ageRange = ageRange
+        self.onContinue = onContinue
+        _selectedAge = State(initialValue: initialAge)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            OnboardingMascotPrompt(message: "How old are you, \(initialName)?")
+                .padding(.top, 24)
+
+            Spacer(minLength: 20)
+
+            // The system wheel makes the age choice scrollable and accessible.
+            Picker("Age", selection: $selectedAge) {
+                ForEach(ageRange, id: \.self) { age in
+                    Text("\(age)")
+                        .font(.system(size: 24, weight: .bold, design: .rounded))
+                        .foregroundStyle(age == selectedAge ? MokoColor.night : MokoColor.nightMuted.opacity(0.72))
+                        .scaleEffect(age == selectedAge ? 1.35 : 1)
+                        .frame(maxWidth: .infinity)
+                        .tag(age)
+                }
+            }
+            .pickerStyle(.wheel)
+            .labelsHidden()
+            .frame(height: 290)
+            .background {
+                Capsule()
+                    .fill(MokoColor.sunshine)
+                    .frame(width: 232, height: 78)
+                    .overlay {
+                        Capsule()
+                            .stroke(MokoColor.night, lineWidth: 2.5)
+                    }
+            }
+            // VoiceOver announces the selected age instead of reading the whole wheel.
+            .accessibilityLabel("Your age")
+            .accessibilityValue("\(selectedAge) years")
+
+            Spacer(minLength: 20)
+
+            Text("This helps me pick quests that suit you.")
+                .font(MokoFont.bodyMD)
+                .foregroundStyle(MokoColor.nightMuted)
+                .multilineTextAlignment(.center)
+                .padding(.bottom, 18)
+        }
+        .padding(.horizontal, 22)
+        .background(MokoColor.surface.ignoresSafeArea())
+        // This keeps the main action above the bottom safe area.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            MokoPrimaryButton(title: "Continue") {
+                onContinue(selectedAge)
+            }
+            .padding(.horizontal, 22)
+            .padding(.vertical, 12)
+            .background(MokoColor.surface)
+        }
+        // A light tap confirms each age change.
+        .sensoryFeedback(.selection, trigger: selectedAge)
+    }
+}
+
+// MARK: - Who you are
+
+/// The "who you are" step: student, working, between things or something else.
+struct OnboardingWhoYouAreView: View {
+    var options: [String] = ["Student", "Working", "Between things", "Something else"]
+    var onContinue: (String) -> Void = { _ in }
+
+    // This stores the one answer the person chooses.
+    @State private var selected: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Which sounds\nmost like you?")
+                .font(.system(size: 24, weight: .heavy, design: .rounded))
+                .foregroundStyle(MokoColor.night)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 76)
+                .padding(.bottom, 58)
+
+            ZStack(alignment: .topTrailing) {
+                VStack(spacing: 12) {
+                    ForEach(options, id: \.self) { option in
+                        Button {
+                            selected = option
+                        } label: {
+                            optionCard(option, isSelected: selected == option)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(optionTitle(for: option))
+                        .accessibilityAddTraits(selected == option ? .isSelected : [])
+                    }
+                }
+
+                Image("MokoCostume01")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 72, height: 82)
+                    .offset(x: -10, y: -48)
+                    .accessibilityHidden(true)
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(MokoColor.surface.ignoresSafeArea())
+        // This keeps Continue visible above the bottom safe area.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            MokoPrimaryButton(title: "Continue", isEnabled: selected != nil) {
+                guard let selected else { return }
+                onContinue(selected)
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 12)
+            .background(MokoColor.surface)
+        }
+        // A soft tap confirms the selected answer.
+        .sensoryFeedback(.selection, trigger: selected)
+    }
+
+    private func optionTitle(for option: String) -> String {
+        switch option {
+        case "Student": "I'm a student"
+        case "Working": "I'm working"
+        case "Between things": "I'm between things"
+        default: option
+        }
+    }
+
+    private func optionIcon(for option: String) -> String {
+        switch option {
+        case "Student": "graduationcap"
+        case "Working": "briefcase"
+        case "Between things": "compass"
+        default: "sparkles"
+        }
+    }
+
+    private func optionCard(_ option: String, isSelected: Bool) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: optionIcon(for: option))
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(MokoColor.night)
+                .frame(width: 36, height: 36)
+                .background(MokoColor.surface, in: Circle())
+
+            Text(optionTitle(for: option))
+                .font(MokoFont.bodyBold)
+                .foregroundStyle(MokoColor.night)
+
+            Spacer(minLength: 8)
+
+            if isSelected {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(MokoColor.surface)
+                    .frame(width: 22, height: 22)
+                    .background(MokoColor.night, in: Circle())
+            } else {
+                Circle()
+                    .fill(MokoColor.surface)
+                    .frame(width: 22, height: 22)
+                    .overlay {
+                        Circle()
+                            .stroke(MokoColor.nightMuted.opacity(0.3), lineWidth: 1.5)
+                    }
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(maxWidth: .infinity)
+        .frame(height: 62)
+        .background(
+            isSelected ? MokoColor.sunshine : MokoColor.skyTint,
+            in: RoundedRectangle(cornerRadius: 22, style: .continuous)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(isSelected ? MokoColor.night : .clear, lineWidth: 2.5)
+        }
+    }
+}
+
+// MARK: - Goals
+
+/// The goals step: pick up to two of Courage, Clarity, Presence, Warmth.
+struct OnboardingGoalsView: View {
+    var options: [String] = ["Courage", "Clarity", "Presence", "Warmth"]
+    var onContinue: (String) -> Void = { _ in }
+
+    @State private var selected: Set<String> = []
+
+    var body: some View {
+        VStack(spacing: 24) {
+            Text("What do you want to grow?")
+                .font(MokoFont.headlineLG)
+                .fontWeight(.bold)
+                .foregroundStyle(MokoColor.night)
+                .multilineTextAlignment(.center)
+
+            Text("Pick up to two. Moko will weave them into your quests.")
+                .font(MokoFont.bodyMD)
+                .foregroundStyle(MokoColor.night.opacity(0.85))
+                .multilineTextAlignment(.center)
+
+            Spacer(minLength: 12)
+
+            VStack(spacing: 12) {
+                ForEach(options, id: \.self) { option in
+                    Button(action: {
+                        if let first = selected.first, selected.count >= 2, !selected.contains(option) {
+                            selected.remove(first)
+                        }
+                        if selected.contains(option) {
+                            selected.remove(option)
+                        } else {
+                            selected.insert(option)
+                        }
+                    }) {
+                        // The selected card is Sunshine with a 3pt Night outline and a check.
+                        optionCard(title: option, isSelected: selected.contains(option))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            MokoPrimaryButton(title: "Continue") {
+                onContinue(selected.sorted().joined(separator: ", "))
+            }
+        }
+        .padding(24)
+    }
+
+    private func optionCard(title: String, isSelected: Bool) -> some View {
+        ZStack(alignment: .trailing) {
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .fill(isSelected ? MokoColor.sunshine : MokoColor.surface)
+            if isSelected {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(MokoColor.night)
+                    .frame(width: 30, height: 30)
+                    .padding(.trailing, 16)
+            }
+            if isSelected {
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .strokeBorder(MokoColor.night, lineWidth: 3)
+            }
+            Text(title)
+                .font(MokoFont.bodyBold)
+                .foregroundStyle(MokoColor.night)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 14)
+        }
+    }
+}
+
+// MARK: - Reinforcement
+
+/// Moko cheers the user's picks.
+struct OnboardingReinforcementView: View {
+    var picks: String = ""
+    var onContinue: () -> Void = {}
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            MokoWaveBand(color: MokoColor.sunshine, height: 112)
+                .frame(maxWidth: .infinity)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .ignoresSafeArea(edges: .top)
+
+            VStack(spacing: 24) {
+                Spacer(minLength: 30)
+
+                MokoMascot(mood: .cheer, size: 190)
+                    .frame(maxWidth: .infinity)
+
+                Text("You picked \(picks.isEmpty ? "something brave" : picks)!")
+                    .font(MokoFont.headlineLG)
+                    .foregroundStyle(MokoColor.night)
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(0.8)
+
+                Text("Moko loves it. Small steps with a big heart are how confidence grows.")
+                    .font(MokoFont.bodyMD)
+                    .foregroundStyle(MokoColor.night.opacity(0.85))
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(4)
+
+                MokoPrimaryButton(title: "Let's keep going", action: onContinue)
+            }
+            .padding(24)
+        }
+    }
+}
+
+// MARK: - Situations
+
+/// The situations step: College, Job, Family, Dating, multi-select.
+struct OnboardingSituationsView: View {
+    var options: [String] = ["College", "Job", "Family", "Dating"]
+    var onContinue: (String) -> Void = { _ in }
+
+    @State private var selected: Set<String> = []
+
+    var body: some View {
+        VStack(spacing: 24) {
+            Text("Where do you want Moko to help?")
+                .font(MokoFont.headlineLG)
+                .fontWeight(.bold)
+                .foregroundStyle(MokoColor.night)
+                .multilineTextAlignment(.center)
+
+            Text("Pick the situations that feel close to your real life.")
+                .font(MokoFont.bodyMD)
+                .foregroundStyle(MokoColor.night.opacity(0.85))
+                .multilineTextAlignment(.center)
+
+            Spacer(minLength: 12)
+
+            VStack(spacing: 12) {
+                ForEach(options, id: \.self) { option in
+                    Button(action: {
+                        if selected.contains(option) {
+                            selected.remove(option)
+                        } else {
+                            selected.insert(option)
+                        }
+                    }) {
+                        selectedCard(title: option, isSelected: selected.contains(option))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            MokoPrimaryButton(title: "Continue") {
+                onContinue(selected.sorted().joined(separator: ", "))
+            }
+        }
+        .padding(24)
+    }
+
+    private func selectedCard(title: String, isSelected: Bool) -> some View {
+        ZStack(alignment: .trailing) {
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .fill(isSelected ? MokoColor.sunshine : MokoColor.surface)
+            if isSelected {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(MokoColor.night)
+                    .frame(width: 30, height: 30)
+                    .padding(.trailing, 16)
+            }
+            if isSelected {
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .strokeBorder(MokoColor.night, lineWidth: 3)
+            }
+            Text(title)
+                .font(MokoFont.bodyBold)
+                .foregroundStyle(MokoColor.night)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 14)
+        }
+    }
+}
+
+// MARK: - Daily goal
+
+/// The daily goal step: how much Moko asks of the user each day.
+struct OnboardingDailyGoalView: View {
+    var options: [String] = ["One a day", "Three a week", "Whenever I feel like it", "Just exploring"]
+    var onContinue: (String) -> Void = { _ in }
+
+    // This remembers the chosen pace until the user continues.
+    @State private var selected: String?
+
+    var body: some View {
+        VStack(spacing: 24) {
+            Text("How often should Moko ask?")
+                .font(MokoFont.headlineLG)
+                .fontWeight(.bold)
+                .foregroundStyle(MokoColor.night)
+                .multilineTextAlignment(.center)
+
+            Text("A small habit is easier to keep than a big one.")
+                .font(MokoFont.bodyMD)
+                .foregroundStyle(MokoColor.night.opacity(0.85))
+                .multilineTextAlignment(.center)
+
+            Spacer(minLength: 12)
+
+            VStack(spacing: 12) {
+                ForEach(options, id: \.self) { option in
+                    Button {
+                        selected = option
+                    } label: {
+                        Text(option)
+                            .font(MokoFont.bodyBold)
+                            .foregroundStyle(MokoColor.night)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 60)
+                            .mokoSelectedCard(selected: selected == option)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            MokoPrimaryButton(title: "Continue", isEnabled: selected != nil) {
+                if let selected {
+                    onContinue(selected)
+                }
+            }
+        }
+        .padding(24)
+    }
+}
+
+// MARK: - Reminder warm-up
+
+/// Explains voice reflections before asking iOS for microphone access.
+struct OnboardingMicrophonePermissionView: View {
+    var onContinue: () -> Void
+
+    // This opens the app's Settings page when microphone access was denied.
+    @Environment(\.openURL) private var openURL
+    // This lets the screen refresh after someone returns from Settings.
+    @Environment(\.scenePhase) private var scenePhase
+    // This shares permission status and prompts only after the person taps Allow.
+    @State private var settings = SettingsStore.shared
+    // This prevents a second request while the system prompt is open.
+    @State private var isRequestingPermission = false
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 20) {
+                MokoMascot(mood: .curious, size: 176)
+                    .overlay(alignment: .topTrailing) {
+                        Image(systemName: settings.microphoneStatus == .granted ? "mic.fill" : "mic")
+                            .font(.title2.weight(.semibold))
+                            .foregroundStyle(MokoColor.sky)
+                            .padding(12)
+                            .background(MokoColor.surface, in: Circle())
+                    }
+                    .padding(.top, 28)
+                    .accessibilityHidden(true)
+
+                Text("Moko can listen when you choose")
+                    .font(MokoFont.headlineLG)
+                    .fontWeight(.bold)
+                    .foregroundStyle(MokoColor.night)
+                    .multilineTextAlignment(.center)
+
+                Text("Record a voice reflection after a quest, or type instead. Moko only uses the microphone when you choose to record.")
+                    .font(MokoFont.bodyMD)
+                    .foregroundStyle(MokoColor.nightMuted)
+                    .multilineTextAlignment(.center)
+
+                if settings.microphoneStatus == .denied {
+                    Text("Microphone access is off. You can turn it on in Settings, or continue without it.")
+                        .font(.footnote)
+                        .foregroundStyle(MokoColor.nightMuted)
+                        .multilineTextAlignment(.center)
+                }
+            }
+            .padding(.horizontal, 24)
+            .padding(.bottom, 24)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollIndicators(.hidden)
+        .background(MokoColor.surface.ignoresSafeArea())
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 8) {
+                MokoPrimaryButton(
+                    title: primaryButtonTitle,
+                    isEnabled: !isRequestingPermission,
+                    action: primaryAction
+                )
+
+                Button("Not now", action: onContinue)
+                    .font(MokoFont.bodyBold)
+                    .foregroundStyle(MokoColor.night)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
+            .padding(.bottom, 8)
+            .background(MokoColor.surface)
+        }
+        .navigationTitle("Microphone")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        // Refresh permission state without prompting when this screen first appears.
+        .task { await settings.refresh() }
+        // Update the button after the person returns from iOS Settings.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task { await settings.refresh() }
+            }
+        }
+    }
+
+    private var primaryButtonTitle: String {
+        switch settings.microphoneStatus {
+        case .undetermined:
+            "Allow microphone"
+        case .denied:
+            "Open Settings"
+        default:
+            "Continue"
+        }
+    }
+
+    private func primaryAction() {
+        switch settings.microphoneStatus {
+        case .undetermined:
+            Task { await requestMicrophonePermission() }
+        case .denied:
+            if let settingsURL = URL(string: "app-settings:") {
+                openURL(settingsURL)
+            }
+        default:
+            onContinue()
+        }
+    }
+
+    @MainActor
+    private func requestMicrophonePermission() async {
+        guard !isRequestingPermission else { return }
+        isRequestingPermission = true
+        defer { isRequestingPermission = false }
+
+        await settings.requestMicrophonePermission()
+        if settings.microphoneStatus == .granted {
+            onContinue()
+        }
+    }
+}
+
+/// The reminder warm-up: pick a time, choose to turn on the reminder, then the iOS alert.
+struct OnboardingReminderWarmUpView: View {
+    var onContinue: () -> Void = {}
+
+    // This shares permission status and reminder scheduling with the Settings screen.
+    @State private var settings = SettingsStore.shared
+    // This starts with the example time shown in the reminder design.
+    @State private var reminderTime = Calendar.current.date(from: DateComponents(hour: 19, minute: 30)) ?? .now
+    // This shows a helpful message if iOS cannot show its permission prompt.
+    @State private var permissionMessage: String?
+    // This opens the time wheel only when the person asks to change the reminder.
+    @State private var isTimePickerPresented = false
+    // This prevents a second permission request while the first one is open.
+    @State private var isRequestingPermission = false
+
+    var body: some View {
+        GeometryReader { geometry in
+            let heroHeight = geometry.size.height * 0.45
+
+            VStack(spacing: 0) {
+                ZStack(alignment: .top) {
+                    WaveBottom(amplitude: 18)
+                        .fill(MokoColor.sky)
+
+                    VStack(spacing: 0) {
+                        Spacer(minLength: 0)
+
+                        MokoMascot(mood: .wave, size: 164)
+                            .overlay(alignment: .topTrailing) {
+                                Image(systemName: "bell.fill")
+                                    .font(.title3.weight(.semibold))
+                                    .foregroundStyle(MokoColor.tangerine)
+                                    .padding(12)
+                                    .background(MokoColor.surface, in: Circle())
+                            }
+                            .padding(.bottom, 8)
+                            .accessibilityLabel("Moko with a reminder bell")
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
+                }
+                .frame(height: heroHeight)
+
+                VStack(spacing: 16) {
+                    VStack(spacing: 8) {
+                        Text("Want a gentle nudge each day?")
+                            .font(MokoFont.headlineLG)
+                            .fontWeight(.bold)
+                            .foregroundStyle(MokoColor.night)
+                            .multilineTextAlignment(.center)
+
+                        Text("One reminder, at a time you choose. Turn it off any time.")
+                            .font(MokoFont.bodyMD)
+                            .foregroundStyle(MokoColor.nightMuted)
+                            .multilineTextAlignment(.center)
+                    }
+
+                    reminderTimeCard
+
+                    if let permissionMessage {
+                        Text(permissionMessage)
+                            .font(MokoFont.bodyMD)
+                            .foregroundStyle(MokoColor.error)
+                            .multilineTextAlignment(.center)
+                    }
+
+                    Spacer(minLength: 8)
+
+                    MokoPrimaryButton(title: "Turn on reminders", isEnabled: !isRequestingPermission) {
+                        Task { await requestPermission() }
+                    }
+
+                    Button {
+                        onContinue()
+                    } label: {
+                        Text("Not now")
+                            .font(MokoFont.bodyBold)
+                            .foregroundStyle(MokoColor.night)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .padding(.bottom, geometry.safeAreaInsets.bottom + 16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .frame(width: geometry.size.width, height: geometry.size.height)
+        }
+        .background(MokoColor.surface.ignoresSafeArea())
+        .navigationTitle("Daily reminder")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        // The time wheel stays out of the way until the user chooses Change.
+        .sheet(isPresented: $isTimePickerPresented) {
+            timePickerSheet
+        }
+        // Load the saved reminder time without asking for permission on its own.
+        .task {
+            await settings.refresh()
+            reminderTime = Calendar.current.date(
+                from: DateComponents(hour: settings.reminderHour, minute: settings.reminderMinute)
+            ) ?? .now
+        }
+        .onChange(of: reminderTime) { _, newTime in
+            let components = Calendar.current.dateComponents([.hour, .minute], from: newTime)
+            guard let hour = components.hour, let minute = components.minute else { return }
+            Task { await settings.setReminderTime(hour: hour, minute: minute) }
+        }
+    }
+
+    private var reminderTimeCard: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "calendar")
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(MokoColor.sky)
+                .frame(width: 40, height: 40)
+                .background(MokoColor.surface, in: Circle())
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Reminder time")
+                    .font(MokoFont.bodyMD)
+                    .foregroundStyle(MokoColor.nightMuted)
+                Text(reminderTime.formatted(date: .omitted, time: .shortened))
+                    .font(MokoFont.bodyBold)
+                    .foregroundStyle(MokoColor.night)
+            }
+
+            Spacer(minLength: 8)
+
+            Button("Change") {
+                isTimePickerPresented = true
+            }
+            .font(MokoFont.bodyBold)
+            .foregroundStyle(MokoColor.night)
+            .buttonStyle(.plain)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(MokoColor.skyTint, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+
+    private var timePickerSheet: some View {
+        NavigationStack {
+            VStack(spacing: 20) {
+                // This wheel lets the person pick a time without crowding the screen.
+                DatePicker("Reminder time", selection: $reminderTime, displayedComponents: .hourAndMinute)
+                    .datePickerStyle(.wheel)
+                    .labelsHidden()
+                    .accessibilityLabel("Reminder time")
+
+                MokoPrimaryButton(title: "Done") {
+                    isTimePickerPresented = false
+                }
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(MokoColor.surface)
+            .navigationTitle("Reminder time")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .presentationDetents([.medium])
+        .presentationDragIndicator(.visible)
+    }
+
+    // The OS prompt appears only after an explicit tap, then schedules the saved time.
+    @MainActor
+    private func requestPermission() async {
+        guard !isRequestingPermission else { return }
+        isRequestingPermission = true
+        defer { isRequestingPermission = false }
+
+        permissionMessage = nil
+        let components = Calendar.current.dateComponents([.hour, .minute], from: reminderTime)
+        if let hour = components.hour, let minute = components.minute {
+            await settings.setReminderTime(hour: hour, minute: minute)
+        }
+
+        guard await settings.enableReminders() else {
+            permissionMessage = settings.notificationMessage
+                ?? "Reminders are off. You can turn them on in Settings."
+            return
+        }
+
+        if settings.hasPendingReminder {
+            onContinue()
+        } else {
+            permissionMessage = settings.notificationMessage
+                ?? "The reminder could not be scheduled. Please try again."
+        }
+    }
+}
+
+// MARK: - Tone
+
+/// The tone step: Gentle, Straight, Playful, with a sample line each.
+struct OnboardingToneView: View {
+    var options: [String] = ["Gentle", "Straight", "Playful"]
+    var onContinue: (String) -> Void = { _ in }
+
+    @State private var selected: String?
+
+    var body: some View {
+        VStack(spacing: 24) {
+            Text("How should Moko talk?")
+                .font(MokoFont.headlineLG)
+                .fontWeight(.bold)
+                .foregroundStyle(MokoColor.night)
+                .multilineTextAlignment(.center)
+
+            Text("Pick the voice you would like for your practice.")
+                .font(MokoFont.bodyMD)
+                .foregroundStyle(MokoColor.night.opacity(0.85))
+                .multilineTextAlignment(.center)
+
+            Spacer(minLength: 12)
+
+            VStack(spacing: 12) {
+                ForEach(options, id: \.self) { option in
+                    Button {
+                        selected = selected == option ? nil : option
+                    } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(option)
+                                .font(MokoFont.bodyBold)
+                                .foregroundStyle(MokoColor.night)
+                            Text(sample(for: option))
+                                .font(MokoFont.bodyMD)
+                                .foregroundStyle(MokoColor.night.opacity(0.7))
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(16)
+                        .mokoSelectedCard(selected: selected == option)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            MokoPrimaryButton(title: "Continue") { onContinue(selected ?? "Gentle") }
+        }
+        .padding(24)
+    }
+
+    private func sample(for tone: String) -> String {
+        switch tone {
+        case "Gentle": return "That's okay. You showed up. That counts."
+        case "Straight": return "You froze. Next time, try one sentence first."
+        case "Playful": return "Plot twist: you were brave all along!"
+        default: return ""
+        }
+    }
+}
+
+// MARK: - Safety check
+
+/// The calm safety screen: are you seriously unwell right now?
+struct OnboardingSafetyCheckView: View {
+    var onContinue: (Bool) -> Void = { _ in }
+
+    // This remembers whether the person wants urgent support.
+    @State private var answer: Bool?
+
+    var body: some View {
+        VStack(spacing: 24) {
+            Text("A quick check")
+                .font(MokoFont.headlineLG)
+                .fontWeight(.bold)
+                .foregroundStyle(MokoColor.night)
+
+            Text("Are you feeling seriously unwell right now?")
+                .font(MokoFont.headlineLG)
+                .foregroundStyle(MokoColor.night)
+                .multilineTextAlignment(.center)
+                .multilineTextAlignment(.center)
+
+            Spacer(minLength: 12)
+
+            if answer == true {
+                // Support card with a helpline placeholder, when things feel serious.
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Thank you for telling me.")
+                        .font(MokoFont.bodyBold)
+                        .foregroundStyle(MokoColor.night)
+                    Text("If you need urgent help, contact someone you trust or your local support service. Moko is not a medical service.")
+                        .font(MokoFont.bodyMD)
+                        .foregroundStyle(MokoColor.night.opacity(0.85))
+                    Text("Local helpline: [add your local number]")
+                        .font(MokoFont.bodyBold)
+                        .foregroundStyle(MokoColor.night)
+                }
+                .padding(20)
+                .background(MokoColor.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            }
+
+            HStack(spacing: 12) {
+                Button {
+                    answer = true
+                } label: {
+                    Text("Yes")
+                        .font(MokoFont.bodyBold)
+                        .foregroundStyle(MokoColor.night)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 56)
+                        .mokoSelectedCard(selected: answer == true)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    answer = false
+                } label: {
+                    Text("No")
+                        .font(MokoFont.bodyBold)
+                        .foregroundStyle(MokoColor.night)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 56)
+                        .mokoSelectedCard(selected: answer == false)
+                }
+                .buttonStyle(.plain)
+            }
+
+            MokoPrimaryButton(title: "Continue", isEnabled: answer != nil) {
+                if let answer {
+                    onContinue(answer)
+                }
+            }
+        }
+        .padding(24)
+    }
+}
+
+// MARK: - Comfort check
+
+/// The comfort check: one real situation, four options.
+struct OnboardingComfortCheckView: View {
+    var options: [String] = ["Talked it out", "Breathed", "Distracted myself", "Let it sit"]
+    var onContinue: (String) -> Void = { _ in }
+
+    @State private var selected: String?
+
+    var body: some View {
+        VStack(spacing: 24) {
+            Text("One real moment")
+                .font(MokoFont.headlineLG)
+                .fontWeight(.bold)
+                .foregroundStyle(MokoColor.night)
+
+            Text("How did you comfort yourself today?")
+                .font(MokoFont.bodyMD)
+                .foregroundStyle(MokoColor.night.opacity(0.85))
+
+            Spacer(minLength: 12)
+
+            VStack(spacing: 12) {
+                ForEach(options, id: \.self) { option in
+                    Button {
+                        selected = option
+                    } label: {
+                        Text(option)
+                            .font(MokoFont.bodyBold)
+                            .foregroundStyle(MokoColor.night)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 60)
+                            .mokoSelectedCard(selected: selected == option)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            MokoPrimaryButton(title: "Continue") { onContinue(selected ?? "") }
+        }
+        .padding(24)
+    }
+}
+
+// MARK: - Screening result
+
+/// The screening result: strengths and where to grow.
+struct OnboardingScreeningResultView: View {
+    var onContinue: () -> Void = {}
+    var onRetry: () -> Void = {}
+
+    private let result: OnboardingReflectionResult?
+    private let calculationError: String?
+
+    init(
+        answers: [Int: OnboardingAnswer],
+        onContinue: @escaping () -> Void = {},
+        onRetry: @escaping () -> Void = {}
+    ) {
+        self.onContinue = onContinue
+        self.onRetry = onRetry
+
+        do {
+            result = try OnboardingReflectionService.calculate(from: answers)
+            calculationError = nil
+        } catch {
+            result = nil
+            calculationError = "Your answers could not be scored. Please review them and try again."
+            logger.error("Onboarding assessment failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 20) {
+             
+                Text("Your strengths and areas to grow")
+                    .font(MokoFont.headlineLG)
+                    .foregroundStyle(MokoColor.night)
+                    .multilineTextAlignment(.center)
+
+                if let result {
+                    categorySection(
+                        "Strengths",
+                        identifiers: result.strengthCategoryIDs,
+                        tint: MokoColor.sky
+                    )
+                    categorySection(
+                        "Areas to grow",
+                        identifiers: result.developmentCategoryIDs,
+                        tint: MokoColor.tangerine
+                    )
+                } else {
+                    Text(calculationError ?? "Your answers could not be scored.")
+                        .font(MokoFont.bodyMD)
+                        .foregroundStyle(MokoColor.error)
+                        .multilineTextAlignment(.center)
+                }
+            }
+            .padding(24)
+        }
+        .safeAreaInset(edge: .bottom) {
+            if result == nil {
+                MokoPrimaryButton(title: "Review answers", action: onRetry)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 12)
+                    .background(MokoColor.surface)
+            } else {
+                MokoPrimaryButton(title: "Continue", action: onContinue)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 12)
+                    .background(MokoColor.surface)
+            }
+        }
+        .background(MokoColor.surface.ignoresSafeArea())
+    }
+
+    private func categorySection(
+        _ title: String,
+        identifiers: [String],
+        tint: Color
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+                .font(MokoFont.bodyBold)
+                .foregroundStyle(MokoColor.night)
+
+            if identifiers.isEmpty {
+                Text(title == "Strengths"
+                     ? "Your answers did not point to a specific strength category yet."
+                     : "Your answers did not point to a specific growth category yet.")
+                    .font(MokoFont.bodyMD)
+                    .foregroundStyle(MokoColor.nightMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(MokoColor.skyTint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            } else {
+                ForEach(identifiers, id: \.self) { identifier in
+                    if let item = ReflectionItem.item(for: identifier) {
+                        HStack(spacing: 12) {
+                            Image(systemName: item.icon)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(MokoColor.night)
+                                .frame(width: 38, height: 38)
+                                .background(tint, in: Circle())
+
+                            Text(item.title)
+                                .font(MokoFont.bodyMD)
+                                .foregroundStyle(MokoColor.night)
+
+                            Spacer(minLength: 0)
+                        }
+                        .padding(12)
+                        .background(MokoColor.skyTint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - How Moko works
+
+/// The three rows that explain the app.
+struct OnboardingHowItWorksView: View {
+    var onContinue: () -> Void = {}
+
+    private let rows: [(icon: String, title: String, text: String)] = [
+        ("sparkle.magnifyingglass", "Small daily quests", "One real step a day"),
+        ("bubble.left.and.bubble.right.fill", "Talk it through with me", "A short debrief after each quest"),
+        ("sparkles", "Watch it add up", "XP, streaks and costumes")
+    ]
+
+    var body: some View {
+        GeometryReader { geometry in
+            let heroHeight = geometry.size.height * 0.4
+
+            VStack(spacing: 0) {
+                ZStack(alignment: .top) {
+                    WaveBottom(amplitude: 18)
+                        .fill(MokoColor.sky)
+
+                    VStack(spacing: 0) {
+                        Spacer(minLength: 0)
+
+                        MokoMascot(mood: .cheer, size: 156)
+                            .padding(.bottom, 8)
+                            .accessibilityHidden(true)
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
+                }
+                .frame(height: heroHeight)
+
+                VStack(alignment: .leading, spacing: 20) {
+                    Text("Here's how Moko works.")
+                        .font(MokoFont.headlineLG)
+                        .fontWeight(.bold)
+                        .foregroundStyle(MokoColor.night)
+                        .multilineTextAlignment(.leading)
+
+                    VStack(spacing: 16) {
+                        ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                            HStack(spacing: 14) {
+                                Image(systemName: row.icon)
+                                    .font(.system(size: 20, weight: .semibold))
+                                    .foregroundStyle(MokoColor.night)
+                                    .frame(width: 44, height: 44)
+                                    .background(MokoColor.sunshine, in: Circle())
+
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(row.title)
+                                        .font(MokoFont.bodyBold)
+                                        .foregroundStyle(MokoColor.night)
+                                    Text(row.text)
+                                        .font(MokoFont.bodyMD)
+                                        .foregroundStyle(MokoColor.nightMuted)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+
+                    Spacer(minLength: 8)
+
+                    MokoPrimaryButton(title: "Continue") {
+                        onContinue()
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .padding(.bottom, 16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            }
+            .frame(width: geometry.size.width, height: geometry.size.height)
+        }
+        .background(MokoColor.surface.ignoresSafeArea())
+        .navigationTitle("How Moko works")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .toolbarBackground(.hidden, for: .navigationBar)
+    }
+}
+
+// MARK: - Social proof
+
+/// One placeholder quote card.
+struct OnboardingSocialProofView: View {
+    var onContinue: () -> Void = {}
+
+    var body: some View {
+        VStack(spacing: 24) {
+            Text("Kind words")
+                .font(MokoFont.headlineLG)
+                .fontWeight(.bold)
+                .foregroundStyle(MokoColor.night)
+                .multilineTextAlignment(.center)
+
+            // One quote card, the placeholder.
+            Text("“Add a real community quote here.”")
+                .font(MokoFont.headlineLG)
+                .foregroundStyle(MokoColor.night)
+                .multilineTextAlignment(.center)
+                .lineSpacing(4)
+                .padding(24)
+                .background(MokoColor.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+
+            MokoPrimaryButton(title: "Next") { onContinue() }
+        }
+        .padding(24)
+    }
+}
+
+// MARK: - Save progress
+
+/// The account step: Apple, Google or email.
+struct OnboardingSavePlanView: View {
+    var onAuthenticated: (String) -> Void = { _ in }
+    var onSignUpWithEmail: () -> Void = {}
+    var onLogIn: () -> Void = {}
+
+    // This stops another provider sign-in while one is already running.
+    @State private var isAuthenticating = false
+    // This shows provider errors without advancing past account creation.
+    @State private var errorMessage: String?
+
+    private let auth = AuthService()
+    private let googleAuth = GoogleAuthService()
+
+    var body: some View {
+        GeometryReader { geometry in
+            let heroHeight = geometry.size.height * 0.4
+
+            VStack(spacing: 0) {
+                ZStack(alignment: .top) {
+                    MokoColor.sky
+                        .ignoresSafeArea(edges: .top)
+
+                    VStack(spacing: 0) {
+                        Spacer(minLength: 0)
+
+                        MokoMascot(mood: .cheer, size: 192)
+                            // The key gives the picture the same cue as Stitch's save-plan screen.
+                            .overlay(alignment: .bottomTrailing) {
+                                Image(systemName: "key.fill")
+                                    .font(.system(size: 20, weight: .semibold))
+                                    .foregroundStyle(MokoColor.night)
+                                    .frame(width: 44, height: 44)
+                                    .background(MokoColor.sunshine, in: Circle())
+                                    .overlay {
+                                        Circle().strokeBorder(MokoColor.night, lineWidth: 2)
+                                    }
+                                    .rotationEffect(.degrees(12))
+                                    .offset(x: -8, y: -24)
+                            }
+                            .padding(.bottom, -20)
+                            .accessibilityLabel("Moko waving with a key")
+                    }
+                    .frame(height: heroHeight)
+                }
+                .frame(height: heroHeight)
+                // This wave joins the blue hero to the white form.
+                .overlay(alignment: .bottom) {
+                    MokoWaveBand(color: MokoColor.sky, height: 56)
+                        .frame(height: 56)
+                }
+
+                VStack(spacing: 0) {
+                    VStack(spacing: 4) {
+                        HStack(alignment: .firstTextBaseline, spacing: 0) {
+                            Text("Keep your ")
+                                .font(MokoFont.headlineMD)
+                                .foregroundStyle(MokoColor.night)
+                            MokoHandwrittenRevealText(text: "progress", size: 34, color: MokoColor.tangerineEdge)
+                        }
+                        .accessibilityElement(children: .combine)
+
+                        Text("Create an account to keep your progress.")
+                            .font(.custom("DM Sans", size: 14))
+                            .foregroundStyle(MokoColor.night.opacity(0.7))
+                            .multilineTextAlignment(.center)
+                    }
+                    .multilineTextAlignment(.center)
+
+                    Spacer(minLength: 16)
+
+                    VStack(spacing: 8) {
+                        appleButton
+                        googleButton
+                        orRow
+                        emailButton
+                        if let errorMessage {
+                            Text(errorMessage)
+                                .font(.custom("DM Sans", size: 14))
+                                .foregroundStyle(MokoColor.error)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .multilineTextAlignment(.center)
+                        }
+                    }
+
+                    Spacer(minLength: 12)
+
+                    Button(action: onLogIn) {
+                        HStack(spacing: 4) {
+                            Text("Already have an account?")
+                                .foregroundStyle(MokoColor.night.opacity(0.7))
+                            Text("Log in")
+                                .fontWeight(.bold)
+                                .foregroundStyle(MokoColor.night)
+                        }
+                        .font(.custom("DM Sans", size: 14))
+                        .frame(minHeight: 32)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .padding(.bottom, 8)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(MokoColor.surface)
+            }
+            .background(MokoColor.surface.ignoresSafeArea())
+        }
+    }
+
+    private var appleButton: some View {
+        MokoAppleSignInButton(
+            onStarted: {
+                isAuthenticating = true
+                errorMessage = nil
+            },
+            onAuthenticated: { email in
+                isAuthenticating = false
+                onAuthenticated(email)
+            },
+            onFailure: { message in
+                isAuthenticating = false
+                errorMessage = message
+            },
+            onCancelled: {
+                isAuthenticating = false
+            }
+        )
+        .disabled(isAuthenticating)
+    }
+
+    private var googleButton: some View {
+        Button {
+            Task { await signInWithGoogle() }
+        } label: {
+            HStack(spacing: 0) {
+                Image("google_logo")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 20, height: 20)
+                Text("Continue with Google")
+                    .font(.custom("DM Sans", size: 16).weight(.bold))
+                    .foregroundStyle(MokoColor.night)
+                    .frame(maxWidth: .infinity)
+                Color.clear
+                    .frame(width: 20, height: 20)
+            }
+            .padding(.horizontal, 24)
+            .frame(maxWidth: .infinity)
+            .frame(height: 56)
+            .background(MokoColor.surface, in: Capsule())
+            .overlay {
+                Capsule().strokeBorder(MokoColor.night, lineWidth: 2)
+            }
+        }
+        .buttonStyle(MokoPressStyle())
+        .disabled(isAuthenticating)
+    }
+
+    private var orRow: some View {
+        HStack(spacing: 16) {
+            Rectangle()
+                .fill(MokoColor.skyTint)
+                .frame(height: 1)
+            Text("or")
+                .font(.custom("DM Sans", size: 12).weight(.medium))
+                .foregroundStyle(MokoColor.night.opacity(0.7))
+            Rectangle()
+                .fill(MokoColor.skyTint)
+                .frame(height: 1)
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var emailButton: some View {
+        Button(action: onSignUpWithEmail) {
+            Text("Sign up with email")
+                .font(.custom("DM Sans", size: 16).weight(.bold))
+                .foregroundStyle(MokoColor.night)
+                .frame(maxWidth: .infinity)
+                .frame(height: 56)
+                .background(MokoColor.skyTint, in: Capsule())
+        }
+        .buttonStyle(MokoPressStyle())
+        .disabled(isAuthenticating)
+    }
+
+    @MainActor
+    private func signInWithGoogle() async {
+        isAuthenticating = true
+        errorMessage = nil
+        defer { isAuthenticating = false }
+
+        do {
+            try await googleAuth.signIn()
+            let user = try await auth.getCurrentUser()
+            onAuthenticated(user.email ?? "")
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}
+
+/// The back button and progress bar shared by the account screens.
+struct OnboardingProgressHeader: View {
+    let progress: CGFloat
+    let buttonFill: Color
+    let trackFill: Color
+    let onBack: () -> Void
+
+    var body: some View {
+        HStack(spacing: 16) {
+            Button(action: onBack) {
+                Image(systemName: "arrow.left")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(MokoColor.night)
+                    .frame(width: 40, height: 40)
+                    .background(buttonFill, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Go back")
+
+            GeometryReader { geometry in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(trackFill)
+                    Capsule()
+                        .fill(MokoColor.tangerine)
+                        .frame(width: geometry.size.width * progress)
+                }
+            }
+            .frame(height: 8)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Onboarding progress")
+            .accessibilityValue("\(Int(progress * 100)) percent")
+        }
+    }
+}
+
+// MARK: - Email sign-up
+
+/// The email sign-up form, with an error state.
+struct OnboardingEmailSignUpView: View {
+    var onContinue: (String) -> Void = { _ in }
+
+    // This is the email that will own the new account.
+    @State private var email = ""
+    // The password stays hidden until the eye button is tapped.
+    @State private var password = ""
+    // This remembers whether the password is visible.
+    @State private var isPasswordVisible = false
+    // This stops duplicate account requests while Supabase responds.
+    @State private var isCreatingAccount = false
+    // This waits for the email link when Supabase does not create a session yet.
+    @State private var isAwaitingEmailConfirmation = false
+    // This tells the user when a field or account request needs fixing.
+    @State private var errorMessage: String?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: 24) {
+                    Text("Sign up with email")
+                        .font(.custom("Fredoka", size: 30).weight(.bold))
+                        .foregroundStyle(MokoColor.night)
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Email")
+                            .font(.custom("DM Sans", size: 14).weight(.medium))
+                            .foregroundStyle(MokoColor.night)
+                            .padding(.horizontal, 4)
+
+                        TextField(
+                            "you@example.com",
+                            text: $email,
+                            prompt: Text("you@example.com").foregroundStyle(MokoColor.night.opacity(0.5))
+                        )
+                        .font(MokoFont.bodyMD)
+                        .foregroundStyle(MokoColor.night)
+                        .padding(.horizontal, 20)
+                        .frame(height: 56)
+                        .background(MokoColor.skyTint, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .textContentType(.emailAddress)
+                        .keyboardType(.emailAddress)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    }
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Password")
+                            .font(.custom("DM Sans", size: 14).weight(.medium))
+                            .foregroundStyle(MokoColor.night)
+                            .padding(.horizontal, 4)
+
+                        HStack(spacing: 8) {
+                            Group {
+                                if isPasswordVisible {
+                                    TextField("Create a password", text: $password)
+                                } else {
+                                    SecureField("Create a password", text: $password)
+                                }
+                            }
+                            .font(MokoFont.bodyMD)
+                            .foregroundStyle(MokoColor.night)
+                            .textContentType(isAwaitingEmailConfirmation ? .password : .newPassword)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+
+                            Button {
+                                isPasswordVisible.toggle()
+                            } label: {
+                                Image(systemName: isPasswordVisible ? "eye" : "eye.slash")
+                                    .font(.system(size: 18))
+                                    .foregroundStyle(MokoColor.night.opacity(0.7))
+                                    .frame(width: 40, height: 40)
+                                    .contentShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(isPasswordVisible ? "Hide password" : "Show password")
+                        }
+                        .padding(.leading, 20)
+                        .padding(.trailing, 8)
+                        .frame(height: 56)
+                        .background(MokoColor.skyTint, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+
+                        Text("At least 8 characters")
+                            .font(.custom("DM Sans", size: 14))
+                            .foregroundStyle(MokoColor.night.opacity(0.7))
+                            .padding(.horizontal, 4)
+                    }
+
+                    if isAwaitingEmailConfirmation {
+                        Text("Check your inbox for the confirmation link, then return here to finish signing in.")
+                            .font(MokoFont.bodyMD)
+                            .foregroundStyle(MokoColor.nightMuted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    if let errorMessage {
+                        Text(errorMessage)
+                            .font(.custom("DM Sans", size: 14))
+                            .foregroundStyle(MokoColor.error)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+
+                Spacer(minLength: 0)
+
+                MokoPrimaryButton(
+                    title: isAwaitingEmailConfirmation ? "I've confirmed my email" : "Create account",
+                    isEnabled: !isCreatingAccount
+                ) {
+                    Task { await submitAccount() }
+                }
+                .padding(.bottom, 8)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 32)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .background(MokoColor.surface.ignoresSafeArea())
+        .navigationTitle("Create account")
+        .navigationBarTitleDisplayMode(.inline)
+        // Keep the system Back button instead of drawing another in-page control.
+        .toolbar(.visible, for: .navigationBar)
+    }
+
+    @MainActor
+    private func submitAccount() async {
+        let trimmedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmedEmail.contains("@") else {
+            errorMessage = "Please enter a valid email address."
+            return
+        }
+        guard password.count >= 8 else {
+            errorMessage = "Your password must be at least 8 characters."
+            return
+        }
+
+        isCreatingAccount = true
+        errorMessage = nil
+        defer { isCreatingAccount = false }
+
+        do {
+            if isAwaitingEmailConfirmation {
+                try await AuthService().signIn(email: trimmedEmail, password: password)
+                let user = try await AuthService().getCurrentUser()
+                onContinue(user.email ?? trimmedEmail)
+            } else if let user = try await AuthService().signUp(email: trimmedEmail, password: password) {
+                onContinue(user.email ?? trimmedEmail)
+            } else {
+                isAwaitingEmailConfirmation = true
+                errorMessage = nil
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}
+
+// MARK: - First quest
+
+/// The first quest, then the continue into the app.
+struct OnboardingFirstQuestView: View {
+    var questTitle: String = "Send the first message"
+    var onContinue: () -> Void = {}
+
+    var body: some View {
+        VStack(spacing: 24) {
+            Text("Your first quest")
+                .font(MokoFont.headlineLG)
+                .fontWeight(.bold)
+                .foregroundStyle(MokoColor.night)
+                .multilineTextAlignment(.center)
+
+            MokoMascot(mood: .wave, size: 150)
+                .frame(maxWidth: .infinity)
+
+            Text(questTitle)
+                .font(MokoFont.bodyBold)
+                .foregroundStyle(MokoColor.night)
+                .multilineTextAlignment(.center)
+                .padding(20)
+                .mokoFlatCard()
+
+            MokoPrimaryButton(title: "Start my first quest") { onContinue() }
+        }
+        .padding(24)
+    }
+}
+
+
 // MARK: - OnboardingFlowView
 // ==========================================================================
 
@@ -1108,15 +2878,12 @@ struct OnboardingFlowView: View {
 
     /// Which card is on screen right now.
     @State private var index = 0
-    /// Drives the counter and progress bar. Kept apart from `index` so the
-    /// bar can animate on its own while the card swaps instantly.
+    /// Drives the question count while the card swaps.
     @State private var step = 0
     /// Answers so far, keyed by question id.
     @State private var answers: [Int: OnboardingAnswer] = [:]
     /// How far the card is dragged sideways (negative = left).
     @State private var dragX: CGFloat = 0
-    // Moves the card up into the air while the swipe hint is showing.
-    @State private var hintOffsetY: CGFloat = 0
     @State private var cardScale: CGFloat = 1
     @State private var cardOpacity: Double = 1
     /// True while a card is flying in/out, so extra taps and drags are ignored.
@@ -1125,8 +2892,6 @@ struct OnboardingFlowView: View {
     @State private var hapticTick = 0
     /// Screen width, saved so the toolbar Back button (outside GeometryReader) can use it.
     @State private var screenWidth: CGFloat = 430
-    /// True after the first-card swipe hint has played, so it never repeats.
-    @State private var hintPlayed = false
 
     /// How far (in points) a drag must travel to count as an answer.
     private let swipeThreshold: CGFloat = 110
@@ -1142,15 +2907,6 @@ struct OnboardingFlowView: View {
                     .padding(.horizontal, 26)
                     .padding(.top, 18)
 
-                pager
-                    .padding(.top, 18)
-
-                // Small hint so the swipe gesture is discoverable.
-                Text("Swipe the card or tap an answer")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(OBDeck.ink.opacity(0.55))
-                    .padding(.top, 10)
-
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -1160,13 +2916,8 @@ struct OnboardingFlowView: View {
             }
         }
         // Flat lavender canvas from the Stitch screen.
-        .background(OBDeck.screen.ignoresSafeArea())
+        .background(MokoColor.skyTint.ignoresSafeArea())
         .sensoryFeedback(.impact(weight: .light), trigger: hapticTick)
-        // After the first card settles, nudge it left then right to show the user
-        // they can swipe. Only plays once, only on card 0.
-        .task {
-            await playSwipeHintIfNeeded()
-        }
         // Replace the system Back button with our own, so Back steps through cards first.
         .navigationBarBackButtonHidden(true)
         .navigationBarTitleDisplayMode(.inline)
@@ -1179,7 +2930,7 @@ struct OnboardingFlowView: View {
                     Image(systemName: "chevron.left")
                         .fontWeight(.semibold)
                 }
-                .tint(MokoTheme.forestGreen)
+                .tint(MokoColor.sky)
                 .accessibilityLabel("Back")
             }
         }
@@ -1187,8 +2938,8 @@ struct OnboardingFlowView: View {
 
     // MARK: - Static header
 
-    /// Colour of the card on screen right now, so the header and pager match it.
-    private var theme: MokoCardTheme { questions[index].theme }
+    /// Bright colour shared by the question count and its card.
+    private var questionColor: Color { questions[index].brightColor }
 
     private var header: some View {
         HStack(spacing: 10) {
@@ -1198,13 +2949,12 @@ struct OnboardingFlowView: View {
             Text("QUESTION \(step + 1) OF \(totalSteps)")
                 .font(.system(size: 11, weight: .heavy))
                 .tracking(0.6)
-                .foregroundStyle(.white)
+                .foregroundStyle(MokoColor.night)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                // The pill wears the current card's family colour.
-                .background(theme.card, in: Capsule())
+                .background(questionColor, in: Capsule())
                 .overlay {
-                    Capsule().strokeBorder(OBDeck.ink, lineWidth: 1.5)
+                    Capsule().strokeBorder(MokoColor.night, lineWidth: 1.5)
                 }
         }
         .padding(.horizontal, 26)
@@ -1212,20 +2962,6 @@ struct OnboardingFlowView: View {
         // VoiceOver reads one clear sentence instead of separate words.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Question \(step + 1) of \(totalSteps)")
-    }
-
-    /// Pager dots: the current question is a long capsule in the card's colour.
-    private var pager: some View {
-        HStack(spacing: 6) {
-            ForEach(0..<totalSteps, id: \.self) { i in
-                Capsule()
-                    .fill(i == step ? theme.card : OBDeck.ink.opacity(0.22))
-                    .frame(width: i == step ? 20 : 6, height: 6)
-            }
-        }
-        // Dot width animates so the bar slides instead of jumping.
-        .animation(.easeInOut(duration: 0.25), value: step)
-        .accessibilityHidden(true)
     }
 
     // MARK: - Swipeable card
@@ -1238,8 +2974,8 @@ struct OnboardingFlowView: View {
                           onYes: { commit(.yes, width: width) })
             // Tilt up to 20° while dragging, pivoting at the bottom like a real card.
             .rotationEffect(.degrees(Double(max(-20, min(20, dragX / 18)))), anchor: .bottom)
-            // Offset sideways when dragged, and upwards when the hint lifts the card.
-            .offset(x: dragX, y: hintOffsetY)
+            // Offset sideways as the user drags the card.
+            .offset(x: dragX)
             .scaleEffect(cardScale)
             .opacity(cardOpacity)
             // `simultaneous` so the NO / YES buttons inside still get their taps.
@@ -1302,7 +3038,6 @@ struct OnboardingFlowView: View {
             withoutAnimation {
                 index += 1
                 dragX = 0
-                hintOffsetY = 0
                 cardScale = 0.92
                 cardOpacity = 0
             }
@@ -1341,7 +3076,6 @@ struct OnboardingFlowView: View {
             withoutAnimation {
                 index -= 1
                 dragX = side * width * 1.2
-                hintOffsetY = 0
                 cardScale = 1
                 cardOpacity = 1
             }
@@ -1353,68 +3087,6 @@ struct OnboardingFlowView: View {
             try? await Task.sleep(for: .milliseconds(400))
             isBusy = false
         }
-    }
-
-    // MARK: - First-card swipe hint
-
-    /// Gently lifts the first card and tilts it left and right twice to teach swiping.
-    /// Does nothing if the card has already been answered or the hint already played.
-    @MainActor
-    private func playSwipeHintIfNeeded() async {
-        // Only run on the very first card and only once per session.
-        guard index == 0, !hintPlayed else { return }
-
-        // Let the spring-in animation finish before we start nudging.
-        try? await Task.sleep(for: .milliseconds(900))
-
-        // Guard again: user may have already swiped during the delay.
-        guard index == 0, !isBusy else { return }
-
-        // Lock interaction so a drag mid-hint can't fight the animation.
-        isBusy = true
-        hintPlayed = true
-
-        // 1. Lift the card up into the air for the duration of the tutorial hint.
-        withAnimation(.spring(response: 0.38, dampingFraction: 0.8)) {
-            hintOffsetY = -20
-        }
-        try? await Task.sleep(for: .milliseconds(300))
-
-        // The nudge distance – wide enough to show a clear tilt towards the edges.
-        let nudge: CGFloat = 90
-
-        // Run the swipe animation once.
-        // Tilt left (swipe-No side) so the user sees "you can swipe left for no".
-        withAnimation(.easeInOut(duration: 0.55)) { dragX = -nudge }
-        try? await Task.sleep(for: .milliseconds(580))
-
-        // Spring back to centre.
-        withAnimation(.spring(response: 0.42, dampingFraction: 0.75)) { dragX = 0 }
-        try? await Task.sleep(for: .milliseconds(420))
-
-        guard index == 0 else {
-            withAnimation(.spring(response: 0.38, dampingFraction: 0.8)) { hintOffsetY = 0 }
-            try? await Task.sleep(for: .milliseconds(380))
-            isBusy = false
-            return
-        }
-
-        // Tilt right (swipe-Yes side) so the user sees "you can swipe right for yes".
-        withAnimation(.easeInOut(duration: 0.55)) { dragX = nudge }
-        try? await Task.sleep(for: .milliseconds(580))
-
-        // Spring back to centre.
-        withAnimation(.spring(response: 0.42, dampingFraction: 0.75)) { dragX = 0 }
-        try? await Task.sleep(for: .milliseconds(420))
-
-        // 2. Put the card back down into its resting place.
-        withAnimation(.spring(response: 0.38, dampingFraction: 0.8)) {
-            hintOffsetY = 0
-        }
-        try? await Task.sleep(for: .milliseconds(380))
-
-        // Unlock: the user can now swipe freely.
-        isBusy = false
     }
 
     /// Changes state instantly, with no animation, even if an animation is already running.
@@ -1434,13 +3106,13 @@ struct OnboardingFlowView: View {
 // ==========================================================================
 
 
-/// The user's answer to one card.
+/// The umser's answer to one card.
 enum OnboardingAnswer: Equatable {
     case yes   // swipe right
     case no    // swipe left
 }
 
-/// One swipe card: a question plus its illustration and reflection copy.
+/// One swipe card: the question, its illustration and two answer choices.
 struct OnboardingCardQuestion: Identifiable, Equatable {
     /// Stable number (1...8). Answers are stored by this id, so don't renumber.
     let id: Int
@@ -1448,81 +3120,49 @@ struct OnboardingCardQuestion: Identifiable, Equatable {
     /// Name of the illustration in the asset catalog.
     let imageName: String
     /// Height of the illustration inside the card.
-    var imageHeight: CGFloat = 170
-    /// Small all-caps chip at the top of the card.
-    var category = "COMMUNICATION & HONESTY"
-    /// Heading inside the reflection box.
-    var reflectionTitle = "BE HONEST, EVEN WHEN IT'S HARD"
-    /// One calm sentence under the reflection heading.
-    var reflectionBody = "Notice what you avoid, and how that choice sits with you."
-    /// Points the card awards.
-    var xp = 150
-    /// Which relationship theme colours this card (family, work, friends, date, other).
-    var theme: MokoCardTheme = .friends
+    var imageHeight: CGFloat = 220
+
+    var brightColor: Color {
+        switch id {
+        case 1, 6: MokoColor.sunshine
+        case 2, 5: MokoColor.sky
+        case 3, 7: FamiliarPalette.lavender
+        case 4, 8: MokoColor.tangerine
+        default: FamiliarPalette.green
+        }
+    }
 }
 
 extension OnboardingCardQuestion {
-    /// The progress bar always shows this many segments ("1 of 8").
+    /// The question counter always displays this many questions.
     static let totalSteps = 8
 
     /// One entry = one screen, in order.
     static let all: [OnboardingCardQuestion] = [
         .init(id: 1,
               text: "Is there something you’ve wanted to tell a close friend or family member, but haven’t said yet?",
-              imageName: "mascot_scene_q1",
-              category: "COMMUNICATION & HONESTY",
-              reflectionTitle: "BE HONEST, EVEN WHEN IT'S HARD",
-              reflectionBody: "Reflect on how avoiding this conversation might be affecting your relationships and your own peace of mind.",
-              theme: .friends),
+              imageName: "mascot_scene_q1"),
         .init(id: 2,
               text: "When something’s bothering you, do you usually keep it to yourself even around people you trust?",
-              imageName: "mascot_scene_q2",
-              category: "SELF EXPRESSION",
-              reflectionTitle: "LET PEOPLE IN",
-              reflectionBody: "Think about what staying quiet protects you from, and what it quietly costs.",
-              theme: .date),
+              imageName: "mascot_scene_q2"),
         .init(id: 3,
               text: "In a group setting, do you usually wait for others to speak first before sharing your own opinion?",
-              imageName: "mascot_scene_q3",
-              category: "CONFIDENCE",
-              reflectionTitle: "YOUR VOICE MATTERS",
-              reflectionBody: "Notice the moments you hold back, and what you tell yourself before you do.",
-              theme: .work),
+              imageName: "mascot_scene_q3"),
         .init(id: 4,
               text: "Have you skipped joining something (a club, an event, a group chat) because you weren’t sure you’d fit in?",
-              imageName: "mascot_scene_q4",
-              category: "BELONGING",
-              reflectionTitle: "TAKE UP SPACE",
-              reflectionBody: "Think about the rooms you avoid, and whether the fear is louder than the truth.",
-              theme: .other),
+              imageName: "mascot_scene_q4"),
         .init(id: 5,
               text: "Within your existing friend group, is there something honest you’ve avoided saying to avoid an awkward moment?",
-              imageName: "mascot_scene_q5",
-              category: "FRIENDSHIP",
-              reflectionTitle: "SMALL TRUTHS MATTER",
-              reflectionBody: "Consider how small unspoken things can slowly grow into distance.",
-              theme: .friends),
+              imageName: "mascot_scene_q5"),
         .init(id: 6,
               text: "Do you find it hard to say no to family, even when something doesn’t work for you?",
-              imageName: "mascot_scene_q6",
-              category: "BOUNDARIES",
-              reflectionTitle: "SAYING NO IS CARE",
-              reflectionBody: "Reflect on the difference between keeping the peace and keeping yourself small.",
-              theme: .family),
+              imageName: "mascot_scene_q6"),
         .init(id: 7,
               text: "Do you replay conversations afterward, wondering if you said the wrong thing?",
-              imageName: "mascot_scene_q7",
-              category: "SELF TALK",
-              reflectionTitle: "REPLAYS ARE NOT REALITY",
-              reflectionBody: "Notice how your inner reviewer talks to you, and whether it would say that to a friend.",
-              theme: .other),
+              imageName: "mascot_scene_q7"),
         .init(id: 8,
               text: "When there’s tension at home, do you tend to stay quiet rather than say how you feel?",
-              imageName: "mascot_scene_q8",
-              category: "FAMILY & FEELINGS",
-              reflectionTitle: "QUIET ISN’T PEACE",
-              reflectionBody: "Think about what staying quiet keeps safe, and what it leaves unsaid.",
-              theme: .family),
+              imageName: "mascot_scene_q8"),
     ]
 }
 
@@ -1692,21 +3332,6 @@ extension ReflectionItem {
         }
     }
 
-    /// Default 4 strengths when no saved assessment is present (e.g. previews).
-    static let defaultStrengths: [ReflectionItem] = [
-        allDefined["thoughtful_presence"]!,
-        allDefined["deep_loyalty"]!,
-        allDefined["social_initiative"]!,
-        allDefined["present_moment_confidence"]!
-    ]
-
-    /// Default 4 areas to grow when no saved assessment is present (e.g. previews).
-    static let defaultAreasToGrow: [ReflectionItem] = [
-        allDefined["hesitant_participation"]!,
-        allDefined["post_chat_overthinking"]!,
-        allDefined["boundary_softening"]!,
-        allDefined["unexpressed_thoughts"]!
-    ]
 }
 
 // MARK: - Screen
@@ -1743,22 +3368,14 @@ struct ReflectionView: View {
         OnboardingReflectionService.loadResult()
     }
 
-    /// Exactly 4 strengths derived from the saved assessment.
+    /// Strengths directly selected by the saved answers.
     private var strengths: [ReflectionItem] {
-        if let savedResult {
-            let items = savedResult.strengthCategoryIDs.compactMap { ReflectionItem.item(for: $0) }
-            if items.count == 4 { return items }
-        }
-        return ReflectionItem.defaultStrengths
+        savedResult?.strengthCategoryIDs.compactMap { ReflectionItem.item(for: $0) } ?? []
     }
 
-    /// Exactly 4 areas of growth derived from the saved assessment.
+    /// Growth areas directly selected by the saved answers.
     private var areasToGrow: [ReflectionItem] {
-        if let savedResult {
-            let items = savedResult.developmentCategoryIDs.compactMap { ReflectionItem.item(for: $0) }
-            if items.count == 4 { return items }
-        }
-        return ReflectionItem.defaultAreasToGrow
+        savedResult?.developmentCategoryIDs.compactMap { ReflectionItem.item(for: $0) } ?? []
     }
 
     var body: some View {
@@ -1768,7 +3385,7 @@ struct ReflectionView: View {
                 Text(displayName.isEmpty ? "This is you" : "This is you, \(displayName)")
                     .font(.system(size: 26, weight: .bold))
                     .tracking(-0.5)
-                    .foregroundStyle(OBColor.ink)
+                    .foregroundStyle(MokoColor.night)
                     .padding(.top, 28)
 
                 // Strengths Section (gap reduced from 53 to 20 for tight, clean spacing)
@@ -1776,7 +3393,13 @@ struct ReflectionView: View {
                     .padding(.top, 20)
 
                 VStack(alignment: .leading, spacing: 18) {
-                    ForEach(strengths) { item in row(item, isStrength: true) }
+                    if strengths.isEmpty {
+                        Text("Your answers did not point to a specific strength category yet.")
+                            .font(.body)
+                            .foregroundStyle(RColor.text)
+                    } else {
+                        ForEach(strengths) { item in row(item, isStrength: true) }
+                    }
                 }
                 .padding(.top, 16)
 
@@ -1785,7 +3408,13 @@ struct ReflectionView: View {
                     .padding(.top, 32)
 
                 VStack(alignment: .leading, spacing: 18) {
-                    ForEach(areasToGrow) { item in row(item, isStrength: false) }
+                    if areasToGrow.isEmpty {
+                        Text("Your answers did not point to a specific growth category yet.")
+                            .font(.body)
+                            .foregroundStyle(RColor.text)
+                    } else {
+                        ForEach(areasToGrow) { item in row(item, isStrength: false) }
+                    }
                 }
                 .padding(.top, 16)
             }
@@ -1824,7 +3453,7 @@ struct ReflectionView: View {
             } label: {
                 HStack(spacing: 15) {
                     ZStack {
-                        Circle().fill(OBColor.cardFill)
+                        Circle().fill(MokoColor.surface)
                         Image(systemName: item.icon)
                             .font(.system(size: 14, weight: .medium))
                             // Strengths SF symbols are always green; areas to grow (weaknesses) are always brown.
@@ -1894,9 +3523,9 @@ struct SwipeQuestionCard: View {
     /// Same minimum height on every card so the layout never jumps.
     private let cardMinHeight: CGFloat = 470
 
-    /// The active side's colour: lime for Yes (right), terracotta for No (left).
+    /// Bright colours show which answer the card is moving toward.
     private var swipeColor: Color {
-        swipeProgress >= 0 ? OBDeck.lime : OBColor.no
+        swipeProgress >= 0 ? MokoColor.sunshine : MokoColor.sky
     }
 
     /// How strongly the swiped colour shows: 0 at rest, 1 at full drag.
@@ -1911,167 +3540,83 @@ struct SwipeQuestionCard: View {
 
     private var card: some View {
         VStack(alignment: .leading, spacing: 12) {
-            chips
             questionTitle
             illustration
-            reflectionBox
-            // Thin divider keeps the answer row visually separate.
-            Rectangle()
-                .fill(Color.white.opacity(0.35))
-                .frame(height: 1)
             answerButtons
         }
         .padding(16)
         .frame(maxWidth: .infinity, minHeight: cardMinHeight, alignment: .top)
-        .background(question.theme.card, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .background(question.brightColor, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .overlay {
-            // Soft colour wash shows which way the card is being dragged.
+            // A soft colour wash follows the direction of the swipe.
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                 .fill(swipeColor.opacity(swipeStrength * 0.10))
                 .allowsHitTesting(false)
         }
         .overlay {
-            // A thin outline keeps the card crisp without the heavy sticker edge.
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .strokeBorder(OBDeck.ink, lineWidth: 1.5)
+                .strokeBorder(MokoColor.night, lineWidth: 1.5)
         }
     }
 
-    /// Category tag on the left, XP reward on the right.
-    private var chips: some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(.white)
-                    .frame(width: 7, height: 7)
-                Text(question.category)
-                    .font(.system(size: 10, weight: .heavy))
-                    .tracking(0.6)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            // The chip wears the same family colour, one shade darker.
-            .foregroundStyle(.white)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .background(question.theme.deep, in: Capsule())
-
-            Spacer(minLength: 4)
-
-            // Reward pill, same dark shade as the category chip.
-            Text("+\(question.xp) XP")
-                .font(.system(size: 10, weight: .heavy))
-                .tracking(0.4)
-                .foregroundStyle(.white)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-                .background(question.theme.deep, in: Capsule())
-        }
-    }
-
-    /// Big all-caps question in the theme's own colour family.
+    /// The original question stays visible, without text baked into its image.
     private var questionTitle: some View {
         Text(question.text)
             .font(.system(size: 19, weight: .black, design: .rounded))
             .tracking(-0.3)
             .textCase(.uppercase)
-            .foregroundStyle(.white)
+            .foregroundStyle(MokoColor.night)
             .lineLimit(5)
             .minimumScaleFactor(0.72)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Just the Purist mascot vectors, transparent background, filling the middle of the card.
+    /// The new illustration has a transparent background and no baked-in title.
     private var illustration: some View {
         Image(question.imageName)
             .resizable()
-            .scaledToFill()
+            .scaledToFit()
             .frame(maxWidth: .infinity)
             .frame(height: question.imageHeight)
-            .clipShape(Rectangle())
             .accessibilityHidden(true)
     }
 
-    /// Darker note that gives the question a calm, reflective frame.
-    private var reflectionBox: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("REFLECT")
-                .font(.system(size: 9, weight: .heavy))
-                .tracking(1.4)
-                .foregroundStyle(OBDeck.lime)
-            Text(question.reflectionTitle)
-                .font(.system(size: 12, weight: .heavy))
-                .textCase(.uppercase)
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            Text(question.reflectionBody)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.white.opacity(0.78))
-                // Let the sentence wrap to as many lines as it needs.
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(question.theme.deep, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(OBDeck.ink, lineWidth: 1.5)
-        }
-    }
-
-    /// NO on the left, YES on the right. The matching side grows while dragging.
+    /// The two answers use bright colours and stay side by side.
     private var answerButtons: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 12) {
             Button(action: onNo) {
-                HStack(spacing: 5) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 11, weight: .black))
-                    Text("NOT REALLY")
-                        .font(.system(size: 11, weight: .heavy))
-                        .tracking(0.3)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                .frame(height: 44)
-                .background(OBDeck.ink, in: Capsule())
-                .scaleEffect(1 + max(0, -swipeProgress) * 0.1, anchor: .leading)
+                Text("THAT'S NOT ME")
+                    .font(.system(size: 12, weight: .heavy))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .foregroundStyle(MokoColor.night)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 52)
+                    .background(MokoColor.sky, in: Capsule())
+                    .overlay {
+                        Capsule().strokeBorder(MokoColor.night, lineWidth: 1.5)
+                    }
+                    .scaleEffect(1 + max(0, -swipeProgress) * 0.1, anchor: .leading)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Not really")
-
-            Text("VS")
-                .font(.system(size: 11, weight: .black))
-                .foregroundStyle(OBDeck.ink)
-                .frame(width: 38, height: 38)
-                .background(.white, in: Circle())
-                .overlay {
-                    Circle().strokeBorder(OBDeck.ink, lineWidth: 1.5)
-                }
+            .accessibilityLabel("That's not me")
 
             Button(action: onYes) {
-                HStack(spacing: 5) {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 11, weight: .black))
-                    Text("DEFINITELY YES")
-                        .font(.system(size: 11, weight: .heavy))
-                        .tracking(0.2)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }
-                .foregroundStyle(OBDeck.ink)
-                .frame(maxWidth: .infinity)
-                .frame(height: 44)
-                .background(OBDeck.lime, in: Capsule())
-                .overlay {
-                    Capsule().strokeBorder(OBDeck.ink, lineWidth: 1.5)
-                }
-                .scaleEffect(1 + max(0, swipeProgress) * 0.1, anchor: .trailing)
+                Text("THAT'S ME")
+                    .font(.system(size: 12, weight: .heavy))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .foregroundStyle(MokoColor.night)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 52)
+                    .background(MokoColor.sunshine, in: Capsule())
+                    .overlay {
+                        Capsule().strokeBorder(MokoColor.night, lineWidth: 1.5)
+                    }
+                    .scaleEffect(1 + max(0, swipeProgress) * 0.1, anchor: .trailing)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Definitely yes")
+            .accessibilityLabel("That's me")
         }
     }
 }
@@ -2080,7 +3625,7 @@ struct SwipeQuestionCard: View {
     SwipeQuestionCard(question: OnboardingCardQuestion.all[0])
         .padding(.horizontal, 28)
         .padding(.vertical, 24)
-        .background(OBDeck.screen)
+        .background(MokoColor.skyTint)
 }
 
 // ==========================================================================
@@ -2091,43 +3636,31 @@ struct SwipeQuestionCard: View {
 /// Colors from the Done / Reflection Figma screens.
 enum RColor {
     /// Headings and row titles.
-    static let text    = Color(hex: 0x201A18)
+    static let text    = MokoColor.night
     /// Longer body text (expanded row details).
-    static let body    = Color(hex: 0x414943)
+    static let body    = MokoColor.night.opacity(0.75)
     /// Pill button fill and "strength" icons.
-    static let green   = Color(hex: 0x28523B)
+    static let green   = MokoColor.sky
     /// The expand/collapse arrow on reflection rows.
-    static let chevron = Color(hex: 0x1B422F)
+    static let chevron = MokoColor.night
     /// "Weak spot" / "Areas to grow" icons (warm brand brown, never red).
-    static let brown   = Color(hex: 0x5C4330)
+    static let brown   = MokoColor.night
     /// Legacy rust tint.
-    static let rust    = Color(hex: 0x9A442D)
+    static let rust    = MokoColor.tangerine
     /// Soft circle backgrounds behind the Done screen's icons.
-    static let mint    = Color(hex: 0xBFEDCF)
-    static let peach   = Color(hex: 0xFFDEAB)
-    static let lilac   = Color(hex: 0xDDD6F3)
-    static let sky     = Color(hex: 0xCDE8F2)
+    static let mint    = MokoColor.skyTint
+    static let peach   = MokoColor.sunshineTint
+    static let lilac   = MokoColor.skyTint
+    static let sky     = MokoColor.skyTint
 }
 
-/// Full-width dark-green capsule button with a soft double shadow.
+/// A full-width primary button using the shared Moko style.
 struct PillButton: View {
     let title: String
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                .frame(height: 52)
-                .background(Capsule().fill(RColor.green))
-        }
-        // `.plain` stops SwiftUI adding its own blue tint / pressed style.
-        .buttonStyle(.plain)
-        // Two stacked shadows: a tight one for edge definition, a wide one for depth.
-        .shadow(color: .black.opacity(0.1), radius: 6, y: 4)
-        .shadow(color: .black.opacity(0.1), radius: 15, y: 10)
+        MokoPrimaryButton(title: title, action: action)
     }
 }
 
@@ -2147,8 +3680,6 @@ struct OnboardingDoneView: View {
     var name: String
     /// Called when the user taps "Get started".
     var onContinue: () -> Void
-
-    @Environment(\.mokoTheme) private var theme
 
     init(
         completed: Int = OnboardingCardQuestion.totalSteps,
@@ -2172,45 +3703,44 @@ struct OnboardingDoneView: View {
             Spacer(minLength: 44)
 
             Text(heading)
-                .font(.system(size: 38, weight: .bold, design: .rounded))
-                .tracking(-1)
+                .font(MokoFont.headlineLG)
                 .multilineTextAlignment(.center)
-                .foregroundStyle(theme.colors.ctaAccent)
+                .foregroundStyle(MokoColor.night)
 
             // Full-screen Rive scene when available; a clean emblem otherwise.
             celebration
                 .frame(maxWidth: .infinity, minHeight: 340, maxHeight: 420)
+                .overlay(alignment: .bottomTrailing) {
+                    OnboardingRocketLaunchView()
+                        .frame(width: 84, height: 128)
+                        .padding(.trailing, 54)
+                        .padding(.bottom, 16)
+                }
 
             Text("You're ready")
-                .font(.title.bold())
-                .foregroundStyle(theme.colors.headingText)
+                .font(MokoFont.wordmark)
+                .foregroundStyle(MokoColor.night)
 
-            Text("You're all set to begin your mindful journey.")
-                .font(.body)
-                .foregroundStyle(theme.colors.secondaryText)
+            Text("Your first small step is ready whenever you are.")
+                .font(MokoFont.bodyMD)
+                .foregroundStyle(MokoColor.night.opacity(0.8))
                 .multilineTextAlignment(.center)
                 .padding(.top, 8)
 
             Spacer(minLength: 24)
 
-            Button(action: onContinue) {
-                Text("Get started")
-                    .font(.headline.weight(.semibold))
-                    .foregroundStyle(theme.colors.primaryButtonText)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 64)
-                    .background(theme.colors.primaryButton, in: Capsule())
-            }
-            .buttonStyle(.plain)
+            MokoPrimaryButton(title: "Get started", action: onContinue)
             .padding(.horizontal, 20)
             .padding(.bottom, 22)
         }
         .background {
-            LinearGradient(
-                colors: [theme.colors.completionBackground, theme.colors.screenBackground],
-                startPoint: .top, endPoint: .bottom
-            )
-            .ignoresSafeArea()
+            ZStack(alignment: .top) {
+                MokoColor.surface.ignoresSafeArea()
+                MokoWaveBand(color: MokoColor.sky, height: 150)
+                    .frame(height: 150)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .ignoresSafeArea()
+            }
         }
         .accessibilityValue("\(completed) of \(total) reflections completed")
     }
@@ -2222,6 +3752,31 @@ struct OnboardingDoneView: View {
         #else
         OnboardingCompletedEmblem()
         #endif
+    }
+}
+
+/// Gives the first-time completion scene one small rocket launch.
+private struct OnboardingRocketLaunchView: View {
+    // Reduce Motion keeps the rocket still so the celebration remains calm.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    // This switches the rocket from its starting spot to its short flight.
+    @State private var hasLaunched = false
+
+    var body: some View {
+        Image(systemName: "rocket.fill")
+            .font(.system(size: 34, weight: .semibold))
+            .foregroundStyle(MokoColor.sky)
+            .offset(y: hasLaunched && !reduceMotion ? -105 : 0)
+            .opacity(hasLaunched && !reduceMotion ? 0 : 1)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .accessibilityHidden(true)
+            // This one-time motion adds delight when onboarding finishes.
+            .task {
+                guard !reduceMotion else { return }
+                withAnimation(.easeOut(duration: 0.85)) {
+                    hasLaunched = true
+                }
+            }
     }
 }
 
@@ -2238,33 +3793,27 @@ private struct OnboardingRideView: View {
 
 /// Quiet fallback when the Rive runtime is not linked.
 private struct OnboardingCompletedEmblem: View {
-    @Environment(\.mokoTheme) private var theme
 
     var body: some View {
         ZStack {
             Circle()
-                .fill(LinearGradient(
-                    colors: [theme.colors.secondaryText.opacity(0.9), theme.colors.tertiaryText.opacity(0.8)],
-                    startPoint: .topLeading, endPoint: .bottomTrailing))
-                .shadow(color: theme.colors.cardShadow.opacity(0.2), radius: 12, y: 8)
+                .fill(MokoColor.skyTint)
 
             Circle()
-                .fill(LinearGradient(
-                    colors: [theme.colors.success.opacity(0.8), theme.colors.ctaAccent],
-                    startPoint: .topLeading, endPoint: .bottomTrailing))
+                .fill(MokoColor.sky)
                 .padding(12)
 
             Circle()
-                .stroke(theme.colors.inverseText.opacity(0.35), lineWidth: 2)
+                .stroke(MokoColor.surface.opacity(0.35), lineWidth: 2)
                 .padding(16)
 
             Circle()
-                .fill(theme.colors.cardSurface)
+                .fill(MokoColor.surface)
                 .frame(width: 70, height: 70)
 
             Image(systemName: "checkmark")
                 .font(.system(size: 38, weight: .bold))
-                .foregroundStyle(theme.colors.ctaAccent)
+                .foregroundStyle(MokoColor.tangerine)
         }
         .frame(width: 168, height: 168)
     }
@@ -2272,7 +3821,6 @@ private struct OnboardingCompletedEmblem: View {
 
 #Preview {
     OnboardingDoneView(name: "Sam")
-        .mokoThemeRoot()
 }
 
 // ==========================================================================
@@ -2303,9 +3851,9 @@ struct OnboardingReflectionResult: Codable, Sendable, Equatable {
     let answers: [Int: Bool]
     /// The 8 selected category IDs in question order (Q1...Q8).
     let selectedCategoryIDs: [String]
-    /// Exactly 4 strength category IDs.
+    /// The two strongest weighted traits, shown with friendly names.
     let strengthCategoryIDs: [String]
-    /// Exactly 4 development/growth category IDs.
+    /// The two lowest weighted traits, shown as focused practice areas.
     let developmentCategoryIDs: [String]
     /// Version of the scoring & mapping rules.
     let version: Int
@@ -2317,7 +3865,7 @@ struct OnboardingReflectionResult: Codable, Sendable, Equatable {
         selectedCategoryIDs: [String],
         strengthCategoryIDs: [String],
         developmentCategoryIDs: [String],
-        version: Int = 1,
+        version: Int = 3,
         timestamp: Date = .now
     ) {
         self.answers = answers
@@ -2333,12 +3881,15 @@ struct OnboardingReflectionResult: Codable, Sendable, Equatable {
 
 enum OnboardingReflectionError: Error, LocalizedError, Equatable {
     case incompleteAnswers(expected: Int, actual: Int, missingQuestionIDs: [Int])
+    case missingCategoryMapping(questionID: Int)
 
     var errorDescription: String? {
         switch self {
         case .incompleteAnswers(let expected, let actual, let missing):
             let missingList = missing.map(String.init).joined(separator: ", ")
             return "Expected \(expected) answered questions, but received \(actual). Missing questions: \(missingList)"
+        case .missingCategoryMapping(let questionID):
+            return "Question \(questionID) does not have a result category."
         }
     }
 }
@@ -2348,6 +3899,7 @@ enum OnboardingReflectionError: Error, LocalizedError, Equatable {
 enum OnboardingReflectionService {
     /// Total number of onboarding reflection questions.
     static let questionCount = 8
+    static let currentVersion = 3
 
     /// Storage key in UserDefaults. Survives app launches without requiring database migration.
     private static let storageKey = "moko.onboarding.reflectionResult"
@@ -2366,16 +3918,9 @@ enum OnboardingReflectionService {
 
     // MARK: - Scoring & Mapping Logic
 
-    /// Evaluates the 8 answers and deterministically produces 4 Strengths and 4 Areas to Grow.
-    ///
-    /// Algorithm:
-    /// 1. Validate that all 8 questions (1...8) are answered.
-    /// 2. Calculate strength score: No = 100, Yes = 0.
-    /// 3. Sort by strength score descending, tie-breaking by question priority ascending (Q1 -> Q8).
-    /// 4. Top 4 become Strengths; bottom 4 become Areas to Grow.
-    /// 5. Map each question's actual answer to its predefined category ID.
+    /// Builds a balanced snapshot from weighted trait scores, rather than
+    /// simply counting Yes and No answers.
     static func calculate(from answers: [Int: OnboardingAnswer]) throws -> OnboardingReflectionResult {
-        // Step 1: Validate that every question has an answer.
         var missing: [Int] = []
         for id in 1...questionCount {
             if answers[id] == nil {
@@ -2390,76 +3935,41 @@ enum OnboardingReflectionService {
             )
         }
 
-        // Step 2: Calculate scores.
-        struct ScoredQuestion {
-            let id: Int
-            let answer: OnboardingAnswer
-            let strengthScore: Int
-            let developmentScore: Int
-        }
-
-        var scored: [ScoredQuestion] = []
-        scored.reserveCapacity(questionCount)
+        var selectedCategoryIDs: [String] = []
+        selectedCategoryIDs.reserveCapacity(questionCount)
+        var boolAnswers: [Int: Bool] = [:]
 
         for id in 1...questionCount {
             guard let answer = answers[id] else { continue }
-            // Answering "No" means difficulty is not reported (strength score = 100).
-            // Answering "Yes" means difficulty is present (strength score = 0).
-            let strength = (answer == .no) ? 100 : 0
-            let development = 100 - strength
-            scored.append(ScoredQuestion(
-                id: id,
-                answer: answer,
-                strengthScore: strength,
-                developmentScore: development
-            ))
-        }
-
-        // Step 3: Deterministic sort.
-        // Primary: strengthScore descending.
-        // Secondary: question ID ascending (Q1 -> Q2 -> ... -> Q8).
-        let sorted = scored.sorted { a, b in
-            if a.strengthScore != b.strengthScore {
-                return a.strengthScore > b.strengthScore
+            guard let mapping = mappings[id] else {
+                throw OnboardingReflectionError.missingCategoryMapping(questionID: id)
             }
-            return a.id < b.id
+
+            let categoryID = mapping.category(for: answer)
+            selectedCategoryIDs.append(categoryID)
+            boolAnswers[id] = answer == .yes
+
         }
 
-        // Step 4: Partition into 4 strengths and 4 areas of growth.
-        let strengthSlice = sorted.prefix(4)
-        let developmentSlice = sorted.suffix(4)
-
-        // Step 5: Resolve category IDs.
-        // Questions allocated to Strengths resolve to their positive Strength category (noCategory).
-        // Questions allocated to Areas to Grow resolve to their Growth/Weakness category (yesCategory).
-        func categoryID(for questionID: Int, asStrength: Bool) -> String {
-            guard let mapping = mappings[questionID] else { return "" }
-            return asStrength ? mapping.noCategory : mapping.yesCategory
+        let scores = OnboardingScoring.scores(from: answers)
+        let rankedStats = Stat.allCases.sorted { lhs, rhs in
+            (scores[lhs] ?? 0) > (scores[rhs] ?? 0)
         }
-
-        let strengthCategoryIDs = strengthSlice.map { categoryID(for: $0.id, asStrength: true) }
-        let developmentCategoryIDs = developmentSlice.map { categoryID(for: $0.id, asStrength: false) }
-
-        let strengthQuestionIDs = Set(strengthSlice.map(\.id))
-        var selectedCategoryIDs: [String] = []
-        selectedCategoryIDs.reserveCapacity(questionCount)
-        for id in 1...questionCount {
-            let isStrength = strengthQuestionIDs.contains(id)
-            selectedCategoryIDs.append(categoryID(for: id, asStrength: isStrength))
-        }
-
-        // Convert answers map for Codable persistence.
-        var boolAnswers: [Int: Bool] = [:]
-        for (qID, ans) in answers {
-            boolAnswers[qID] = (ans == .yes)
-        }
+        let summaryCategories: [Stat: (strength: String, growth: String)] = [
+            .courage: ("social_initiative", "social_hesitation"),
+            .clarity: ("boundary_awareness", "boundary_softening"),
+            .presence: ("present_moment_confidence", "post_chat_overthinking"),
+            .warmth: ("trusted_vulnerability", "emotional_guardedness")
+        ]
+        let strengthCategoryIDs = rankedStats.prefix(2).compactMap { summaryCategories[$0]?.strength }
+        let developmentCategoryIDs = rankedStats.suffix(2).compactMap { summaryCategories[$0]?.growth }
 
         return OnboardingReflectionResult(
             answers: boolAnswers,
             selectedCategoryIDs: selectedCategoryIDs,
             strengthCategoryIDs: strengthCategoryIDs,
             developmentCategoryIDs: developmentCategoryIDs,
-            version: 1,
+            version: currentVersion,
             timestamp: .now
         )
     }
@@ -2478,7 +3988,21 @@ enum OnboardingReflectionService {
     /// Loads the saved reflection result from storage.
     static func loadResult() -> OnboardingReflectionResult? {
         guard let data = UserDefaults.standard.data(forKey: storageKey) else { return nil }
-        return try? JSONDecoder().decode(OnboardingReflectionResult.self, from: data)
+        guard let savedResult = try? JSONDecoder().decode(OnboardingReflectionResult.self, from: data) else {
+            logger.error("Saved onboarding reflection results could not be decoded.")
+            return nil
+        }
+        guard savedResult.version < currentVersion else { return savedResult }
+
+        let answers = savedResult.answers.mapValues { $0 ? OnboardingAnswer.yes : .no }
+        do {
+            let updatedResult = try calculate(from: answers)
+            saveResult(updatedResult)
+            return updatedResult
+        } catch {
+            logger.error("Saved onboarding reflection results could not be updated: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
     }
 
     /// Saves the reflection result to storage.

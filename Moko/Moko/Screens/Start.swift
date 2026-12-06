@@ -5,16 +5,53 @@
 //  The first screens the user sees: splash, the Moko intro, and sign-in.
 //  Merged from the former startScreens files.
 //
+//  One wave shape (WaveBottom) is used by all three screens, so the blue
+//  band ends in the same curve everywhere.
+//
 
 import SwiftUI
 import Auth
-import Supabase
+
+
+// ==========================================================================
+// MARK: - The shared wave
+// ==========================================================================
+
+/// A color block whose bottom edge is a soft wave, a little lower on the left.
+/// Splash, intro and sign-in all draw their blue band with this one shape.
+/// If more screens need it, move it to Design/Components.swift.
+struct WaveBottom: Shape {
+    var amplitude: CGFloat = 22
+
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        let base = rect.maxY - amplitude
+        p.move(to: .zero)
+        p.addLine(to: CGPoint(x: rect.maxX, y: 0))
+        p.addLine(to: CGPoint(x: rect.maxX, y: base - amplitude))
+        p.addCurve(
+            to: CGPoint(x: rect.minX, y: base + amplitude / 2),
+            control1: CGPoint(x: rect.maxX * 0.6, y: base + amplitude * 1.5),
+            control2: CGPoint(x: rect.maxX * 0.3, y: base + amplitude * 1.5)
+        )
+        p.closeSubpath()
+        return p
+    }
+}
 
 
 // ==========================================================================
 // MARK: - SplashScreenView
 // ==========================================================================
 
+//
+//  Two steps in one screen:
+//  1. A Sky blue screen with just Moko's face.
+//  2. The blue slides up into a wave, the face turns into the full head,
+//     and the name and tagline fade in on white.
+//
+//  Uses the existing Theme.swift as it is: MokoColor, MokoFont, MokoMotion.
+//
 
 struct SplashScreenView: View {
     /// When true the splash moves on by itself. Previews turn this off.
@@ -24,52 +61,44 @@ struct SplashScreenView: View {
 
     // The phone setting "Reduce Motion". If it is on, we fade instead of sliding.
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.mokoTheme) private var theme
 
-    // False at the start, true after the entrance plays.
-    // Flipping it inside withAnimation is what makes things move.
-    @State private var hasAppeared = false
+    // False = step 1 (face only). True = step 2 (reveal). Flipping it inside
+    // withAnimation is what makes everything move.
+    @State private var revealed = false
 
     // Remembers that we already left, so a tap and the timer can't both fire.
     @State private var didFinish = false
 
-    /// How long the splash stays on screen after the mascot arrives.
-    private let holdDuration: Duration = .milliseconds(1_500)
+    private var animation: Animation {
+        reduceMotion ? MokoMotion.crossfade : MokoMotion.mascotEntrance
+    }
 
     var body: some View {
-        // The whole screen is one big button so a tap skips the wait.
+        // The whole screen is one big button, so a tap skips the wait.
         Button(action: finish) {
-            // GeometryReader tells us the screen size so the mascot fits any phone.
             GeometryReader { geometry in
-                SplashLayout(size: geometry.size, hasAppeared: hasAppeared, reduceMotion: reduceMotion, theme: theme)
+                SplashCanvas(size: geometry.size, revealed: revealed, animation: animation)
             }
             .ignoresSafeArea()
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Moko")
         .accessibilityHint("Continue to the app")
-        // .task runs when the screen shows up. It is cancelled by itself
-        // if the screen goes away, so the timer never fires late.
-        .task {
-            await playEntranceThenFinish()
-        }
+        // .task is cancelled by itself if the screen goes away.
+        .task { await play() }
     }
 
-    /// Plays the entrance, waits a moment, then moves on.
-    private func playEntranceThenFinish() async {
+    /// Shows the face, reveals the head, waits a moment, then moves on.
+    private func play() async {
         do {
-            // A tiny pause so the first frame is a clean screen.
-            try await Task.sleep(for: .milliseconds(80))
-
-            withAnimation(reduceMotion ? MokoScreenTheme.Motion.crossfade : MokoScreenTheme.Motion.mascotEntrance) {
-                hasAppeared = true
-            }
+            try await Task.sleep(for: .milliseconds(900))      // the blue face screen
+            withAnimation(animation) { revealed = true }
 
             guard autoAdvance else { return }
-            try await Task.sleep(for: holdDuration)
+            try await Task.sleep(for: .milliseconds(2_000))    // the reveal screen
             finish()
         } catch {
-            // Task.sleep throws only when the splash was closed early. Nothing to do.
+            // Task.sleep only throws when the splash was closed early. Nothing to do.
         }
     }
 
@@ -81,57 +110,143 @@ struct SplashScreenView: View {
     }
 }
 
-/// Draws the name and the mascot. Kept apart so the splash `body` stays short.
-private struct SplashLayout: View {
+// MARK: - Layout
+
+/// Draws both steps. The numbers below are fractions of the screen,
+/// measured from the design. Change them to nudge things up or down.
+private struct SplashCanvas: View {
     let size: CGSize
-    let hasAppeared: Bool
-    let reduceMotion: Bool
-    let theme: MokoResolvedTheme
-
-    private var isLandscape: Bool { size.width > size.height }
-
-    /// In portrait the mascot is a little wider than the screen, so it peeks up from the bottom.
-    private var mascotWidth: CGFloat {
-        min(size.width * (isLandscape ? 0.47 : 1.06),
-            size.height * (isLandscape ? 0.72 : 0.62))
-    }
-
-    private var mascotHeight: CGFloat { mascotWidth * MokoScreenTheme.Size.mascotAspect }
+    let revealed: Bool
+    let animation: Animation
 
     var body: some View {
         ZStack {
-            MokoBackdrop()
+            MokoColor.surface
 
-            // The app name. A fixed size on purpose: it is the logo, not reading text.
-            Text("Moko")
-                .font(.system(size: 72, weight: .heavy, design: .rounded))
-                .tracking(-3)
-                .foregroundStyle(theme.colors.ctaAccent)
-                .opacity(hasAppeared ? 1 : 0)
-                .position(x: size.width * (isLandscape ? 0.27 : 0.5),
-                          y: size.height * (isLandscape ? 0.44 : 0.30))
+            // The Sky block. Full screen at first (its wave edge hangs below the
+            // screen), then it slides up to about half the screen.
+            WaveBottom()
+                .fill(MokoColor.sky)
+                .frame(height: revealed ? size.height * 0.52 : size.height + 60)
+                .frame(maxHeight: .infinity, alignment: .top)
 
-            // The mascot starts one full height below its spot, then springs up.
-            // With Reduce Motion it stays in place and only fades in.
-            Image("MokoMascot")
-                .resizable()
-                .scaledToFit()
-                .frame(width: mascotWidth, height: mascotHeight)
-                .position(x: size.width * (isLandscape ? 0.74 : 0.5),
-                          y: size.height - mascotHeight * 0.28)
-                .offset(y: hasAppeared || reduceMotion ? 0 : mascotHeight)
-                .opacity(hasAppeared ? 1 : 0)
+            // The first splash restores the brown face from the Stitch design.
+            MokoFace(unit: size.width * 0.9)
+                .scaleEffect(revealed ? 0.68 : 1)
+                .position(
+                    x: size.width / 2,
+                    y: size.height * (revealed ? 0.34 : 0.46)
+                )
+                .opacity(revealed ? 0 : 1)
                 .accessibilityHidden(true)
+
+            // The full mascot appears only after the face-only splash.
+            MokoMascot(mood: .wave, size: size.width * 0.62)
+                .scaleEffect(revealed ? 1 : 0.72)
+                .opacity(revealed ? 1 : 0)
+                .position(x: size.width / 2,
+                          y: size.height * (revealed ? 0.4 : 0.46))
+                .accessibilityHidden(true)
+
+            // The name and tagline fade in a moment after the head.
+            VStack(spacing: 8) {
+                Text("moko")
+                    .font(MokoFont.headlineLG)
+                    .tracking(-1)
+                Text("Small daily steps for shy moments.")
+                    .font(MokoFont.bodyMD)
+            }
+            .foregroundStyle(MokoColor.night)
+            .opacity(revealed ? 1 : 0)
+            .offset(y: revealed ? 0 : 12)
+            .animation(animation.delay(0.3), value: revealed)
+            .position(x: size.width / 2, y: size.height * 0.62)
         }
+        .animation(animation, value: revealed)
         .frame(width: size.width, height: size.height)
-        // Hides the parts of the mascot that hang off the screen.
+        // Hides anything that hangs off the screen.
         .clipped()
+    }
+}
+
+// MARK: - The face (step 1)
+
+/// Moko's face on its own, drawn from shapes so no image file is needed.
+/// Everything scales from `unit`, the screen width.
+/// The brown and the blush belong to the mascot, not to the app palette.
+private struct MokoFace: View {
+    let unit: CGFloat
+
+    private let brown = Color(hex: 0x6B4A35)
+    private let blush = Color(hex: 0xE29AA0)
+
+    var body: some View {
+        ZStack {
+            // Left and right: a cheek and an eye (side is -1 for left, 1 for right).
+            ForEach([CGFloat(-1), CGFloat(1)], id: \.self) { side in
+                Ellipse()
+                    .fill(blush)
+                    .frame(width: unit * 0.12, height: unit * 0.063)
+                    .offset(x: side * unit * 0.244, y: -unit * 0.038)
+
+                Circle()
+                    .fill(MokoColor.night)
+                    .frame(width: unit * 0.093, height: unit * 0.093)
+                    .overlay(alignment: .topLeading) {
+                        Circle().fill(.white)
+                            .frame(width: unit * 0.036, height: unit * 0.036)
+                            .offset(x: unit * 0.012, y: unit * 0.012)
+                    }
+                    .overlay(alignment: .bottomTrailing) {
+                        Circle().fill(.white)
+                            .frame(width: unit * 0.016, height: unit * 0.016)
+                            .offset(x: -unit * 0.012, y: -unit * 0.012)
+                    }
+                    .offset(x: side * unit * 0.2, y: -unit * 0.133)
+            }
+
+            // The brown muzzle with two nostrils and a smile.
+            Ellipse()
+                .fill(brown)
+                .frame(width: unit * 0.258, height: unit * 0.222)
+
+            ForEach([CGFloat(-1), CGFloat(1)], id: \.self) { side in
+                Capsule()
+                    .fill(MokoColor.night)
+                    .frame(width: unit * 0.025, height: unit * 0.012)
+                    .offset(x: side * unit * 0.03, y: -unit * 0.05)
+            }
+
+            Smile()
+                .stroke(MokoColor.night,
+                        style: StrokeStyle(lineWidth: unit * 0.012, lineCap: .round))
+                .frame(width: unit * 0.1, height: unit * 0.04)
+                .offset(y: unit * 0.02)
+        }
+        // A fixed frame makes the muzzle the center, so scaling shrinks toward it.
+        .frame(width: unit, height: unit * 0.5)
+    }
+}
+
+/// Two small curves with a short line between them, like the smile in the design.
+private struct Smile: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        let mid = rect.midX
+        let top = rect.minY + rect.height * 0.25
+        p.move(to: CGPoint(x: mid, y: rect.minY))
+        p.addLine(to: CGPoint(x: mid, y: top))
+        p.move(to: CGPoint(x: rect.minX, y: top))
+        p.addQuadCurve(to: CGPoint(x: mid, y: top), control: CGPoint(x: rect.width * 0.25, y: rect.maxY))
+        p.addQuadCurve(to: CGPoint(x: rect.maxX, y: top), control: CGPoint(x: rect.width * 0.75, y: rect.maxY))
+        return p
     }
 }
 
 #Preview("Splash") {
     SplashScreenView(autoAdvance: false)
 }
+
 
 // ==========================================================================
 // MARK: - OnboardingIntroView
@@ -141,40 +256,44 @@ private struct SplashLayout: View {
 struct OnboardingIntroView: View {
     /// Called when the user taps "Let's Begin".
     var onLetsBegin: () -> Void = {}
+    /// Opens the sign-in screen for returning users.
+    var onLogIn: () -> Void = {}
 
     // True once the screen has faded in.
     @State private var hasAppeared = false
     // Goes up on each tap so the haptic fires.
     @State private var tapTick = 0
 
-    // Palette from the description: pale green to white, forest text, brown body.
-    private let topGreen = Color(hex: 0xCFE6C4)
-    private let forest = Color(hex: 0x1B422F)
-    private let brown = Color(hex: 0x5C4330)
+    private let topBlue = MokoColor.sky
+    private let forest = MokoColor.night
+    private let brown = MokoColor.night
 
     var body: some View {
         GeometryReader { geo in
             // Moko is about 55% of the screen width.
             let imageWidth = min(geo.size.width * 0.55, 240)
-            let scale = imageWidth / 592
-
             VStack(spacing: 0) {
                 Spacer(minLength: 24)
 
-                // Moko stands and waves, fully visible, with a soft shadow.
-                wavingMoko(width: imageWidth, scale: scale)
+                // Moko stands and waves, fully visible.
+                wavingMoko(width: imageWidth)
 
                 // Two lines of headline, centred and roomy.
-                Text("Hello,\nI'm Moko.")
-                    .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    MokoHandwrittenRevealText(text: "Hi", size: 34, color: MokoColor.night)
+                    Text(", I'm ")
+                        .font(MokoFont.headlineLG)
+                        .foregroundStyle(forest)
+                    MokoHandwrittenRevealText(text: "Moko", size: 38, color: MokoColor.tangerineEdge)
+                }
                     .tracking(-0.5)
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(forest)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityElement(children: .combine)
                     .padding(.top, 20)
 
                 // One short paragraph with generous line spacing.
-                Text("Small daily nudges,\nan honest chat after — that's it.")
-                    .font(.system(size: 16, weight: .medium, design: .rounded))
+                Text("Let's practice real conversations,\none small step at a time")
+                    .font(MokoFont.bodyMD)
                     .foregroundStyle(brown)
                     .multilineTextAlignment(.center)
                     .lineSpacing(6)
@@ -189,10 +308,15 @@ struct OnboardingIntroView: View {
                     .padding(.bottom, 28)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(
-                LinearGradient(colors: [topGreen, .white], startPoint: .top, endPoint: .bottom)
+            .background {
+                MokoColor.surface.ignoresSafeArea()
+                // The same wave as the splash and sign-in.
+                WaveBottom()
+                    .fill(topBlue)
+                    .frame(height: 650)
+                    .frame(maxHeight: .infinity, alignment: .top)
                     .ignoresSafeArea()
-            )
+            }
             .opacity(hasAppeared ? 1 : 0)
             .offset(y: hasAppeared ? 0 : 10)
         }
@@ -204,467 +328,406 @@ struct OnboardingIntroView: View {
 
     // MARK: - Moko
 
-    /// The real mascot artwork with a soft ground shadow and a blink overlay.
-    private func wavingMoko(width: CGFloat, scale: CGFloat) -> some View {
-        ZStack {
-            // Soft shadow under his feet, so he stands on the page.
-            Ellipse()
-                .fill(Color.black.opacity(0.10))
-                .frame(width: 110 * scale, height: 14 * scale)
-                .offset(y: 362 * scale)
-
-            // The waving mascot image.
-            Image("MokoMascot")
-                .resizable()
-                .scaledToFit()
-                .frame(width: width)
-
-            // Blinking eyes. Fur covers the open eyes for a moment,
-            // then a calm closed line draws over it.
-            BlinkingEyes(scale: scale)
-        }
-        .frame(width: width, height: 758 * scale)
-        .accessibilityHidden(true)
+    /// Moko's short dance makes the first welcome feel warm.
+    private func wavingMoko(width: CGFloat) -> some View {
+        MokoAnimatedMascotView(mood: .wave, size: width)
+            .frame(width: width, height: width * 1.25)
+            .accessibilityHidden(true)
     }
 
     // MARK: - Button
 
     private var beginButton: some View {
-        Button {
-            tapTick += 1
-            onLetsBegin()
-        } label: {
-            Text("Let's Begin")
-                .font(.system(size: 17, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                .frame(height: 56)
-                .background(forest, in: Capsule())
+        VStack(spacing: 14) {
+            MokoPrimaryButton(title: "Let's go") {
+                tapTick += 1
+                onLetsBegin()
+            }
+
+            Button(action: onLogIn) {
+                Text("Already have an account")
+                    .font(MokoFont.bodyBold)
+                    .foregroundStyle(MokoColor.sky)
+            }
         }
-        .buttonStyle(.plain)
         .sensoryFeedback(.impact(weight: .medium), trigger: tapTick)
     }
 }
 
-/// Covers the two eyes with fur and draws closed lids, once every 3 seconds.
-/// The offsets come from the eye positions in `MokoMascot.png`.
-private struct BlinkingEyes: View {
-    let scale: CGFloat
-    @State private var isBlinking = false
+#Preview ("Intro Screen"){
+    OnboardingIntroView()
+}
 
-    // Fur colour matches the artwork around the eyes.
-    private let fur = Color(hex: 0xEA9D4F)
-    private let outline = Color(hex: 0x42221A)
 
+struct FontDiagnosticView: View {
+    @State private var testMessage = "Waiting for button tap..."
     var body: some View {
-        ZStack {
-            ForEach([-98.0, 139.0], id: \.self) { x in
-                ZStack {
-                    // Cover the open eye with the same fur colour.
-                    Ellipse()
-                        .fill(fur)
-                        .frame(width: 52 * scale, height: 74 * scale)
+        VStack(spacing: 20) {
+            Text("SF Pro Rounded Test")
+                .font(.custom("Montserrat", size: 36))
 
-                    // A soft closed eye line while blinking.
-                    Capsule()
-                        .fill(outline)
-                        .frame(width: 34 * scale, height: 4 * scale)
-                        .opacity(isBlinking ? 1 : 0)
+            Text(testMessage)
+            Button("Test Button") {
+                    testMessage = "BUTTON WORKS!"
+                    print("BUTTON PRESSED")
                 }
-                .opacity(isBlinking ? 1 : 0)
-                .offset(x: x * scale, y: -214 * scale)
+
+            Button("Print Fredoka Font Names") {
+                print("🔥 BUTTON ACTION EXECUTED")
+                for family in UIFont.familyNames.sorted() {
+                    print("FAMILY:", family)
+                    print("POSTSCRIPT:", UIFont.fontNames(forFamilyName: family))
+                }
             }
         }
-        // Blink loop: wait 3s, close briefly, open again.
-        .task {
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(3))
-                withAnimation(.easeInOut(duration: 0.08)) { isBlinking = true }
-                try? await Task.sleep(for: .milliseconds(120))
-                withAnimation(.easeInOut(duration: 0.10)) { isBlinking = false }
-            }
-        }
-        .allowsHitTesting(false)
+        .padding()
     }
 }
 
-#Preview {
-    OnboardingIntroView()
+#Preview{
+    FontDiagnosticView()
 }
 
 // ==========================================================================
 // MARK: - OnboardingAuthView
 // ==========================================================================
 
+/// A temporary Apple-style control that lets prototype testers pass through account setup.
+struct MokoAppleSignInButton: View {
+    var onStarted: () -> Void
+    var onAuthenticated: (String) -> Void
+    var onFailure: (String) -> Void
+    var onCancelled: () -> Void
+
+    var body: some View {
+        Button {
+            onStarted()
+            onAuthenticated("debug-apple-skip@moko.local")
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "apple.logo")
+                Text("Continue with Apple")
+            }
+            .font(.system(size: 16, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity)
+            .frame(height: 56)
+            .background(.black, in: Capsule())
+        }
+        .buttonStyle(MokoPressStyle())
+        .accessibilityLabel("Continue with Apple")
+    }
+
+}
 
 struct OnboardingAuthView: View {
-    var onAuthenticated: ((User) -> Void)? = nil
-    var onContinueWithEmail: ((String) -> Void)? = nil
-    var onContinueWithApple: (() -> Void)? = nil
-    var onContinueWithGoogle: (() -> Void)? = nil
+    var onAuthenticated: ((String) -> Void)? = nil
+    var onCreateAccount: () -> Void = {}
 
-    // Auth services, unchanged from before.
     private let auth = AuthService()
     private let googleAuth = GoogleAuthService()
 
-    // Input fields.
+    // These are the credentials for the account being opened.
     @State private var email = ""
     @State private var password = ""
-
-    // Which screen is on top, and whether the email form is signing up.
-    @State private var showEmailForm = false
-    @State private var isSignUp = true
-
-    // True while Supabase is checking the email/password.
+    // This remembers whether the password is visible.
+    @State private var isPasswordVisible = false
+    // This stops another request while sign-in is running.
     @State private var isAuthenticating = false
-
-    // First-appearance fade and the tap counter for the soft haptic.
-    @State private var hasAppeared = false
+    // This shows a message if the sign-in or provider request fails.
+    @State private var errorMessage: String?
+    // This lets us explain that password recovery is not connected yet.
+    @State private var isShowingPasswordResetNotice = false
+    // These counters fire the matching haptic feedback.
     @State private var tapTick = 0
-    // Counters that drive the success and error haptics.
     @State private var successTick = 0
     @State private var errorTick = 0
 
-    // Terms and privacy sheets.
-    @State private var showTermsSheet = false
-    @State private var showPrivacySheet = false
-
-    // Room at the bottom for Moko's head to peek in.
-    private let headSpace: CGFloat = 196
-
     var body: some View {
-        ZStack(alignment: .bottom) {
-            // Soft mint page with a few friendly shapes in the corners.
-            MokoAuthBackdrop()
+        GeometryReader { geometry in
+            // The blue hero takes up the same space as the Stitch sign-in design.
+            let bandHeight = geometry.size.height * 0.4
+            let sheetHeight = geometry.size.height - bandHeight
 
-            // Moko's head peeks up from the bottom edge, behind the words.
-            MokoBlinkingHead(size: 340)
-                .offset(y: 130)
-                .allowsHitTesting(false)
+            ZStack(alignment: .top) {
+                MokoColor.surface.ignoresSafeArea()
 
-            VStack(spacing: 0) {
-              
+                WaveBottom()
+                    .fill(MokoColor.sky)
+                    .frame(height: bandHeight)
 
-                Spacer(minLength: 6)
+                VStack(spacing: 0) {
+                    Spacer(minLength: 56)
 
-                // Swap between the welcome screen and the email form.
-                Group {
-                    if showEmailForm {
-                        emailForm
-                    } else {
-                        welcome
-                    }
+                    signInSheet(bottomInset: geometry.safeAreaInsets.bottom)
+                        .frame(height: sheetHeight)
+                        .background(
+                            MokoColor.surface,
+                            in: UnevenRoundedRectangle(
+                                topLeadingRadius: 32,
+                                topTrailingRadius: 32,
+                                style: .continuous
+                            )
+                        )
                 }
-                .transition(.opacity.combined(with: .move(edge: .bottom)))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                Spacer(minLength: 0)
-
-                // Leave room for the head at the bottom.
-                Color.clear.frame(height: headSpace)
+                // Moko peeks over the sign-in sheet without replacing native navigation.
+                MokoAnimatedMascotView(mood: .wave, size: 112)
+                    .frame(width: 112, height: 112)
+                    .position(
+                        x: geometry.size.width / 2,
+                        y: bandHeight - 36
+                    )
             }
-            .padding(.horizontal, 24)
-        }
-        .opacity(hasAppeared ? 1 : 0)
-        .offset(y: hasAppeared ? 0 : 10)
-        .task {
-            withAnimation(.spring(response: 0.55, dampingFraction: 0.8)) {
-                hasAppeared = true
-            }
+            .frame(width: geometry.size.width, height: geometry.size.height)
         }
         .sensoryFeedback(.impact(weight: .medium), trigger: tapTick)
         .sensoryFeedback(.success, trigger: successTick)
         .sensoryFeedback(.error, trigger: errorTick)
-        .sheet(isPresented: $showTermsSheet) { termsSheet }
-        .sheet(isPresented: $showPrivacySheet) { privacySheet }
+        // Keep the system Back button visible above the sign-in design.
+        .toolbar(.visible, for: .navigationBar)
+        // Keep the Stitch link visible while being honest that recovery is not wired yet.
+        .alert("Forgot password?", isPresented: $isShowingPasswordResetNotice) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Password recovery is not available yet.")
+        }
     }
 
-    // MARK: - Small "SELF INSIGHTS" pill at the top
+    private func signInSheet(bottomInset: CGFloat) -> some View {
+        VStack(spacing: 24) {
+            VStack(spacing: 16) {
+                VStack(spacing: 4) {
+                    Text("Welcome back")
+                        .font(.custom("Fredoka", size: 30).weight(.bold))
+                        .foregroundStyle(MokoColor.night)
 
-    
-    // MARK: - Welcome screen
+                    Text("Moko's glad you're here.")
+                        .font(.custom("DM Sans", size: 14))
+                        .foregroundStyle(MokoColor.night.opacity(0.7))
+                }
+                .multilineTextAlignment(.center)
 
-    private var welcome: some View {
-        VStack(spacing: 16) {
-            VStack(spacing: 8) {
-                Text("Your Social Quest")
-                    .font(.system(size: 34, weight: .bold, design: .rounded))
-                    .tracking(-0.5)
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(MokoAuthPalette.ink)
-                    .accessibilityAddTraits(.isHeader)
+                VStack(spacing: 8) {
+                    appleButton
+                    googleButton
+                }
 
-                Text("Make friends, keep honest promises, and grow a little every day.")
-                    .font(.system(size: 15, weight: .medium, design: .rounded))
-                    .foregroundStyle(MokoAuthPalette.body)
-                    .multilineTextAlignment(.center)
+                signInDivider
+
+                VStack(spacing: 8) {
+                    emailField
+                    passwordField
+                }
+
+                if let errorMessage {
+                    Text(errorMessage)
+                        .font(.custom("DM Sans", size: 14))
+                        .foregroundStyle(MokoColor.error)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
-            // Primary and secondary buttons.
-            VStack(spacing: 12) {
-                MokoAuthPillButton(title: "Continue with Email", systemImage: "envelope.fill",
-                                   style: .dark) {
+            VStack(spacing: 16) {
+                MokoPrimaryButton(title: "Sign in", isEnabled: !isAuthenticating) {
                     tapTick += 1
-                    withAnimation { showEmailForm = true; isSignUp = true }
+                    Task { await signInWithEmail() }
                 }
 
-                MokoAuthPillButton(title: "Log In", systemImage: nil, style: .outline) {
-                    tapTick += 1
-                    withAnimation { showEmailForm = true; isSignUp = false }
+                Button(action: onCreateAccount) {
+                    HStack(spacing: 4) {
+                        Text("New here?")
+                            .foregroundStyle(MokoColor.night.opacity(0.7))
+                        Text("Create account")
+                            .fontWeight(.bold)
+                            .foregroundStyle(MokoColor.night)
+                    }
+                    .font(.custom("DM Sans", size: 14))
+                    .frame(minHeight: 24)
                 }
+                .buttonStyle(.plain)
             }
-
-            orRow
-
-            // Apple and Google side by side.
-            socialRow
-
-            // Small terms link.
-            Button {
-                showTermsSheet = true
-            } label: {
-                Text("By continuing you agree to our Terms & Privacy.")
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .foregroundStyle(MokoAuthPalette.body.opacity(0.85))
-            }
-            .padding(.top, 4)
         }
+        .padding(.horizontal, 20)
+        .padding(.top, 24)
+        // 34 as before, plus the home-indicator space the sheet now reaches into.
+        .padding(.bottom, 34 + bottomInset)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
-    // MARK: - Email form screen
-
-    private var emailForm: some View {
-        VStack(spacing: 14) {
-            HStack {
-                Button {
-                    withAnimation { showEmailForm = false }
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(MokoAuthPalette.ink)
-                        .frame(width: 36, height: 36)
-                        .background(.white.opacity(0.7), in: Circle())
-                }
-                Spacer()
-            }
-
-            VStack(spacing: 6) {
-                Text(isSignUp ? "Create your account" : "Welcome back")
-                    .font(.system(size: 30, weight: .bold, design: .rounded))
-                    .tracking(-0.5)
-                    .foregroundStyle(MokoAuthPalette.ink)
-                    .accessibilityAddTraits(.isHeader)
-
-                Text(isSignUp ? "A small step, every day."
-                              : "Good to see you again.")
-                    .font(.system(size: 15, weight: .medium, design: .rounded))
-                    .foregroundStyle(MokoAuthPalette.body)
-            }
-
-            VStack(spacing: 12) {
-                MokoAuthField(icon: "envelope.fill", placeholder: "you@example.com",
-                              text: $email, isBusy: isAuthenticating)
-                MokoAuthField(icon: "lock.fill", placeholder: "Password (min 6)",
-                              text: $password, isSecure: true, isBusy: isAuthenticating)
-            }
-
-            MokoAuthPillButton(title: isSignUp ? "Create account" : "Sign In",
-                               systemImage: nil, style: .dark) {
+    private var appleButton: some View {
+        MokoAppleSignInButton(
+            onStarted: {
                 tapTick += 1
-                Task { await signInWithEmail() }
+                isAuthenticating = true
+                errorMessage = nil
+            },
+            onAuthenticated: { email in
+                isAuthenticating = false
+                successTick += 1
+                onAuthenticated?(email)
+            },
+            onFailure: { message in
+                isAuthenticating = false
+                errorTick += 1
+                errorMessage = message
+            },
+            onCancelled: {
+                isAuthenticating = false
             }
-
-            Button {
-                withAnimation { isSignUp.toggle() }
-            } label: {
-                Text(isSignUp ? "Already have an account? Log in"
-                              : "New here? Create an account")
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    .foregroundStyle(MokoAuthPalette.ink.opacity(0.7))
-            }
-
-            orRow
-            socialRow
-        }
+        )
+        .disabled(isAuthenticating)
     }
 
-    // MARK: - Shared pieces
-
-    private var orRow: some View {
-        HStack(spacing: 12) {
-            Rectangle()
-                .fill(MokoAuthPalette.border)
-                .frame(height: 1)
-            Text("OR")
-                .font(.system(size: 11, weight: .heavy, design: .rounded))
-                .tracking(0.6)
-                .foregroundStyle(MokoAuthPalette.body)
-            Rectangle()
-                .fill(MokoAuthPalette.border)
-                .frame(height: 1)
-        }
-    }
-
-    private var socialRow: some View {
-        HStack(spacing: 16) {
-            // Apple sign in.
-            Button {
-                tapTick += 1
-                onContinueWithApple?()
-            } label: {
-                Image(systemName: "apple.logo")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(MokoAuthPalette.ink)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 54)
-                    .background(.white, in: Capsule())
-                    .overlay { Capsule().strokeBorder(MokoAuthPalette.border, lineWidth: 1.5) }
-            }
-
-            // Google sign in.
-            Button {
-                tapTick += 1
-                Task { await signInWithGoogle() }
-            } label: {
+    private var googleButton: some View {
+        Button {
+            tapTick += 1
+            Task { await signInWithGoogle() }
+        } label: {
+            HStack(spacing: 0) {
                 Image("google_logo")
                     .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: 24, height: 24)
+                    .scaledToFit()
+                    .frame(width: 20, height: 20)
+                Text("Continue with Google")
+                    .font(.custom("DM Sans", size: 16).weight(.bold))
+                    .foregroundStyle(MokoColor.night)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 54)
-                    .background(.white, in: Capsule())
-                    .overlay { Capsule().strokeBorder(MokoAuthPalette.border, lineWidth: 1.5) }
+                Color.clear
+                    .frame(width: 20, height: 20)
+            }
+            .padding(.horizontal, 24)
+            .frame(maxWidth: .infinity)
+            .frame(height: 56)
+            .background(MokoColor.skyTint, in: Capsule())
+        }
+        .buttonStyle(MokoPressStyle())
+        .disabled(isAuthenticating)
+    }
+
+    private var signInDivider: some View {
+        HStack(spacing: 16) {
+            Rectangle()
+                .fill(MokoColor.skyTint)
+                .frame(height: 1)
+            Text("or")
+                .font(.custom("DM Sans", size: 12).weight(.medium))
+                .foregroundStyle(MokoColor.night.opacity(0.7))
+            Rectangle()
+                .fill(MokoColor.skyTint)
+                .frame(height: 1)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var emailField: some View {
+        TextField("Email address", text: $email)
+            .font(MokoFont.bodyMD)
+            .foregroundStyle(MokoColor.night)
+            .padding(.horizontal, 20)
+            .frame(height: 56)
+            .background(MokoColor.skyTint, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .textContentType(.emailAddress)
+            .keyboardType(.emailAddress)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+    }
+
+    private var passwordField: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 8) {
+                Group {
+                    if isPasswordVisible {
+                        TextField("Password", text: $password)
+                    } else {
+                        SecureField("Password", text: $password)
+                    }
+                }
+                .font(MokoFont.bodyMD)
+                .foregroundStyle(MokoColor.night)
+                .textContentType(.password)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+
+                Button {
+                    isPasswordVisible.toggle()
+                } label: {
+                    Image(systemName: isPasswordVisible ? "eye" : "eye.slash")
+                        .font(.system(size: 18))
+                        .foregroundStyle(MokoColor.night.opacity(0.7))
+                        .frame(width: 40, height: 40)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(isPasswordVisible ? "Hide password" : "Show password")
+            }
+            .padding(.leading, 20)
+            .padding(.trailing, 12)
+            .frame(height: 56)
+            .background(MokoColor.skyTint, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+
+            HStack {
+                Spacer()
+                Button {
+                    isShowingPasswordResetNotice = true
+                } label: {
+                    Text("Forgot password?")
+                        .font(.custom("DM Sans", size: 12).weight(.medium))
+                        .foregroundStyle(MokoColor.night.opacity(0.7))
+                        .padding(.vertical, 2)
+                }
+                .buttonStyle(.plain)
             }
         }
     }
-
-    // MARK: - Terms and privacy sheets
-
-    private var termsSheet: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text("Terms of Service")
-                        .font(.title.bold())
-                        .foregroundStyle(MokoAuthPalette.ink)
-                    Text("Welcome to Moko. By using our social habit & capybara companionship service, you agree to treat fellow capybara companions with kindness, honesty, and respect. Small daily nudges, an honest chat after, that's it!")
-                        .foregroundStyle(MokoAuthPalette.body)
-                }
-                .padding(24)
-            }
-            .background(MokoAuthBackdrop())
-            .navigationTitle("Terms")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { showTermsSheet = false }
-                        .foregroundStyle(MokoAuthPalette.ink)
-                }
-            }
-        }
-    }
-
-    private var privacySheet: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text("Privacy Policy")
-                        .font(.title.bold())
-                        .foregroundStyle(MokoAuthPalette.ink)
-                    Text("Your privacy matters to Moko. We keep your chats, nudges, and personal reflections secure and private. We never sell your personal data.")
-                        .foregroundStyle(MokoAuthPalette.body)
-                }
-                .padding(24)
-            }
-            .background(MokoAuthBackdrop())
-            .navigationTitle("Privacy")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { showPrivacySheet = false }
-                        .foregroundStyle(MokoAuthPalette.ink)
-                }
-            }
-        }
-    }
-
-    // MARK: - Google sign in, unchanged
 
     @MainActor
     private func signInWithGoogle() async {
-        do {
-            try await googleAuth.signIn()
-            let user = try? await auth.getCurrentUser()
-            successTick += 1
-            if let user = user { onAuthenticated?(user) }
-            onContinueWithGoogle?()
-        } catch {
-            errorTick += 1
-        }
-    }
-
-    // MARK: - Email sign in / sign up
-
-    /// Signs the user in (or creates the account) using the typed email and
-    /// password, then tells ContentView the sign-in finished.
-    @MainActor
-    private func signInWithEmail() async {
-        guard !email.isEmpty, !password.isEmpty else { return }
-
         isAuthenticating = true
+        errorMessage = nil
         defer { isAuthenticating = false }
 
         do {
-            if isSignUp {
-                try await auth.signUp(email: email, password: password)
-            } else {
-                try await auth.signIn(email: email, password: password)
-            }
+            try await googleAuth.signIn()
             let user = try await auth.getCurrentUser()
             successTick += 1
-            onAuthenticated?(user)
+            onAuthenticated?(user.email ?? "User")
         } catch {
             errorTick += 1
+            errorMessage = error.localizedDescription
         }
     }
-}
 
-// MARK: - Pill button
-
-/// A rounded button in the auth colours. The two styles are "dark" (filled
-/// ink) and "outline" (clear, with an ink border).
-private struct MokoAuthPillButton: View {
-    enum Style { case dark, outline }
-    let title: String
-    let systemImage: String?
-    let style: Style
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                if let systemImage {
-                    Image(systemName: systemImage)
-                        .font(.system(size: 16, weight: .semibold))
-                }
-                Text(title)
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
-            }
-            .foregroundStyle(style == .dark ? .white : MokoAuthPalette.ink)
-            .frame(maxWidth: .infinity)
-            .frame(height: 54)
-            .background(
-                style == .dark ? AnyShapeStyle(MokoAuthPalette.ink)
-                               : AnyShapeStyle(.clear),
-                in: Capsule()
-            )
-            .overlay {
-                if style == .outline {
-                    Capsule().strokeBorder(MokoAuthPalette.ink, lineWidth: 1.5)
-                }
-            }
+    @MainActor
+    private func signInWithEmail() async {
+        let trimmedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmedEmail.contains("@") else {
+            errorMessage = "Please enter a valid email address."
+            errorTick += 1
+            return
         }
-        .buttonStyle(.plain)
+        guard !password.isEmpty else {
+            errorMessage = "Enter your password."
+            errorTick += 1
+            return
+        }
+
+        isAuthenticating = true
+        errorMessage = nil
+        defer { isAuthenticating = false }
+
+        do {
+            try await auth.signIn(email: trimmedEmail, password: password)
+            let user = try await auth.getCurrentUser()
+            successTick += 1
+            onAuthenticated?(user.email ?? "User")
+        } catch {
+            errorTick += 1
+            errorMessage = error.localizedDescription
+        }
     }
+
 }
 
 #Preview {
@@ -676,38 +739,11 @@ private struct MokoAuthPillButton: View {
 // ==========================================================================
 
 
-// MokoAuthPalette now lives in Design/Theme.swift.
-
 struct MokoAuthBackdrop: View {
     var body: some View {
-        ZStack {
-            // A calm mint-to-white wash, like the top of the onboarding flow.
-            LinearGradient(
-                colors: [MokoAuthPalette.mintLight, .white],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-
-            // Big lime blob, half off the top-left corner.
-            Circle()
-                .fill(MokoAuthPalette.lime)
-                .frame(width: 250, height: 250)
-                .offset(x: -175, y: -330)
-
-            // Lavender circle on the top-right, peeking in from the edge.
-            Circle()
-                .fill(MokoAuthPalette.lavender)
-                .frame(width: 170, height: 170)
-                .offset(x: 172, y: -292)
-
-            // One small ink dot, like a full stop in the sky.
-            Circle()
-                .fill(MokoAuthPalette.ink)
-                .frame(width: 62, height: 62)
-                .offset(x: 56, y: -344)
-        }
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
+        MokoColor.surface
+            .ignoresSafeArea()
+            .accessibilityHidden(true)
     }
 }
 

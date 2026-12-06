@@ -2226,7 +2226,7 @@ enum Band {
     init(score: Int) { self = score >= 70 ? .strength : (score >= 50 ? .steady : .growth) }
 }
 
-/// Turns the 8 yes/no onboarding answers into starting stat scores. No AI involved.
+/// Turns the 8 self-report answers into weighted starting stat scores. No AI involved.
 enum OnboardingScoring {
     /// Which stat a question affects, and how much (1.0 = main stat, 0.4 = side stat).
     struct Tag { let stat: Stat; let weight: Double }
@@ -2247,9 +2247,8 @@ enum OnboardingScoring {
     /// Baseline range: a self-report should never land on a hard 0 or 100.
     static let minScore = 25.0, maxScore = 90.0
 
-    /// For each stat: add up the weight of every question tagged with it (`possible`),
-    /// and the weight of the ones answered "yes" (`lost`). More "yes" → lower score,
-    /// always inside `minScore...maxScore`.
+    /// For each trait, combines the questions tagged to it by their relevance.
+    /// This is a weighted pattern across traits, not a total of Yes and No answers.
     static func scores(from answers: [OnboardingScoredAnswer]) -> StatScores {
         let yes = Set(answers.filter { $0.yes }.map { $0.questionID })
         var result = StatScores()

@@ -11,6 +11,8 @@ import Foundation
 import Supabase
 import Auth
 import GoogleSignIn
+import CryptoKit
+import Security
 import UIKit
 
 
@@ -57,11 +59,12 @@ final class AuthService {
     private let supabase = SupabaseManager.shared.client
 
     /// Creates a new account with email and password.
-    func signUp(email: String, password: String) async throws {
-        try await supabase.auth.signUp(
+    func signUp(email: String, password: String) async throws -> User? {
+        let response = try await supabase.auth.signUp(
             email: email,
             password: password
         )
+        return response.session?.user
     }
 
     /// Signs in to an existing account.
@@ -70,6 +73,18 @@ final class AuthService {
             email: email,
             password: password
         )
+    }
+
+    /// Exchanges Apple's identity token for a signed-in Supabase session.
+    func signInWithApple(idToken: String, nonce: String) async throws -> User {
+        let session = try await supabase.auth.signInWithIdToken(
+            credentials: OpenIDConnectCredentials(
+                provider: .apple,
+                idToken: idToken,
+                nonce: nonce
+            )
+        )
+        return session.user
     }
 
     /// Signs out on this phone. Data stays saved on the server.
@@ -104,6 +119,34 @@ final class AuthService {
         guard let response = response as? HTTPURLResponse, (200..<300).contains(response.statusCode) else {
             throw URLError(.badServerResponse)
         }
+    }
+}
+
+/// Makes the one-time value Apple uses to protect each sign-in request.
+enum AppleSignInNonce {
+    enum NonceError: LocalizedError {
+        case randomGenerationFailed
+
+        var errorDescription: String? {
+            "A secure Apple sign-in request could not be created."
+        }
+    }
+
+    static func generate() throws -> String {
+        let alphabet = Array("0123456789ABCDEFGHIJKLMNOPQRSTUVXYZabcdefghijklmnopqrstuvwxyz-._")
+        var bytes = [UInt8](repeating: 0, count: 32)
+
+        guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else {
+            throw NonceError.randomGenerationFailed
+        }
+
+        return bytes.map { String(alphabet[Int($0) % alphabet.count]) }.joined()
+    }
+
+    static func hash(_ value: String) -> String {
+        SHA256.hash(data: Data(value.utf8))
+            .map { String(format: "%02x", $0) }
+            .joined()
     }
 }
 

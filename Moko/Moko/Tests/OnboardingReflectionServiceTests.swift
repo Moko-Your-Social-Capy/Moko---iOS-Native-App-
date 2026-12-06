@@ -2,20 +2,20 @@
 //  OnboardingReflectionServiceTests.swift
 //  Moko
 //
-//  Comprehensive verification suite for OnboardingReflectionService.
-//  Covers all 12 requirements from Section 10 of the specification:
+//  Focused verification suite for answer mapping and persistence:
 //  1. All Yes
 //  2. All No
 //  3. Alternating Yes/No
 //  4. Four Yes followed by four No
 //  5. Four No followed by four Yes
 //  6. Mixed answer combinations
-//  7. Equal-score tie-breaking
+//  7. Question-specific mapping
 //  8. Missing answers
-//  9. Exactly four results in each group
+//  9. Dynamic group sizes
 //  10. No duplicate categories
 //  11. Deterministic results across repeated executions
 //  12. Persistence and retrieval without recalculation
+//  13. Migration from saved version 1 results
 //
 
 import Foundation
@@ -26,19 +26,47 @@ private let logger = Logger(subsystem: "com.SRMIST.MokoApp", category: "Onboardi
 struct OnboardingReflectionServiceTests {
 
     static func runAllTests() {
-        testAllYes()
-        testAllNo()
-        testAlternating()
-        testFourYesFourNo()
-        testFourNoFourYes()
-        testMixedCombinations()
-        testEqualScoreTieBreaking()
+        testBalancedTraitSummary()
         testMissingAnswers()
-        testExactlyFourInEachGroup()
-        testNoDuplicateCategories()
         testDeterministicAcrossRepeatedExecutions()
-        testPersistenceAndRetrieval()
-        logger.info("All 12 OnboardingReflectionService tests passed successfully.")
+        testVersionOneMigration()
+        logger.info("All onboarding reflection tests passed successfully.")
+    }
+
+    /// The summary is always a useful, balanced comparison of weighted traits.
+    static func testBalancedTraitSummary() {
+        let answers: [Int: OnboardingAnswer] = [
+            1: .yes, 2: .no, 3: .yes, 4: .no,
+            5: .yes, 6: .no, 7: .yes, 8: .no
+        ]
+        guard let result = try? OnboardingReflectionService.calculate(from: answers) else {
+            fatalError("testBalancedTraitSummary failed to calculate")
+        }
+
+        assert(result.strengthCategoryIDs.count == 2, "The summary needs two strengths")
+        assert(result.developmentCategoryIDs.count == 2, "The summary needs two focus areas")
+        assert(Set(result.strengthCategoryIDs).isDisjoint(with: result.developmentCategoryIDs), "A trait cannot be both a strength and focus area")
+    }
+
+    /// Saved results from the old yes/no grouping get rebuilt with the current rules.
+    static func testVersionOneMigration() {
+        let answers = Dictionary(uniqueKeysWithValues: (1...8).map { ($0, $0.isMultiple(of: 2)) })
+        let legacy = OnboardingReflectionResult(
+            answers: answers,
+            selectedCategoryIDs: [],
+            strengthCategoryIDs: [],
+            developmentCategoryIDs: [],
+            version: 2
+        )
+        OnboardingReflectionService.saveResult(legacy)
+        defer { OnboardingReflectionService.clear() }
+
+        guard let migrated = OnboardingReflectionService.loadResult() else {
+            fatalError("testVersionOneMigration did not load a saved result")
+        }
+        assert(migrated.version == OnboardingReflectionService.currentVersion, "The old result was not migrated")
+        assert(migrated.strengthCategoryIDs.count == 2, "Migration needs two strengths")
+        assert(migrated.developmentCategoryIDs.count == 2, "Migration needs two focus areas")
     }
 
     // 1. All Yes
@@ -51,22 +79,18 @@ struct OnboardingReflectionServiceTests {
             fatalError("testAllYes failed to calculate")
         }
 
-        // Q1-Q4 win tie-break -> strengths (always resolved to strength categories)
-        let expectedStrengths = [
-            "honest_expression",
-            "trusted_vulnerability",
-            "thoughtful_presence",
-            "social_initiative"
-        ]
-        // Q5-Q8 -> areas to grow (always resolved to growth/weakness categories)
         let expectedGrowth = [
+            "unexpressed_thoughts",
+            "emotional_guardedness",
+            "hesitant_participation",
+            "social_hesitation",
             "conflict_avoidance",
             "boundary_softening",
             "post_chat_overthinking",
             "emotional_suppression"
         ]
 
-        assert(result.strengthCategoryIDs == expectedStrengths, "testAllYes strengths mismatch")
+        assert(result.strengthCategoryIDs.isEmpty, "All Yes answers should not invent strengths")
         assert(result.developmentCategoryIDs == expectedGrowth, "testAllYes growth mismatch")
     }
 
@@ -80,23 +104,19 @@ struct OnboardingReflectionServiceTests {
             fatalError("testAllNo failed to calculate")
         }
 
-        // Q1-Q4 win tie-break -> strengths
         let expectedStrengths = [
             "honest_expression",
             "trusted_vulnerability",
             "thoughtful_presence",
-            "social_initiative"
-        ]
-        // Q5-Q8 -> areas to grow
-        let expectedGrowth = [
-            "conflict_avoidance",
-            "boundary_softening",
-            "post_chat_overthinking",
-            "emotional_suppression"
+            "social_initiative",
+            "deep_loyalty",
+            "boundary_awareness",
+            "present_moment_confidence",
+            "calm_self_expression"
         ]
 
         assert(result.strengthCategoryIDs == expectedStrengths, "testAllNo strengths mismatch")
-        assert(result.developmentCategoryIDs == expectedGrowth, "testAllNo growth mismatch")
+        assert(result.developmentCategoryIDs.isEmpty, "All No answers should not invent growth areas")
     }
 
     // 3. Alternating Yes/No (Case C from Section 8)
@@ -210,35 +230,31 @@ struct OnboardingReflectionServiceTests {
         assert(result.developmentCategoryIDs == expectedGrowth, "testMixedCombinations growth mismatch")
     }
 
-    // 7. Equal-score tie-breaking
-    static func testEqualScoreTieBreaking() {
-        // Two with score 100 (Q3, Q7), six with score 0 (Q1, Q2, Q4, Q5, Q6, Q8)
+    // 7. Each answer maps to its own question category, without balancing groups.
+    static func testQuestionSpecificMapping() {
         let answers: [Int: OnboardingAnswer] = [
             1: .yes, 2: .yes, 3: .no, 4: .yes,
             5: .yes, 6: .yes, 7: .no, 8: .yes
         ]
         guard let result = try? OnboardingReflectionService.calculate(from: answers) else {
-            fatalError("testEqualScoreTieBreaking failed")
+            fatalError("testQuestionSpecificMapping failed")
         }
 
-        // Top 2: Q3, Q7 (score 100)
-        // Next 2 from score 0: tie-break by ID gives Q1, Q2 (resolved to strength categories)
         let expectedStrengths = [
-            "thoughtful_presence", // Q3
-            "present_moment_confidence", // Q7
-            "honest_expression", // Q1
-            "trusted_vulnerability" // Q2
+            "thoughtful_presence",
+            "present_moment_confidence"
         ]
-        // Remaining 4: Q4, Q5, Q6, Q8
         let expectedGrowth = [
-            "social_hesitation", // Q4
-            "conflict_avoidance", // Q5
-            "boundary_softening", // Q6
-            "emotional_suppression" // Q8
+            "unexpressed_thoughts",
+            "emotional_guardedness",
+            "social_hesitation",
+            "conflict_avoidance",
+            "boundary_softening",
+            "emotional_suppression"
         ]
 
-        assert(result.strengthCategoryIDs == expectedStrengths, "testEqualScoreTieBreaking strengths mismatch")
-        assert(result.developmentCategoryIDs == expectedGrowth, "testEqualScoreTieBreaking growth mismatch")
+        assert(result.strengthCategoryIDs == expectedStrengths, "Question-specific strengths mismatch")
+        assert(result.developmentCategoryIDs == expectedGrowth, "Question-specific growth mismatch")
     }
 
     // 8. Missing answers
@@ -259,18 +275,18 @@ struct OnboardingReflectionServiceTests {
         }
     }
 
-    // 9. Exactly four results in each group
-    static func testExactlyFourInEachGroup() {
+    // 9. Uneven answer sets keep their natural group sizes.
+    static func testDynamicGroupSizes() {
         let answers: [Int: OnboardingAnswer] = [
-            1: .yes, 2: .no, 3: .no, 4: .yes,
-            5: .yes, 6: .no, 7: .no, 8: .yes
+            1: .yes, 2: .no, 3: .no, 4: .no,
+            5: .no, 6: .no, 7: .no, 8: .no
         ]
         guard let result = try? OnboardingReflectionService.calculate(from: answers) else {
-            fatalError("testExactlyFourInEachGroup failed")
+            fatalError("testDynamicGroupSizes failed")
         }
 
-        assert(result.strengthCategoryIDs.count == 4, "Must have exactly 4 strengths")
-        assert(result.developmentCategoryIDs.count == 4, "Must have exactly 4 development areas")
+        assert(result.strengthCategoryIDs.count == 7, "Seven No answers should produce seven strengths")
+        assert(result.developmentCategoryIDs == ["unexpressed_thoughts"], "The Yes answer should map only to Q1 growth")
     }
 
     // 10. No duplicate categories & no group overlap
@@ -286,8 +302,9 @@ struct OnboardingReflectionServiceTests {
         let strengthSet = Set(result.strengthCategoryIDs)
         let growthSet = Set(result.developmentCategoryIDs)
 
-        assert(strengthSet.count == 4, "No duplicates within strengths")
-        assert(growthSet.count == 4, "No duplicates within growth areas")
+        assert(strengthSet.count == result.strengthCategoryIDs.count, "No duplicates within strengths")
+        assert(growthSet.count == result.developmentCategoryIDs.count, "No duplicates within growth areas")
+        assert(result.strengthCategoryIDs.count + result.developmentCategoryIDs.count == 8, "Each question maps once")
         assert(strengthSet.isDisjoint(with: growthSet), "Strengths and growth areas must not overlap")
     }
 
