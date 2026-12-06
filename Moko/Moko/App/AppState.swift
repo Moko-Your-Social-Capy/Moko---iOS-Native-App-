@@ -48,6 +48,7 @@ struct AppRootView: View {
     private enum IntroRoute: Hashable {
         case auth
         case createAccount
+        case howMokoWorks
     }
 
     /// The screen on display. Change it inside `withAnimation` to animate the switch.
@@ -102,7 +103,9 @@ struct AppRootView: View {
                 NavigationStack(path: $introPath) {
                     OnboardingIntroView(
                         onLetsBegin: { show(.onboardingInfo) },
-                        onLogIn: { introPath.append(.auth) }
+                        onLogIn: { introPath.append(.auth) },
+                        onSignUp: { introPath.append(.createAccount) },
+                        onWhatMokoDoes: { introPath.append(.howMokoWorks) }
                     )
                     .toolbar(.hidden, for: .navigationBar)
                     .navigationTitle("Welcome")
@@ -122,6 +125,11 @@ struct AppRootView: View {
                             .toolbarBackground(.hidden, for: .navigationBar)
                             .navigationTitle("Create account")
                             .navigationBarTitleDisplayMode(.inline)
+                        case .howMokoWorks:
+                            OnboardingHowItWorksView {
+                                introPath.removeAll()
+                                show(.onboardingInfo)
+                            }
                         }
                     }
                 }

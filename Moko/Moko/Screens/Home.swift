@@ -231,53 +231,128 @@ struct Overview: View {
     }
 
     var body: some View {
-        OverviewScaffold {
-            if skippedMissionKey == skippedKeyForToday {
-                skippedMissionCard
-            } else {
-                missionCard(for: activeMission)
+        OverviewScaffold(
+            missionCard: {
+                if skippedMissionKey == skippedKeyForToday {
+                    skippedMissionCard
+                } else {
+                    missionCard(for: activeMission)
+                }
+            },
+            footer: {
+                // The pinned action opens today's quest. Hidden while the quest is paused.
+                if skippedMissionKey != skippedKeyForToday {
+                    NavigationLink {
+                        QuestDetailScreen(quest: activeMission)
+                    } label: {
+                        HStack(spacing: 10) {
+                            Text("Start today's quest")
+                            Image(systemName: "arrow.right")
+                                .font(.system(size: 16, weight: .bold))
+                        }
+                        .mokoText(MokoFont.Typeface.button)
+                        .foregroundStyle(MokoColor.night)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 60)
+                        .background(MokoColor.tangerine, in: Capsule())
+                    }
+                    .buttonStyle(MokoPressStyle())
+                    .accessibilityHint("Opens today's quest")
+                }
             }
-        }
+        )
     }
 
     // MARK: - Mission
 
-    /// Title, description, and actions for today's quest.
+    /// The premium quest card: label, category, title, effort and a quick-open arrow.
     private func missionCard(for quest: Quest) -> some View {
-        VStack(alignment: .leading, spacing: MokoLayout.Space.gapInner) {
-            Text(quest.title)
-                .font(MokoFont.bodyBold)
-                .foregroundStyle(MokoColor.night)
-                .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 10) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(MokoColor.night)
+                    .frame(width: 38, height: 38)
+                    .background(MokoColor.skyTint, in: Circle())
+                    .accessibilityHidden(true)
 
-            Text(missionDescription(for: quest))
-                .font(MokoFont.bodyMD)
-                .foregroundStyle(MokoColor.night.opacity(0.8))
-                .fixedSize(horizontal: false, vertical: true)
+                Text("Today's quest")
+                    .mokoText(MokoFont.Typeface.body)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(MokoColor.night)
 
-            HStack(spacing: 16) {
+                Text(quest.category.rawValue)
+                    .mokoText(MokoFont.Typeface.caption)
+                    .foregroundStyle(MokoColor.nightMuted)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(MokoColor.skyTint, in: Capsule())
+
+                Spacer(minLength: 4)
+
+                // A round arrow opens the full quest briefing.
                 NavigationLink {
                     QuestDetailScreen(quest: quest)
                 } label: {
-                    Text("Start")
-                        .font(MokoFont.bodyBold)
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 17, weight: .bold))
                         .foregroundStyle(MokoColor.night)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: MokoLayout.primaryButtonHeight)
-                        .background {
-                            MokoPrimaryButtonBackground(fill: MokoColor.tangerine)
-                        }
+                        .frame(width: 46, height: 46)
+                        .background(MokoColor.tangerine, in: Circle())
                 }
-                .buttonStyle(.plain)
-
-                Button("Skip for today") {
-                    skippedMissionKey = skippedKeyForToday
-                }
-                .font(MokoFont.bodyBold)
-                .foregroundStyle(MokoColor.sky)
+                .buttonStyle(MokoPressStyle())
+                .accessibilityLabel("Open \(quest.title)")
             }
-            .padding(.top, MokoLayout.Space.gapSection)
+
+            Text(quest.title)
+                .mokoText(MokoFont.Typeface.profileName)
+                .foregroundStyle(MokoColor.night)
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack(spacing: 6) {
+                Text(quest.intensity.rawValue)
+                    .mokoText(MokoFont.Typeface.body)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(MokoColor.night)
+
+                Text("· +\(quest.awardedXP) XP")
+                    .mokoText(MokoFont.Typeface.body)
+                    .foregroundStyle(MokoColor.nightMuted)
+
+                Spacer(minLength: 0)
+
+                effortDots(for: quest)
+            }
+
+            // Keeps the gentle "pause" option without crowding the card's main action.
+            Button("Skip for today") {
+                skippedMissionKey = skippedKeyForToday
+            }
+            .mokoText(MokoFont.Typeface.caption)
+            .foregroundStyle(MokoColor.nightMuted)
+            .buttonStyle(.plain)
         }
+        .accessibilityElement(children: .contain)
+    }
+
+    /// Five small dots that show how much effort the quest asks for.
+    private func effortDots(for quest: Quest) -> some View {
+        let filled: Int
+        switch quest.intensity {
+        case .easy:   filled = 2
+        case .medium: filled = 3
+        case .hard:   filled = 5
+        }
+
+        return HStack(spacing: 5) {
+            ForEach(0..<5, id: \.self) { index in
+                Circle()
+                    .fill(index < filled ? MokoColor.tangerine : MokoColor.skyTint)
+                    .frame(width: 8, height: 8)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Effort \(filled) of 5")
     }
 
     private var skippedMissionCard: some View {
@@ -324,33 +399,16 @@ struct Overview: View {
 
 // Short name so the code below reads `MokoColor...` instead of `MokoColor...`.
 
-struct OverviewScaffold<MissionCard: View>: View {
-    private struct WeekDot: Identifiable {
-        let date: Date
-        let hasActivity: Bool
-        var id: Date { date }
-    }
-
-    private struct LibraryPrompt: Identifiable {
-        let title: String
-        let category: QuestCategory
-        let questTitle: String
-        let notes: String
-        var id: String { title }
-    }
-
-    private struct BadgeItem: Identifiable {
-        let title: String
-        let symbol: String
-        let isUnlocked: Bool
-        var id: String { title }
-    }
-
+struct OverviewScaffold<MissionCard: View, Footer: View>: View {
     /// The content of the Mission card. The scaffold adds the card's padding and background.
     private let missionCard: MissionCard
+    /// The pinned action at the bottom. The resume and done states leave it empty.
+    private let footer: Footer
 
-    init(@ViewBuilder missionCard: () -> MissionCard) {
+    init(@ViewBuilder missionCard: () -> MissionCard,
+         @ViewBuilder footer: () -> Footer) {
         self.missionCard = missionCard()
+        self.footer = footer()
     }
 
     // `@Query` reads saved data and redraws this screen when it changes.
@@ -366,22 +424,16 @@ struct OverviewScaffold<MissionCard: View>: View {
     @State private var showProfile: Bool = false        // profile sheet
     // This opens the custom quest form from the Overview header.
     @State private var showNewQuest = false
-    // These sheets keep the extra destinations reachable without more tabs.
+    // Keeps the full saved-quest list reachable without another tab.
     @State private var showQuestList = false
-    @State private var showQuestLibrary = false
     // Shows placeholder cards while the mission / growth data are loading.
     @State private var isLoading = true
-
-    // SwiftData saves library prompts added from this screen.
-    @Environment(\.modelContext) private var modelContext
-    // The shortcut buttons switch to the matching root tab.
-    @Environment(\.openMokoTab) private var openMokoTab
 
     // Reads the session-end closure set by ContentView so we can dismiss the
     // profile sheet before the root screen transitions away.
     @Environment(\.endSession) private var endSession
 
-    /// Today's numbers for the two Growth cards.
+    /// Today's numbers for the insights card.
     private var data: OverviewData {
         OverviewData(insights: insights, calmDowns: calmDowns)
     }
@@ -389,48 +441,31 @@ struct OverviewScaffold<MissionCard: View>: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                MokoColor.surface
+                // The pale blue page makes the white cards stand out.
+                MokoColor.skyTint.ignoresSafeArea()
 
                 ScrollView(.vertical, showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 22) {
                         headerSection
+                        greetingSection
 
                         if isLoading {
-                            missionSkeleton
-                                .padding(.top, MokoLayout.Space.s7)
-
-                            progressSkeleton
-                                .padding(.top, MokoLayout.Space.s7)
+                            loadingPlaceholder
                         } else {
-                            mokoCard
-                                .padding(.top, MokoLayout.Space.s7)
-
-                            xpAndStreakSection
-                                .padding(.top, MokoLayout.Space.s4)
-
                             missionSection
-                                .padding(.top, MokoLayout.Space.s7)
-
-                            customQuestSection
-                                .padding(.top, MokoLayout.Space.s7)
-
-                            progressSection
-                                .padding(.top, MokoLayout.Space.s7)
-
-                            exploreSection
-                                .padding(.top, MokoLayout.Space.s7)
-
-                            quickLinksSection
-                                .padding(.top, MokoLayout.Space.s7)
-
-                            badgesSection
-                                .padding(.top, MokoLayout.Space.s7)
+                            secondaryLinks
+                            patternsSection
+                            calmDownSection
+                            quoteSection
                         }
                     }
                     .padding(.horizontal, MokoLayout.Space.page)
-                    .padding(.bottom, MokoLayout.Space.tabBand)
+                    .padding(.top, 8)
+                    .padding(.bottom, 28)
                 }
             }
+            // The orange start button floats above the tab bar.
+            .safeAreaInset(edge: .bottom, spacing: 0) { footerInset }
             .task {
                 isLoading = false
             }
@@ -471,84 +506,55 @@ struct OverviewScaffold<MissionCard: View>: View {
             .sheet(isPresented: $showQuestList) {
                 QuestsScreen()
             }
-            .sheet(isPresented: $showQuestLibrary) {
-                QuestLibraryView()
-            }
         }
     }
 
-    // MARK: - Skeletons
+    // MARK: - Loading
 
-    /// Placeholder Mission card while the real mission is being prepared.
-    private var missionSkeleton: some View {
-        VStack(alignment: .leading, spacing: MokoLayout.Space.gapSection) {
-            Text("Mission")
-                .mokoText(MokoFont.Typeface.section)
-                .foregroundStyle(MokoColor.night)
-
-            VStack(alignment: .leading, spacing: MokoLayout.Space.gapCard) {
-                MokoSkeletonView(style: MokoFont.Typeface.body, lines: 2)
-                    .padding(.horizontal, MokoLayout.Space.cardHorizontal)
-                    .padding(.vertical, MokoLayout.Space.cardVertical)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .mokoFlatCard()
-            }
+    /// Soft white blocks shaped like the real cards.
+    private var loadingPlaceholder: some View {
+        VStack(spacing: MokoLayout.Space.gapCard) {
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .fill(MokoColor.surface.opacity(0.7))
+                .frame(height: 210)
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .fill(MokoColor.surface.opacity(0.7))
+                .frame(height: 120)
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .fill(MokoColor.surface.opacity(0.7))
+                .frame(height: 176)
         }
-    }
-
-    /// Placeholder Growth cards while insights / calm-down data are loading.
-    private var progressSkeleton: some View {
-        VStack(alignment: .leading, spacing: MokoLayout.Space.gapSection) {
-            Text("Growth")
-                .mokoText(MokoFont.Typeface.section)
-                .foregroundStyle(MokoColor.night)
-
-            VStack(alignment: .leading, spacing: MokoLayout.Space.gapCard) {
-                MokoSkeletonView(style: MokoFont.Typeface.body, lines: 2)
-                    .padding(.horizontal, MokoLayout.Space.cardHorizontal)
-                    .padding(.vertical, MokoLayout.Space.cardVertical)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .mokoFlatCard()
-            }
-
-            VStack(alignment: .leading, spacing: MokoLayout.Space.gapCard) {
-                MokoSkeletonView(style: MokoFont.Typeface.body, lines: 2)
-                    .padding(.horizontal, MokoLayout.Space.cardHorizontal)
-                    .padding(.vertical, MokoLayout.Space.cardVertical)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .mokoFlatCard()
-            }
-        }
+        .accessibilityHidden(true)
     }
 
     // MARK: - Header
 
-    /// Profile stays at the leading edge and the plus stays easy to reach.
+    /// Avatar on the left, streak in the middle and the add button on the right.
     private var headerSection: some View {
-        HStack(alignment: .center, spacing: MokoLayout.Space.s4) {
+        HStack(spacing: MokoLayout.Space.s3) {
             avatarButton
 
-            Text("Overview")
-                .font(MokoFont.wordmark)
-                .foregroundStyle(MokoColor.night)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+            Spacer(minLength: 8)
 
-            Spacer(minLength: 0)
+            streakPill
+
+            Spacer(minLength: 8)
 
             Button {
                 showNewQuest = true
             } label: {
                 Image(systemName: "plus")
-                    .font(.title3.weight(.bold))
+                    .font(.system(size: 18, weight: .bold))
                     .foregroundStyle(MokoColor.night)
                     .frame(width: 48, height: 48)
-                    .background(MokoColor.skyTint, in: Circle())
+                    .background(MokoColor.surface, in: Circle())
+                    .overlay {
+                        Circle().strokeBorder(MokoColor.night.opacity(0.08), lineWidth: 1)
+                    }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(MokoPressStyle())
             .accessibilityLabel("Create a custom quest")
         }
-        .padding(.top, MokoLayout.Space.s2)
     }
 
     private var avatarButton: some View {
@@ -557,10 +563,12 @@ struct OverviewScaffold<MissionCard: View>: View {
         } label: {
             avatarGlyph
                 .frame(width: 48, height: 48)
-                .background(MokoColor.sunshineTint, in: Circle())
-                .overlay { Circle().strokeBorder(MokoColor.night, lineWidth: 2) }
+                .background(MokoColor.surface, in: Circle())
+                .overlay {
+                    Circle().strokeBorder(MokoColor.night.opacity(0.08), lineWidth: 1)
+                }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(MokoPressStyle())
         .accessibilityLabel("Open profile")
     }
 
@@ -578,103 +586,178 @@ struct OverviewScaffold<MissionCard: View>: View {
         }
     }
 
-    // MARK: - Moko and progress
+    /// A warm pill that shows the current streak.
+    private var streakPill: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "flame.fill")
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(MokoColor.tangerine)
 
-    private var mokoCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Moko says")
-                .font(MokoFont.bodyBold)
+            Text(streakText)
+                .mokoText(MokoFont.Typeface.caption)
                 .foregroundStyle(MokoColor.night)
-
-            Text("A little practice is enough for today.")
-                .font(MokoFont.bodyMD)
-                .foregroundStyle(MokoColor.night)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Text("Costume \(costumeNumber) of 12")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(MokoColor.night)
-                .padding(.top, 4)
         }
-        .padding(20)
-        .frame(maxWidth: .infinity, minHeight: 150, alignment: .leading)
-        .background(MokoColor.skyTint, in: RoundedRectangle(cornerRadius: 24))
-        .overlay(alignment: .bottomTrailing) {
-            MokoMascot(mood: .wave, size: 106)
-                .accessibilityHidden(true)
-                .offset(x: 8, y: 12)
-        }
-        .padding(.bottom, 12)
+        .padding(.horizontal, 16)
+        .frame(height: 42)
+        .background(MokoColor.sunshineTint, in: Capsule())
         .accessibilityElement(children: .combine)
+        .accessibilityLabel(streakText)
     }
 
-    private var xpAndStreakSection: some View {
-        VStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("Costume progress")
-                    Spacer()
-                    Text("\(xpProgress) / 400 XP")
-                        .monospacedDigit()
-                }
-                .font(MokoFont.bodyBold)
+    private var streakText: String {
+        let streak = profiles.first?.currentStreak ?? 0
+        return streak == 0 ? "Start a streak" : "\(streak) day streak"
+    }
+
+    // MARK: - Greeting
+
+    private var greetingSection: some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Hi \(displayName)")
+                    .mokoText(MokoFont.Typeface.title1)
+                    .foregroundStyle(MokoColor.night)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+
+                Text("One small step today?")
+                    .mokoText(MokoFont.Typeface.body)
+                    .foregroundStyle(MokoColor.nightMuted)
+            }
+
+            Spacer(minLength: 0)
+
+            MokoMascot(mood: .wave, size: 78)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var displayName: String {
+        guard let name = profiles.first?.username.trimmingCharacters(in: .whitespacesAndNewlines),
+              !name.isEmpty else { return "there" }
+        return name.split(separator: " ").first.map(String.init) ?? name
+    }
+
+    // MARK: - Mission
+
+    private var missionSection: some View {
+        missionCard
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .mokoCard(fill: MokoColor.surface, radius: 28)
+    }
+
+    /// One quiet text link so the saved-quest list stays reachable.
+    private var secondaryLinks: some View {
+        Button {
+            showQuestList = true
+        } label: {
+            HStack(spacing: 6) {
+                Text("Browse all quests")
+                Image(systemName: "arrow.right")
+            }
+        }
+        .mokoText(MokoFont.Typeface.caption)
+        .fontWeight(.semibold)
+        .foregroundStyle(MokoColor.night)
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity)
+        .accessibilityHint("Opens your quest list")
+    }
+
+    // MARK: - Patterns (Insights + Progress)
+
+    private var patternsSection: some View {
+        HStack(alignment: .top, spacing: MokoLayout.Space.gapCard) {
+            Button {
+                showRadarInfo = true
+            } label: {
+                insightsMiniCard
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Explains your radar chart")
+
+            Button {
+                showProfile = true
+            } label: {
+                progressMiniCard
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens your profile progress")
+        }
+    }
+
+    /// A compact radar card with the same scores as the full Insights screen.
+    private var insightsMiniCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            miniCardHeader(title: "Insights", symbol: "scope")
+
+            MokoRadarChart(scores: data.insights)
+                .frame(maxWidth: .infinity)
+                .frame(height: 104)
+                .padding(.top, 8)
+                .accessibilityHidden(true)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, minHeight: 178, alignment: .topLeading)
+        .mokoCard(fill: MokoColor.surface, radius: 24)
+    }
+
+    /// Big XP number, quest count and a small seven-day activity line.
+    private var progressMiniCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            miniCardHeader(title: "Progress", symbol: "waveform.path.ecg")
+
+            Spacer(minLength: 10)
+
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text("\(xp)")
+                    .mokoText(MokoFont.Typeface.journeyValue)
+                    .foregroundStyle(MokoColor.night)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+
+                Text("XP")
+                    .mokoText(MokoFont.Typeface.caption)
+                    .foregroundStyle(MokoColor.nightMuted)
+            }
+
+            Text("\(completedQuestCount) quests done")
+                .mokoText(MokoFont.Typeface.caption)
+                .foregroundStyle(MokoColor.nightMuted)
+                .padding(.top, 2)
+                .lineLimit(1)
+
+            Spacer(minLength: 8)
+
+            progressSparkline
+                .frame(height: 28)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, minHeight: 178, alignment: .topLeading)
+        .mokoCard(fill: MokoColor.surface, radius: 24)
+    }
+
+    private func miniCardHeader(title: String, symbol: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol)
+                .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(MokoColor.night)
+                .frame(width: 34, height: 34)
+                .background(MokoColor.skyTint, in: Circle())
 
-                // This bar fills toward the next costume as XP is earned.
-                GeometryReader { geometry in
-                    ZStack(alignment: .leading) {
-                        Capsule()
-                            .fill(MokoColor.skyTint)
-                        Capsule()
-                            .fill(MokoColor.sky)
-                            .frame(width: geometry.size.width * CGFloat(xpProgress) / 400)
-                    }
-                }
-                    .frame(height: 12)
-                    .accessibilityLabel("Costume progress")
-                    .accessibilityValue("\(xpProgress) of 400 XP")
-            }
-            .padding(16)
-            .mokoFlatCard()
+            Text(title)
+                .mokoText(MokoFont.Typeface.cardTitle)
+                .foregroundStyle(MokoColor.night)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
 
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text("Streak")
-                        .font(MokoFont.bodyBold)
-                        .foregroundStyle(MokoColor.night)
-                    Spacer()
-                    Text("\(profiles.first?.currentStreak ?? 0) days")
-                        .font(MokoFont.bodyBold)
-                        .foregroundStyle(MokoColor.night)
-                }
+            Spacer(minLength: 2)
 
-                HStack(spacing: 0) {
-                    ForEach(weekDots) { dot in
-                        VStack(spacing: 6) {
-                            Circle()
-                                .fill(dot.hasActivity ? MokoColor.sky : MokoColor.skyTint)
-                                .frame(width: 28, height: 28)
-                                .overlay {
-                                    if dot.hasActivity {
-                                        Image(systemName: "checkmark")
-                                            .font(.caption.weight(.bold))
-                                            .foregroundStyle(MokoColor.night)
-                                    }
-                                }
-                            Text(dot.date.formatted(.dateTime.weekday(.narrow)))
-                                .font(.caption2)
-                                .foregroundStyle(MokoColor.night)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(
-                            "\(dot.date.formatted(.dateTime.weekday(.wide))), \(dot.hasActivity ? "practice completed" : "no practice")"
-                        )
-                    }
-                }
-            }
-            .padding(16)
-            .mokoFlatCard()
+            Image(systemName: "chevron.right")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(MokoColor.nightMuted.opacity(0.6))
+                .accessibilityHidden(true)
         }
     }
 
@@ -682,506 +765,187 @@ struct OverviewScaffold<MissionCard: View>: View {
         max(0, profiles.first?.xp ?? 0)
     }
 
-    private var costumeNumber: Int {
-        min(12, xp / 400 + 1)
+    private var completedQuestCount: Int {
+        quests.filter { $0.ownerID == CurrentUser.localID && $0.isCompleted }.count
     }
 
-    private var xpProgress: Int {
-        costumeNumber == 12 ? 400 : xp % 400
+    /// A simple line through the last seven days of completed practice.
+    private var progressSparkline: some View {
+        let values = weeklyActivityValues
+
+        return GeometryReader { geo in
+            let peak = max(values.max() ?? 1, 1)
+            let stepX = values.count > 1 ? geo.size.width / CGFloat(values.count - 1) : 0
+            let usableHeight = max(1, geo.size.height - 8)
+
+            // Points from oldest (left) to today (right).
+            let points = values.enumerated().map { index, value in
+                CGPoint(
+                    x: CGFloat(index) * stepX,
+                    y: geo.size.height - (CGFloat(value / peak) * usableHeight) - 4
+                )
+            }
+
+            Path { path in
+                guard let first = points.first else { return }
+                path.move(to: first)
+                for point in points.dropFirst() {
+                    path.addLine(to: point)
+                }
+            }
+            .stroke(
+                MokoColor.night,
+                style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round)
+            )
+
+            // A warm dot marks today at the end of the line.
+            if let last = points.last {
+                Circle()
+                    .fill(MokoColor.tangerine)
+                    .frame(width: 7, height: 7)
+                    .position(last)
+            }
+        }
+        .accessibilityHidden(true)
     }
 
-    private var weekDots: [WeekDot] {
+    private var weeklyActivityValues: [Double] {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: .now)
-        let mondayOffset = (calendar.component(.weekday, from: today) + 5) % 7
-        guard let monday = calendar.date(byAdding: .day, value: -mondayOffset, to: today) else {
-            return []
-        }
 
-        return (0..<7).compactMap { offset in
-            guard let date = calendar.date(byAdding: .day, value: offset, to: monday) else {
-                return nil
-            }
-            let completed = activityRecords.contains {
-                $0.isCompleted && calendar.isDate($0.activityDate, inSameDayAs: date)
-            }
-            return WeekDot(date: date, hasActivity: completed)
+        return (0..<7).reversed().map { offset in
+            guard let day = calendar.date(byAdding: .day, value: -offset, to: today) else { return 0 }
+            let count = activityRecords.filter {
+                $0.isCompleted && calendar.isDate($0.activityDate, inSameDayAs: day)
+            }.count
+            return Double(count)
         }
     }
 
-    // MARK: - Quests and discovery
+    // MARK: - Calm down
 
-    private var customQuestSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("Your quests")
-                    .font(MokoFont.wordmark)
+    private var calmDownSection: some View {
+        NavigationLink {
+            SummaryView()
+        } label: {
+            HStack(spacing: 14) {
+                Image(systemName: "wind")
+                    .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(MokoColor.night)
-                Spacer()
-                Button("See all") {
-                    showQuestList = true
-                }
-                .font(MokoFont.bodyBold)
-                .foregroundStyle(MokoColor.sky)
-            }
+                    .frame(width: 48, height: 48)
+                    .background(MokoColor.skyTint, in: Circle())
 
-            let customQuests = quests
-                .filter { $0.ownerID == CurrentUser.localID && !$0.isFromLibrary }
-                .sorted { $0.date < $1.date }
-                .prefix(3)
-
-            if customQuests.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("No custom quests yet")
-                        .font(MokoFont.bodyBold)
-                        .foregroundStyle(MokoColor.night)
-                    Text("Add a small step that feels right for you.")
-                        .font(MokoFont.bodyMD)
-                        .foregroundStyle(MokoColor.night.opacity(0.75))
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(16)
-                .mokoFlatCard()
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(Array(customQuests)) { quest in
-                        HStack(spacing: 12) {
-                            ZStack {
-                                Circle()
-                                    .stroke(MokoColor.skyTint, lineWidth: 4)
-                                Circle()
-                                    .trim(from: 0, to: quest.isCompleted ? 1 : 0)
-                                    .stroke(
-                                        MokoColor.sky,
-                                        style: StrokeStyle(lineWidth: 4, lineCap: .round)
-                                    )
-                                    .rotationEffect(.degrees(-90))
-                                if quest.isCompleted {
-                                    Image(systemName: "checkmark")
-                                        .font(.caption2.weight(.bold))
-                                        .foregroundStyle(MokoColor.night)
-                                }
-                            }
-                            .frame(width: 30, height: 30)
-                            .accessibilityHidden(true)
-
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(quest.title)
-                                    .font(MokoFont.bodyBold)
-                                    .foregroundStyle(MokoColor.night)
-                                    .lineLimit(1)
-                                Text(quest.isCompleted ? "Completed" : quest.category.rawValue)
-                                    .font(.caption)
-                                    .foregroundStyle(MokoColor.night.opacity(0.7))
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        .padding(14)
-
-                        if quest.id != customQuests.last?.id {
-                            Rectangle()
-                                .fill(MokoColor.skyTint)
-                                .frame(height: 1)
-                        }
-                    }
-                }
-                .mokoFlatCard()
-            }
-        }
-    }
-
-    private var exploreSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("Explore")
-                    .font(MokoFont.wordmark)
-                    .foregroundStyle(MokoColor.night)
-                Spacer()
-                Button("Full library") {
-                    showQuestLibrary = true
-                }
-                .font(MokoFont.bodyBold)
-                .foregroundStyle(MokoColor.sky)
-            }
-
-            ForEach(libraryPrompts) { prompt in
-                HStack(spacing: 12) {
-                    Image(systemName: prompt.category.symbol)
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(MokoColor.night)
-                        .frame(width: 44, height: 44)
-                        .background(MokoColor.sunshineTint, in: Circle())
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(prompt.title)
-                            .font(MokoFont.bodyBold)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        Text("Calm down")
+                            .mokoText(MokoFont.Typeface.cardTitle)
                             .foregroundStyle(MokoColor.night)
-                        Text(prompt.questTitle)
-                            .font(.caption)
-                            .foregroundStyle(MokoColor.night.opacity(0.7))
-                            .lineLimit(1)
+
+                        if let minutes = lastCalmMinutes {
+                            Text("\(minutes) min")
+                                .mokoText(MokoFont.Typeface.caption)
+                                .foregroundStyle(MokoColor.night)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(MokoColor.skyTint, in: Capsule())
+                        }
                     }
 
-                    Spacer(minLength: 0)
+                    Text(calmDownSubtitle)
+                        .mokoText(MokoFont.Typeface.caption)
+                        .foregroundStyle(MokoColor.nightMuted)
+                        .lineLimit(1)
+                }
 
-                    Button(isPromptAdded(prompt) ? "Added" : "Add to quests") {
-                        addLibraryPrompt(prompt)
-                    }
-                    .font(.caption.weight(.bold))
+                Spacer(minLength: 0)
+
+                Image(systemName: "arrow.up.right")
+                    .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(MokoColor.night)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 9)
-                    .background(MokoColor.skyTint, in: Capsule())
-                    .disabled(isPromptAdded(prompt))
-                }
-                .padding(14)
-                .mokoFlatCard()
+                    .frame(width: 46, height: 46)
+                    .background(MokoColor.tangerine, in: Circle())
             }
-        }
-    }
-
-    private var libraryPrompts: [LibraryPrompt] {
-        [
-            LibraryPrompt(
-                title: "College",
-                category: .friends,
-                questTitle: "Say hello after class",
-                notes: "Choose a low-pressure moment to greet someone after class."
-            ),
-            LibraryPrompt(
-                title: "Job",
-                category: .work,
-                questTitle: "Ask a coworker how their day is going",
-                notes: "Try a short, friendly check-in with someone at work."
-            ),
-            LibraryPrompt(
-                title: "Family",
-                category: .family,
-                questTitle: "Share one thing about your day",
-                notes: "Tell a family member one small thing about your day."
-            ),
-            LibraryPrompt(
-                title: "Dating",
-                category: .dating,
-                questTitle: "Ask one curious question",
-                notes: "Ask someone you are getting to know a kind, open question."
-            )
-        ]
-    }
-
-    private func isPromptAdded(_ prompt: LibraryPrompt) -> Bool {
-        quests.contains {
-            $0.ownerID == CurrentUser.localID &&
-            $0.isFromLibrary &&
-            $0.title == prompt.questTitle
-        }
-    }
-
-    private func addLibraryPrompt(_ prompt: LibraryPrompt) {
-        guard !isPromptAdded(prompt) else { return }
-        modelContext.insert(
-            Quest(
-                ownerID: CurrentUser.localID,
-                title: prompt.questTitle,
-                notes: prompt.notes,
-                intensity: .easy,
-                category: prompt.category,
-                date: .now,
-                xp: QuestIntensity.easy.xp
-            )
-        )
-        modelContext.saveOrLog("add overview library quest")
-    }
-
-    private var quickLinksSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Quick practice")
-                .font(MokoFont.wordmark)
-                .foregroundStyle(MokoColor.night)
-
-            HStack(spacing: 12) {
-                quickLink(title: "Relax", symbol: "wind") {
-                    openMokoTab?(.relax)
-                }
-                quickLink(title: "Simulate", symbol: "bubble.left.and.bubble.right") {
-                    openMokoTab?(.simulate)
-                }
-            }
-        }
-    }
-
-    private func quickLink(
-        title: String,
-        symbol: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 16) {
-                Image(systemName: symbol)
-                    .font(.title2.weight(.semibold))
-                Text(title)
-                    .font(MokoFont.bodyBold)
-            }
-            .foregroundStyle(MokoColor.night)
-            .frame(maxWidth: .infinity, minHeight: 88, alignment: .leading)
             .padding(16)
-            .mokoFlatCard()
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var badgesSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Badges")
-                .font(MokoFont.wordmark)
-                .foregroundStyle(MokoColor.night)
-
-            HStack(spacing: 8) {
-                ForEach(badges) { badge in
-                    VStack(spacing: 8) {
-                        Image(systemName: badge.symbol)
-                            .font(.title3.weight(.semibold))
-                            .foregroundStyle(MokoColor.night)
-                            .frame(width: 42, height: 42)
-                            .background(
-                                badge.isUnlocked ? MokoColor.sunshineTint : MokoColor.skyTint,
-                                in: Circle()
-                            )
-                        Text(badge.title)
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(MokoColor.night)
-                            .multilineTextAlignment(.center)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .opacity(badge.isUnlocked ? 1 : 0.6)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityValue(badge.isUnlocked ? "Unlocked" : "Locked")
-                }
-            }
-            .padding(14)
-            .mokoFlatCard()
-        }
-    }
-
-    private var badges: [BadgeItem] {
-        let completed = quests.filter {
-            $0.ownerID == CurrentUser.localID && $0.isCompleted
-        }.count
-        let streak = profiles.first?.currentStreak ?? 0
-        return [
-            BadgeItem(title: "First quest", symbol: "star.fill", isUnlocked: completed >= 1),
-            BadgeItem(title: "3-day streak", symbol: "flame.fill", isUnlocked: streak >= 3),
-            BadgeItem(title: "10 quests", symbol: "rosette", isUnlocked: completed >= 10)
-        ]
-    }
-
-    // MARK: - Mission
-
-    private var missionSection: some View {
-        VStack(alignment: .leading, spacing: MokoLayout.Space.gapSection) {
-            HStack {
-                Text("Today's quest")
-                    .font(MokoFont.wordmark)
-                    .foregroundStyle(MokoColor.night)
-                Spacer()
-                Button("See all") {
-                    showQuestList = true
-                }
-                .font(MokoFont.bodyBold)
-                .foregroundStyle(MokoColor.sky)
-            }
-
-            missionCard
-                .padding(.horizontal, MokoLayout.Space.cardHorizontal)
-                .padding(.vertical, MokoLayout.Space.cardVertical)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .mokoFlatCard()
-        }
-    }
-
-    // MARK: - Growth
-
-    private var progressSection: some View {
-        VStack(alignment: .leading, spacing: MokoLayout.Space.gapSection) {
-            Text("Your patterns")
-                .font(MokoFont.wordmark)
-                .foregroundStyle(MokoColor.night)
-
-            // Insights card (opens the radar chart info sheet).
-            // A Button (not onTapGesture) so VoiceOver reads it as tappable.
-            Button {
-                showRadarInfo = true
-            } label: {
-                insightsCard
-            }
-            .buttonStyle(.plain)
-
-            Button {
-                showInsights = true
-            } label: {
-                HStack(spacing: 8) {
-                    Text("See your patterns")
-                    Image(systemName: "arrow.right")
-                        .accessibilityHidden(true)
-                }
-                .font(MokoFont.bodyBold)
-                .foregroundStyle(MokoColor.sky)
-            }
-            .buttonStyle(.plain)
-
-            // Calm Down card (pushes the Summary screen).
-            NavigationLink {
-                SummaryView()
-            } label: {
-                calmDownCard
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
-    /// Today's overall score (the average of all four parameters) next to a small radar chart.
-    private var insightsCard: some View {
-        progressCard {
-            ZStack(alignment: .topLeading) {
-                VStack(alignment: .leading, spacing: 0) {
-                    cardHeader(title: "Insights")
-
-                    Spacer(minLength: MokoLayout.Space.gapInner)
-
-                    insightsDelta
-
-                    Spacer(minLength: MokoLayout.Space.gapInner)
-
-                    metric(value: "\(Int(data.insights.overall.rounded()))", unit: "overall")
-                }
-
-                MokoRadarChart(scores: data.insights)
-                    .frame(width: MokoLayout.Size.radar, height: MokoLayout.Size.radar)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-                    .accessibilityHidden(true)
-            }
-        }
-    }
-
-    /// Change indicator between the last two debrief records.
-    /// Green + arrow-up if improved, brown + arrow-down if declined, gray prompt if < 2 records.
-    // A @ViewBuilder property lets the branches read like normal ifs.
-    @ViewBuilder
-    private var insightsDelta: some View {
-        let sorted = insights.sorted { $0.date < $1.date }
-
-        if sorted.count < 2 {
-            // Not enough data yet
-            Text("Try out one quest.")
-                .mokoText(MokoFont.Typeface.body)
-                .foregroundStyle(MokoColor.nightMuted.opacity(0.75))
-                .frame(maxWidth: .infinity, alignment: .leading)
-        } else {
-            let prev    = InsightsScores(records: [sorted[sorted.count - 2]])
-            let current = InsightsScores(records: [sorted[sorted.count - 1]])
-
-            if prev.overall > 0 {
-                let diff   = current.overall - prev.overall
-                let isUp   = diff >= 0
-                let symbol = isUp ? "arrow.up.right" : "arrow.down.right"
-                let color: Color = isUp ? MokoColor.sky : MokoColor.error
-
-                HStack(spacing: 4) {
-                    Image(systemName: symbol)
-                        .font(.system(size: 24, weight: .semibold))
-                    Text("\(abs(Int(diff.rounded())))")
-                        .font(.system(size: 30, weight: .bold))
-                }
-                .foregroundStyle(color)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                Text("Try out one quest.")
-                    .mokoText(MokoFont.Typeface.body)
-                    .foregroundStyle(MokoColor.nightMuted.opacity(0.75))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-    }
-
-    /// Today's relax minutes next to a bar chart of the last six days.
-    private var calmDownCard: some View {
-        progressCard {
-            ZStack(alignment: .topLeading) {
-                VStack(alignment: .leading, spacing: 0) {
-                    cardHeader(title: "Calm Down")
-
-                    Spacer(minLength: MokoLayout.Space.gapInner)
-
-                    calmDownLastExercise
-
-                    Spacer(minLength: MokoLayout.Space.gapInner)
-
-                    metric(value: "\(data.calmDownMinutes)", unit: "min")
-                }
-
-                MokoBarChart(values: data.calmDownBars)
-                    .frame(width: MokoLayout.Size.barChart.width, height: MokoLayout.Size.barChart.height)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                    .accessibilityHidden(true)
-            }
-        }
-    }
-
-    /// Most recent exercise name, or a nudge if nothing has been done yet.
-    private var calmDownLastExercise: some View {
-        let title = calmDowns.max(by: { $0.date < $1.date })?.exerciseTitle
-
-        return Text(title ?? "Try Relax")
-            .mokoText(MokoFont.Typeface.body)
-            .foregroundStyle(title != nil ? MokoColor.sky : MokoColor.nightMuted.opacity(0.75))
             .frame(maxWidth: .infinity, alignment: .leading)
-            .lineLimit(1)
+            .mokoCard(fill: MokoColor.surface, radius: 26)
+        }
+        .buttonStyle(MokoPressStyle())
+        .accessibilityHint("Opens your calm-down summary")
     }
 
-    /// Shared shell for the two growth cards: elevated surface, full height, 18/20 insets.
-    private func progressCard<Content: View>(
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        content()
-            .padding(.horizontal, MokoLayout.Space.cardHorizontal)
-            .padding(.vertical, MokoLayout.Space.cardVertical)
-            .frame(maxWidth: .infinity, minHeight: MokoLayout.Size.progressCard, alignment: .leading)
-            .mokoFlatCard()
+    private var lastCalmMinutes: Int? {
+        guard let last = calmDowns.max(by: { $0.date < $1.date }) else { return nil }
+        return max(1, Int((last.exerciseTime / 60).rounded()))
     }
 
-    /// Card title on the left, today's date and a chevron on the right.
-    private func cardHeader(title: String) -> some View {
-        HStack(alignment: .center, spacing: MokoLayout.Space.s2) {
-            Text(title)
-                .mokoText(MokoFont.Typeface.cardTitle)
+    private var calmDownSubtitle: String {
+        guard let last = calmDowns.max(by: { $0.date < $1.date }) else {
+            return "Try your first breathing session"
+        }
+
+        let calendar = Calendar.current
+        guard let weekStart = calendar.date(byAdding: .day, value: -6,
+                                           to: calendar.startOfDay(for: .now)) else {
+            return last.exerciseTitle
+        }
+
+        let count = calmDowns.filter { $0.date >= weekStart }.count
+        let sessions = count == 1 ? "1 session this week" : "\(count) sessions this week"
+        return "\(last.exerciseTitle) · \(sessions)"
+    }
+
+    // MARK: - Quote
+
+    private var quoteSection: some View {
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: "quote.opening")
+                .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(MokoColor.night)
+                .frame(width: 46, height: 46)
+                .background(MokoColor.sunshineTint, in: Circle())
+                .accessibilityHidden(true)
 
-            Spacer(minLength: 0)
+            Text(dailyQuote)
+                .mokoText(MokoFont.Typeface.body)
+                .foregroundStyle(MokoColor.night)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .mokoCard(fill: MokoColor.surface, radius: 26)
+    }
 
-            HStack(spacing: MokoLayout.Space.s1) {
-                Text(Date.now.formatted(.dateTime.month(.abbreviated).day()))
-                    .mokoText(MokoFont.Typeface.caption)
-                    .foregroundStyle(MokoColor.nightMuted.opacity(0.75))
+    /// A calm line from Moko. It changes once a day.
+    private var dailyQuote: String {
+        let quotes = [
+            "One small hello can brighten your whole day. — Moko",
+            "You do not have to be perfect to be kind. — Moko",
+            "A slow breath is still a step forward. — Moko",
+            "Every brave moment starts small. — Moko"
+        ]
+        let day = Calendar.current.ordinality(of: .day, in: .year, for: .now) ?? 1
+        return "\(quotes[day % quotes.count])"
+    }
 
-                Image(systemName: "chevron.right")
-                    .font(.system(size: MokoLayout.Glyph.disclosure, weight: .semibold))
-                    .foregroundStyle(MokoColor.nightMuted.opacity(0.75))
-                    .accessibilityHidden(true)
-            }
+    // MARK: - Footer
+
+    /// Adds the pinned button only when the caller supplied one.
+    @ViewBuilder
+    private var footerInset: some View {
+        if Footer.self != EmptyView.self {
+            footer
+                .padding(.horizontal, MokoLayout.Space.page)
+                .padding(.top, 10)
+                .padding(.bottom, 6)
+                .background(MokoColor.skyTint)
         }
     }
+}
 
-    /// A big number with a small unit after it, e.g. "12 min".
-    private func metric(value: String, unit: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: MokoLayout.Space.s1) {
-            Text(value)
-                .mokoText(MokoFont.Typeface.numeral)
-                .foregroundStyle(MokoColor.night)
-
-            Text(unit)
-                .mokoText(MokoFont.Typeface.unit)
-                .foregroundStyle(MokoColor.nightMuted.opacity(0.75))
-        }
+extension OverviewScaffold where Footer == EmptyView {
+    /// The resume and done states use the screen without a pinned button.
+    init(@ViewBuilder missionCard: () -> MissionCard) {
+        self.init(missionCard: missionCard, footer: { EmptyView() })
     }
 }
 
@@ -1228,7 +992,7 @@ struct OverviewDebriefDone: View {
                     .multilineTextAlignment(.center)
                     .padding(.top, 16)
 
-                Text("You've finished today's quests. Discover more interesting challenges in the quest library.")
+                Text("You've finished today's quests. Discover more interesting challenges in the Simulate tab.")
                     .mokoText(MokoFont.Typeface.body)
                     .foregroundStyle(MokoColor.nightMuted)
                     .lineSpacing(4)

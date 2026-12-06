@@ -476,6 +476,8 @@ struct QuestBrief: Equatable {
 /// Plain values the generator needs. Keeping it separate from the database object
 /// makes it easy to hand to a model prompt later.
 struct QuestBriefRequest {
+    /// Set for saved quests, so the briefing is written once and reused (QuestBriefStore).
+    var questID: UUID?
     var title: String
     var notes: String
     var category: QuestCategory
@@ -493,6 +495,10 @@ protocol QuestBriefGenerating {
 @MainActor
 final class AFMQuestBriefGenerator: QuestBriefGenerating {
     func brief(for request: QuestBriefRequest) async -> QuestBrief {
+        // Already written (daily missions save theirs when created): show the same briefing again.
+        if let id = request.questID, let saved = QuestBriefStore.load(for: id) {
+            return QuestBrief(scene: saved.scene, who: saved.who, goal: saved.goal)
+        }
         let input = CustomQuestInput(
             title: request.title,
             notes: request.notes,
@@ -502,6 +508,9 @@ final class AFMQuestBriefGenerator: QuestBriefGenerating {
         )
         // `_` ignores the second value (where the card came from), which we don't need here.
         let (card, _) = await QuestCardService.customCard(input)
+        if let id = request.questID {
+            QuestBriefStore.save(SavedQuestBrief(card), for: id)
+        }
         return QuestBrief(scene: card.scene, who: card.who, goal: card.goal)
     }
 }
@@ -617,6 +626,7 @@ struct QuestDetailScreen: View {
             // Only once: coming back from the debrief must not generate a new briefing.
             guard brief == nil else { return }
             let request = QuestBriefRequest(
+                questID: quest.id,
                 title: quest.title,
                 notes: quest.notes,
                 category: quest.category,
@@ -1186,13 +1196,13 @@ enum DebriefOutcome {
 
 /// The debrief's colours, all taken from the shared Moko theme.
 enum DebriefStyle {
-    static var screenBg: Color { MokoColor.surface }
+    static var screenBg: Color { MokoColor.skyTint }
     // Match the active theme's accent instead of a fixed purple.
     static var accent: Color { MokoColor.tangerine }
     static var title: Color { MokoColor.night }
     static var subtext: Color { MokoColor.nightMuted }
     static var soft: Color { MokoColor.skyTint }
-    static var border: Color { MokoColor.skyTint }
+    static var border: Color { MokoColor.night.opacity(0.08) }
     static var danger: Color { MokoColor.error }
 }
 
@@ -1237,6 +1247,11 @@ struct DebriefContext {
     var questNotes: String = ""
     /// User's first name, used to personalise the opening greeting. Empty string = no name available.
     var userName: String = ""
+    /// The briefing shown on the quest screen (QuestBriefStore), so the coach talks about the same thing.
+    var briefScene: String?
+    var briefWho: String?
+    var briefGoal: String?
+    var briefTemplateID: String?
 }
 
 /// A follow-up question and the parameter it is about.
@@ -1245,86 +1260,198 @@ struct DebriefQuestion {
     var focus: DebriefParameter
 }
 
-/// How much usable evidence one answer contains for a parameter.
-enum DebriefEvidenceLevel: String, Codable {
-    case missing
-    case partial
-    case clear
-
-    var weight: Double {
-        switch self {
-        case .missing: return 0
-        case .partial: return 0.6
-        case .clear: return 1
-        }
-    }
-}
-
-/// AFM labels unusual inputs separately from its accept/retry decision.
-enum DebriefInputCategory: String, Codable {
-    case substantive
-    case weak
-    case noEvidence
-    case gibberish
-    case offTopic
-    case joke
-    case oneWord
-    case otherLanguage
-    case emojiOnly
-    case pastedText
-    case transcriptionUnclear
-}
-
-/// AFM's coverage estimate is saved for calibration and never skips a follow-up.
-enum DebriefCoverage: String, Codable {
-    case needsMore
-    case sufficient
-}
-
-/// The coach's verdict on one accepted answer.
+/// The coach's verdict on one answer.
 struct DebriefGrade: Equatable {
-    /// How closely the answer relates to the question and mission, not a social-skill score.
+    /// How confident the answer came across, 0...100 (shown on every answer).
     var confidence: Int
-    /// The selected target's score; Courage, Clarity and Confidence remain separate measures.
+    /// Score for the parameter this answer was about, 0...100.
     var score: Int
+    /// One kind sentence about the answer, shown when the bubble is expanded.
     var note: String
+    /// The parameter this answer was about. nil for the opening story.
     var focus: DebriefParameter?
+    /// Extra scores the coach gave for other parameters in the same answer.
     var parameterScores: [DebriefParameter: Int] = [:]
-    var parameterEvidence: [DebriefParameter: DebriefEvidenceLevel] = [:]
-    var category: DebriefInputCategory = .substantive
-    var coverage: DebriefCoverage = .needsMore
+    /// True when the reply didn't answer the question (unclear, off topic, a question back).
+    /// It gets no confidence bar and no scores; the coach re-asks instead.
+    var isOffTrack = false
 }
 
-/// An unclear answer stays on the same question and never produces a grade.
-enum DebriefAssessment {
-    case accepted(DebriefGrade)
-    case retry(message: String, category: DebriefInputCategory)
-}
-
-/// The production coach always uses AFM. Errors reach the screen instead of triggering dummy content.
+/// Anything that can run a debrief. `AFMDebriefCoach` and `DummyDebriefCoach` both follow it.
+/// `transcript` is the chat so far as (coach question, user answer) pairs, oldest first.
 protocol DebriefCoaching {
-    func greeting(for context: DebriefContext) async throws -> String
-    func question(number: Int, context: DebriefContext, previousAnswers: [String],
-                  previousQuestions: [String], grades: [DebriefGrade]) async throws -> DebriefQuestion
-    func assess(answer: String, question: String, focus: DebriefParameter?, context: DebriefContext,
-                previousAnswers: [String]) async throws -> DebriefAssessment
-    func closing(for context: DebriefContext, answers: [String], grades: [DebriefGrade]) async throws -> String
+    func greeting(for context: DebriefContext) async -> String
+    /// number is 1...3. `grades` are the answers scored so far (their focuses show what was asked).
+    func question(number: Int, context: DebriefContext, transcript: [DebriefTurn],
+                  grades: [DebriefGrade]) async -> DebriefQuestion
+    /// focus is nil for the opening story. `transcript.last` holds this answer and its question.
+    func grade(answer: String, focus: DebriefParameter?, context: DebriefContext,
+               transcript: [DebriefTurn]) async -> DebriefGrade
+    /// Called once per question when a grade comes back `isOffTrack`: respond and re-ask.
+    func redirect(context: DebriefContext, transcript: [DebriefTurn]) async -> String
+    /// Warm, encouraging closing message providing closure at the end of the debrief.
+    func closing(for context: DebriefContext, transcript: [DebriefTurn], grades: [DebriefGrade]) async -> String
     func finalScores(from grades: [DebriefGrade], context: DebriefContext) -> [DebriefParameter: Int]
 }
 
 extension DebriefCoaching {
+    func closing(for context: DebriefContext, transcript: [DebriefTurn], grades: [DebriefGrade]) async -> String {
+        DebriefSession.closingMessage(for: context, answers: transcript.map(\.user), grades: grades)
+    }
+
+    func redirect(context: DebriefContext, transcript: [DebriefTurn]) async -> String {
+        let question = transcript.last.map { DebriefBrain.questionPart(of: $0.coach) } ?? "How did it go?"
+        return "Sorry, I didn't quite catch that. \(question)"
+    }
+
+    /// Default end-of-debrief scores, used by every coach that doesn't write its own:
+    /// 1. Keep the best score seen for each parameter.
+    /// 2. Courage falls back to the average confidence if no answer scored it.
+    /// 3. Anything still under 40 is lifted to a gentle 48–76, so no score feels harsh.
     func finalScores(from grades: [DebriefGrade], context: DebriefContext) -> [DebriefParameter: Int] {
-        DebriefScoring.finalScores(from: grades)
+        var scores: [DebriefParameter: Int] = [:]
+        for grade in grades {
+            if let focus = grade.focus {
+                scores[focus] = max(scores[focus] ?? 0, grade.score)
+            }
+            for (param, s) in grade.parameterScores {
+                scores[param] = max(scores[param] ?? 0, s)
+            }
+        }
+        let confidences = grades.map { $0.confidence }
+        let avgConf = confidences.isEmpty ? 68 : confidences.reduce(0, +) / confidences.count
+        if scores[.courage] == nil || scores[.courage] == 0 {
+            scores[.courage] = avgConf
+        }
+        for param in DebriefParameter.allCases {
+            let current = scores[param] ?? 0
+            if current < 40 {
+                scores[param] = max(48, min(avgConf, 76))
+            }
+        }
+        return scores
+    }
+}
+
+/// Fallback coach for phones without Apple Intelligence.
+/// Questions come from the Mission Bank; grades come from answer length and a few key words.
+struct DummyDebriefCoach: DebriefCoaching {
+    func greeting(for context: DebriefContext) async -> String {
+        DebriefBrain.opening(context: context.afmContext)
+    }
+
+    func question(number: Int, context: DebriefContext, transcript: [DebriefTurn],
+                  grades: [DebriefGrade]) async -> DebriefQuestion {
+        let template = context.afmContext.template
+        let previousAnswers = transcript.map(\.user)
+
+        // Dynamically choose unaddressed dimension based on previous answers (no fixed order)
+        let lowerAnswers = previousAnswers.joined(separator: " ").lowercased()
+        let hasPresence = ["looked", "noticed", "saw", "smiled", "nodded", "reaction"].contains { lowerAnswers.contains($0) }
+        let hasWarmth = ["thank", "glad", "happy", "shared", "friend", "kind"].contains { lowerAnswers.contains($0) }
+        let hasClarity = ["clear", "direct", "exactly", "told", "said"].contains { lowerAnswers.contains($0) }
+
+        let stat: DebriefParameter
+        if !hasPresence && number == 1 {
+            stat = .presence
+        } else if !hasWarmth && (number == 2 || (hasPresence && number == 1)) {
+            stat = .warmth
+        } else if !hasClarity {
+            stat = .clarity
+        } else {
+            stat = number == 1 ? .presence : (number == 2 ? .clarity : .warmth)
+        }
+
+        let q = template.followUps[stat.stat] ?? "What is one specific thing you did or noticed in that moment?"
+        return DebriefQuestion(text: q, focus: stat)
+    }
+
+    func grade(answer: String, focus: DebriefParameter?, context: DebriefContext,
+               transcript: [DebriefTurn]) async -> DebriefGrade {
+        let trimmed = answer.trimmingCharacters(in: .whitespacesAndNewlines)
+        let words = trimmed.split(separator: " ")
+        let wordCount = words.count
+
+        // Simple key-word checks.
+        let lower = trimmed.lowercased()
+        let hasActionVerb = ["said", "told", "asked", "went", "did", "decided", "started", "spoke"].contains { lower.contains($0) }
+        let hasDirectness = ["clear", "direct", "exactly", "honestly", "straight"].contains { lower.contains($0) }
+        let hasObservation = ["looked", "noticed", "saw", "smiled", "nodded", "listened", "reaction"].contains { lower.contains($0) }
+        let hasWarmthWords = ["thank", "glad", "happy", "shared", "appreciated", "friend", "kind"].contains { lower.contains($0) }
+        let hasAuthenticContent = ["my name", "yeah", "yes", "no", "first time", "busy", "meeting", "told", "said"].contains { lower.contains($0) }
+
+        // Content-based confidence: concise, genuine answers receive high confidence (82-96)
+        let confidence: Int
+        if wordCount < 3 {
+            confidence = Int.random(in: 42...55)
+        } else if hasAuthenticContent || hasActionVerb || wordCount >= 6 {
+            confidence = Int.random(in: 82...96)
+        } else {
+            confidence = Int.random(in: 65...78)
+        }
+
+        var score = max(60, min(94, 68 + (wordCount > 4 ? 10 : 4) + (hasActionVerb ? 8 : 0)))
+        let note: String
+        var paramScores: [DebriefParameter: Int] = [:]
+
+        switch focus {
+        case .presence:
+            if hasObservation {
+                score = min(96, score + 8)
+                note = "You tuned in to the room and noticed real details about their reaction."
+            } else {
+                note = "You stayed grounded in the moment instead of retreating inward."
+            }
+            paramScores[.presence] = score
+
+        case .clarity:
+            if hasDirectness || wordCount <= 25 {
+                score = min(96, score + 8)
+                note = "You communicated your thoughts concisely without circling around the point."
+            } else {
+                note = "You articulated what happened clearly, making your experience easy to follow."
+            }
+            paramScores[.clarity] = score
+
+        case .warmth:
+            if hasWarmthWords {
+                score = min(96, score + 8)
+                note = "You brought genuine openness and care to the interaction."
+            } else {
+                note = "You acknowledged the other person thoughtfully, creating space for connection."
+            }
+            paramScores[.warmth] = score
+
+        case .courage, .none:
+            let courageScore = max(62, min(95, score + (hasActionVerb ? 6 : 0)))
+            let clarityScore = max(60, min(94, score - (wordCount > 35 ? 4 : 0)))
+            if hasActionVerb {
+                note = "You stepped forward into the moment and took concrete action."
+            } else {
+                note = "You showed real willingness to lean into an uncomfortable situation."
+            }
+            paramScores[.courage] = courageScore
+            paramScores[.clarity] = clarityScore
+            score = courageScore
+        }
+
+        return DebriefGrade(
+            confidence: confidence,
+            score: score,
+            note: note,
+            focus: focus,
+            parameterScores: paramScores
+        )
     }
 }
 
 // MARK: - Conversation data
 
-/// One row in the chat: a coach bubble, a user bubble, or a follow-up header.
+/// One row in the chat: a coach bubble, a user bubble, or a "Question n of 3" header.
 struct DebriefMessage: Identifiable {
     enum Kind {
         case ai(String)
-        case user(text: String, grade: DebriefGrade?, isBeingGraded: Bool)
+        case user(text: String, grade: DebriefGrade?)
         case divider(question: Int)
     }
 
@@ -1347,8 +1474,7 @@ struct DebriefResult {
 @MainActor
 @Observable
 final class DebriefSession {
-    // Exactly three accepted follow-ups give every stat a chance to supply real evidence.
-    static let maxFollowUpCount = 3
+    static let followUpCount = 3
 
     var context: DebriefContext
     private let coach: any DebriefCoaching
@@ -1374,14 +1500,9 @@ final class DebriefSession {
 
     /// What the current question is about (nil for the opening story).
     var focus: DebriefParameter?
-    /// The exact AFM-written question the current answer must address.
-    private(set) var currentQuestion = ""
-    /// 0 = the opening story; 1...3 = the required adaptive follow-ups.
+    /// 0 = the opening story, 1...3 = follow-ups.
     var questionNumber = 0
     var result: DebriefResult?
-    // The real AFM error is shown in an alert instead of being hidden by dummy coaching.
-    private(set) var coachingError: String?
-    private var failedStep: FailedStep?
     /// XP and streak to show when the debrief finishes.
     var reward = QuestReward(xp: 0, streak: 0)
 
@@ -1392,6 +1513,8 @@ final class DebriefSession {
     // Everything said and scored so far (also saved in the draft).
     private var answers: [String] = []
     private var grades: [DebriefGrade] = []
+    // True after the coach re-asked the current question once; a second miss moves on.
+    private var redirectedThisQuestion = false
     // Guards so `start()` runs once, and knows whether we're resuming a saved draft.
     private var started = false
     private var isRestored = false
@@ -1400,18 +1523,10 @@ final class DebriefSession {
     /// What a restored debrief does before it accepts an answer again.
     private enum ResumeStep: Equatable {
         case none
+        /// Ask follow-up `number`; `divider` adds the "Question n of 3" header when the
+        /// saved conversation stopped before it.
         case ask(number: Int, divider: Bool)
-        case closing
     }
-
-    /// The exact AFM job to repeat after an availability or generation error.
-    private enum FailedStep {
-        case opening
-        case assessment(text: String, question: String, focus: DebriefParameter?, messageID: UUID?)
-        case question(number: Int)
-        case closing
-    }
-
     // Running background jobs. Kept so `cancelAll()` can stop them when the screen closes.
     private var recordingTask: Task<Void, Never>?
     private var flowTask: Task<Void, Never>?
@@ -1425,7 +1540,7 @@ final class DebriefSession {
 
     /// True when the user may send an answer right now.
     var canAnswer: Bool {
-        !messages.isEmpty && !currentQuestion.isEmpty && !isCoachTyping && !isGrading && !isComplete && failedStep == nil
+        !messages.isEmpty && !isCoachTyping && !isGrading && !isComplete
     }
 
     /// Recording time as "m:ss".
@@ -1435,11 +1550,12 @@ final class DebriefSession {
 
     // MARK: Start
 
-    /// Shows the AFM opening, or resumes the exact unfinished step.
+    /// Shows the first question (or picks up a saved draft). Safe to call more than once.
     func start() async {
         guard !started else { return }
         started = true
 
+        // A saved debrief continues mid-conversation: no greeting and no replay.
         if isRestored {
             switch resumeStep {
             case .none:
@@ -1451,48 +1567,45 @@ final class DebriefSession {
                     append(.divider(question: number))
                 }
                 await askQuestion(number: number)
-            case .closing:
-                resumeStep = .none
-                await closeDebrief()
             }
             return
         }
 
-        await performOpening()
-    }
-
-    /// Generates the opening with AFM. No canned greeting is used on failure.
-    private func performOpening() async {
+        // Let the coach generate its tailored opening question before displaying.
+        // The typing indicator shows briefly so there is no awkward text-swap glitch.
         isCoachTyping = true
-        failedStep = nil
-        coachingError = nil
-        do {
-            let text = try await coach.greeting(for: context)
-            guard !Task.isCancelled else { return }
-            currentQuestion = text
-            isCoachTyping = false
-            append(.ai(text))
-        } catch {
-            handle(error, failed: .opening)
-        }
+        let text = await coach.greeting(for: context)
+        guard !Task.isCancelled, answers.isEmpty else { return }
+        isCoachTyping = false
+        append(.ai(text))
     }
 
-    /// Repeats only the AFM job that failed, without duplicating a chat row.
-    func retry() async {
-        guard let step = failedStep else { return }
-        failedStep = nil
-        coachingError = nil
+    /// A warm, subtle, encouraging closure line tailored to what the user accomplished in this situation.
+    static func closingMessage(for context: DebriefContext, answers: [String], grades: [DebriefGrade]) -> String {
+        let name = context.userName.isEmpty ? "" : context.userName
+        let namePrefix = name.isEmpty ? "" : "\(name), "
+        let titleLower = context.questTitle.lowercased()
 
-        switch step {
-        case .opening:
-            await performOpening()
-        case .assessment(let text, let question, let focus, let messageID):
-            await assess(text, question: question, focus: focus, messageID: messageID)
-        case .question(let number):
-            await askQuestion(number: number)
-        case .closing:
-            await closeDebrief()
+        // Topic and situation specific encouraging closures with friendly send-offs
+        if titleLower.contains("name") || titleLower.contains("correct") {
+            return "\(namePrefix)standing your ground and correcting that in the moment takes real presence. Glad you spoke up, and I'll see you on the next mission!"
+        } else if titleLower.contains("decline") || titleLower.contains("say no") || titleLower.contains("extra work") {
+            return "\(namePrefix)setting a clear boundary like that is never easy, but you protected your time calmly. Really proud of how you handled that."
+        } else if titleLower.contains("meeting") || titleLower.contains("speak up") || titleLower.contains("presentation") {
+            return "\(namePrefix)putting your voice out there in the room took genuine courage. You showed up with clarity, and that's how confidence builds."
+        } else if titleLower.contains("coffee") || titleLower.contains("catch up") || titleLower.contains("friend") || context.category == .friends {
+            return "\(namePrefix)reaching out and staying present in that conversation was really special. Genuine connection takes warmth, and you brought that today."
+        } else if titleLower.contains("stranger") || titleLower.contains("introduce") || titleLower.contains("meet") {
+            return "\(namePrefix)breaking the ice from scratch takes initiative and courage. Glad you took that leap today — enjoy the rest of your day!"
+        } else if context.category == .work {
+            return "\(namePrefix)navigating that work moment with clear communication is a big win. You handled it with real composure today."
+        } else if context.category == .dating {
+            return "\(namePrefix)putting yourself out there authentically is what builds real connection. Really glad you showed up as yourself today."
+        } else if context.category == .family {
+            return "\(namePrefix)bringing patience and presence into a family conversation takes genuine maturity. That was a great step today."
         }
+
+        return "It's really nice that you stepped up and completed this today, \(name.isEmpty ? "friend" : name). Taking action like this is exactly how lasting confidence grows!"
     }
 
     // MARK: Voice (AVFoundation + Speech)
@@ -1581,141 +1694,116 @@ final class DebriefSession {
 
     // MARK: Answering
 
-    /// Adds an answer for AFM assessment. Only accepted answers enter scoring and coverage history.
+    /// The chat as (coach message, user reply) pairs, oldest first. Built from `messages`,
+    /// so it is the same after a saved draft is restored.
+    var chatTurns: [DebriefTurn] {
+        var turns: [DebriefTurn] = []
+        var lastCoach = ""
+        for message in messages {
+            switch message.kind {
+            case .ai(let text): lastCoach = text
+            case .user(let text, _): turns.append(DebriefTurn(coach: lastCoach, user: text))
+            case .divider: break
+            }
+        }
+        return turns
+    }
+
+    /// Adds the user's answer, scores it, then asks the next question (or finishes).
+    /// A reply that misses the question (unclear, off topic, a question back) gets one
+    /// friendly re-ask instead of being scored.
     func submit(_ rawText: String) {
         let text = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, canAnswer else { return }
 
-        let question = currentQuestion
         let answeredFocus = focus
-        append(.user(text: text, grade: nil, isBeingGraded: true))
+        append(.user(text: text, grade: nil))
         let messageID = messages.last?.id
+        isGrading = true
 
         flowTask = Task { [weak self] in
-            await self?.assess(text, question: question, focus: answeredFocus, messageID: messageID)
-        }
-    }
+            guard let self else { return }
 
-    /// Scores a useful answer or shows AFM's fresh clarification and waits on the same question.
-    private func assess(_ text: String, question: String, focus: DebriefParameter?, messageID: UUID?) async {
-        isGrading = true
-        isCoachTyping = true
-        failedStep = nil
-        coachingError = nil
-        markUser(messageID, isBeingGraded: true)
-
-        do {
-            let assessment = try await coach.assess(
-                answer: text,
-                question: question,
-                focus: focus,
-                context: context,
-                previousAnswers: answers
-            )
+            let grade = await self.coach.grade(answer: text, focus: answeredFocus,
+                                               context: self.context, transcript: self.chatTurns)
             guard !Task.isCancelled else { return }
 
-            switch assessment {
-            case .retry(let message, _):
-                // Rejected text is deliberately absent from answers, grades and future AFM context.
-                isGrading = false
-                isCoachTyping = false
-                markUser(messageID, isBeingGraded: false)
-                append(.ai(message))
-
-            case .accepted(let grade):
-                answers.append(text)
-                apply(grade, to: messageID)
-                isGrading = false
-                isCoachTyping = false
-
-                if questionNumber >= Self.maxFollowUpCount {
-                    await closeDebrief()
-                } else {
-                    questionNumber += 1
-                    append(.divider(question: questionNumber))
-                    await askQuestion(number: questionNumber)
-                }
+            if grade.isOffTrack && !self.redirectedThisQuestion {
+                // Not a real answer: show it without a score and ask the same question again.
+                self.redirectedThisQuestion = true
+                self.show(grade, on: messageID)
+                self.isGrading = false
+                self.isCoachTyping = true
+                let reply = await self.coach.redirect(context: self.context, transcript: self.chatTurns)
+                guard !Task.isCancelled else { return }
+                self.isCoachTyping = false
+                self.append(.ai(reply))
+                return
             }
-        } catch {
-            markUser(messageID, isBeingGraded: false)
-            handle(error, failed: .assessment(text: text, question: question, focus: focus, messageID: messageID))
+
+            self.answers.append(text)
+            self.apply(grade, to: messageID)
+            self.isGrading = false
+
+            if self.questionNumber < DebriefSession.followUpCount {
+                self.questionNumber += 1
+                self.redirectedThisQuestion = false
+                self.append(.divider(question: self.questionNumber))
+                await self.askQuestion(number: self.questionNumber)
+            } else {
+                // All follow-up questions answered — let the coach share a warm, encouraging closing message.
+                self.isCoachTyping = true
+                let closingMessage = await self.coach.closing(
+                    for: self.context,
+                    transcript: self.chatTurns,
+                    grades: self.grades
+                )
+                guard !Task.isCancelled else { return }
+                self.isCoachTyping = false
+                self.append(.ai(closingMessage))
+
+                // Short pause so the user can read the coach's encouraging words before the score panel appears.
+                try? await Task.sleep(for: .milliseconds(1400))
+                guard !Task.isCancelled else { return }
+                self.finish()
+            }
         }
     }
 
-    /// Asks AFM for a follow-up grounded in accepted answers and current evidence gaps.
+    /// Asks the coach for the follow-up `number` and remembers what it is about.
     private func askQuestion(number: Int) async {
         isCoachTyping = true
-        failedStep = nil
-        coachingError = nil
-        let previousQuestions = messages.compactMap { message -> String? in
-            if case .ai(let text) = message.kind { return text }
-            return nil
-        }
-
-        do {
-            let next = try await coach.question(
-                number: number,
-                context: context,
-                previousAnswers: answers,
-                previousQuestions: previousQuestions,
-                grades: grades
-            )
-            guard !Task.isCancelled else { return }
-            isCoachTyping = false
-            focus = next.focus
-            currentQuestion = next.text
-            append(.ai(next.text))
-        } catch {
-            handle(error, failed: .question(number: number))
-        }
+        let next = await coach.question(
+            number: number,
+            context: context,
+            transcript: chatTurns,
+            grades: grades
+        )
+        guard !Task.isCancelled else { return }
+        isCoachTyping = false
+        focus = next.focus
+        append(.ai(next.text))
     }
 
-    /// Generates AFM's closing before revealing the evidence-weighted scores.
-    private func closeDebrief() async {
-        isCoachTyping = true
-        failedStep = nil
-        coachingError = nil
-        do {
-            let closingMessage = try await coach.closing(for: context, answers: answers, grades: grades)
-            guard !Task.isCancelled else { return }
-            isCoachTyping = false
-            append(.ai(closingMessage))
-            finish()
-        } catch {
-            handle(error, failed: .closing)
-        }
-    }
-
-    /// Saves a grade and stops the matching bubble's grading spinner.
-    private func apply(_ grade: DebriefGrade, to id: UUID?) {
-        grades.append(grade)
-        guard let id, let index = messages.firstIndex(where: { $0.id == id }) else {
-            persist()
-            return
-        }
-        if case .user(let text, _, _) = messages[index].kind {
-            withAnimation(.easeOut(duration: 0.4)) {
-                messages[index].kind = .user(text: text, grade: grade, isBeingGraded: false)
-            }
-        }
+    /// Shows a grade on its answer bubble without counting it (used for off-track replies).
+    private func show(_ grade: DebriefGrade, on id: UUID?) {
+        guard let id, let index = messages.firstIndex(where: { $0.id == id }),
+              case .user(let text, _) = messages[index].kind else { return }
+        messages[index].kind = .user(text: text, grade: grade)
         persist()
     }
 
-    /// Pending and rejected answers look different: rejected answers have no endless spinner.
-    private func markUser(_ id: UUID?, isBeingGraded: Bool) {
-        guard let id, let index = messages.firstIndex(where: { $0.id == id }),
-              case .user(let text, let grade, _) = messages[index].kind else { return }
-        messages[index].kind = .user(text: text, grade: grade, isBeingGraded: isBeingGraded)
-    }
+    /// Saves the grade and shows it on the answer bubble with the matching `id`.
+    private func apply(_ grade: DebriefGrade, to id: UUID?) {
+        grades.append(grade)
+        persist()
 
-    /// Surfaces the real AFM problem and remembers exactly how to retry it.
-    private func handle(_ error: Error, failed step: FailedStep) {
-        if error is CancellationError { return }
-        isGrading = false
-        isCoachTyping = false
-        failedStep = step
-        coachingError = error.localizedDescription
-        Logger.afm.error("Debrief AFM step failed: \(error.localizedDescription, privacy: .public)")
+        guard let id, let index = messages.firstIndex(where: { $0.id == id }) else { return }
+        if case .user(let text, _) = messages[index].kind {
+            withAnimation(.easeOut(duration: 0.4)) {
+                messages[index].kind = .user(text: text, grade: grade)
+            }
+        }
     }
 
     /// Works out the final scores and shows the "Debrief Complete" panel.
@@ -1763,7 +1851,7 @@ final class DebriefSession {
             case .coach:
                 return DebriefMessage(kind: .ai(stored.text))
             case .user:
-                return DebriefMessage(kind: .user(text: stored.text, grade: stored.grade?.restored, isBeingGraded: false))
+                return DebriefMessage(kind: .user(text: stored.text, grade: stored.grade?.restored))
             case .divider:
                 return DebriefMessage(kind: .divider(question: stored.question))
             }
@@ -1772,32 +1860,23 @@ final class DebriefSession {
         grades = draft.grades.map { $0.restored }
         questionNumber = draft.questionNumber
         focus = draft.focus.flatMap(DebriefParameter.init(rawValue:))
-        currentQuestion = draft.currentQuestion ?? messages.compactMap({ message -> String? in
-            if case .ai(let text) = message.kind { return text }
-            return nil
-        }).last ?? ""
 
         isRestored = true
 
-        // Drafts from the old fixed-flow version used four answers as their completion marker.
-        let completedLegacyDraft = draft.isComplete == nil && answers.count > 3
-        if draft.isComplete == true || completedLegacyDraft {
+        if answers.count > DebriefSession.followUpCount {
+            // Every answer was in before the debrief was left: show the scores.
             finish()
         } else if let last = messages.last {
             switch last.kind {
             case .divider:
+                // The coach was still thinking about this follow-up.
                 resumeStep = .ask(number: questionNumber, divider: false)
-            case .user(_, let grade, _):
-                guard grade != nil else {
-                    // An interrupted or rejected answer can be replaced on the same question.
-                    resumeStep = .none
-                    return
-                }
-                if questionNumber >= Self.maxFollowUpCount {
-                    resumeStep = .closing
-                } else {
-                    resumeStep = .ask(number: questionNumber + 1, divider: true)
-                }
+            case .user(_, let grade) where grade?.isOffTrack == true:
+                // An unscored reply was left before Moko re-asked: the user can simply answer again.
+                resumeStep = .none
+            case .user:
+                // The answer landed but its follow-up never started.
+                resumeStep = .ask(number: questionNumber + 1, divider: true)
             case .ai:
                 resumeStep = .none
             }
@@ -1817,7 +1896,7 @@ final class DebriefSession {
                 switch message.kind {
                 case .ai(let text):
                     return DebriefDraft.Message(role: .coach, text: text)
-                case .user(let text, let grade, _):
+                case .user(let text, let grade):
                     return DebriefDraft.Message(
                         role: .user,
                         text: text,
@@ -1830,9 +1909,7 @@ final class DebriefSession {
             answers: answers,
             grades: grades.map { DebriefDraft.Grade($0) },
             questionNumber: questionNumber,
-            focus: focus?.rawValue,
-            currentQuestion: currentQuestion,
-            isComplete: isComplete
+            focus: focus?.rawValue
         )
     }
 }
@@ -1860,12 +1937,9 @@ struct QuestDebriefScreen: View {
     // True while the keyboard is up for the answer box.
     @FocusState private var isTyping: Bool
 
-    // SwiftUI only: this is how the user leaves the app to Settings.
-    @Environment(\.openURL) private var openURL
-
-    /// The production debrief has one coach: AFM. Failures are retried explicitly.
+    /// The real coach when Apple Intelligence is available, otherwise the simple fallback.
     private static func defaultCoach() -> any DebriefCoaching {
-        AFMDebriefCoach()
+        AFM.isAvailable ? AFMDebriefCoach() : DummyDebriefCoach()
     }
 
     /// For previews: a debrief without a saved quest.
@@ -1883,13 +1957,19 @@ struct QuestDebriefScreen: View {
          onExit: @escaping (DebriefOutcome) -> Void) {
         self.quest = quest
 
+        // The briefing the quest screen showed, so the coach debriefs the same situation.
+        let brief = QuestBriefStore.load(for: quest.id)
         let session = DebriefSession(
             context: DebriefContext(
                 questTitle: quest.title,
                 category: quest.category,
                 intensity: quest.intensity,
-                questNotes: quest.notes
+                questNotes: quest.notes,
                 // userName is filled in by `.task` once profiles load
+                briefScene: brief?.scene,
+                briefWho: brief?.who,
+                briefGoal: brief?.goal,
+                briefTemplateID: brief?.templateID
             ),
             coach: coach ?? Self.defaultCoach()
         )
@@ -1979,21 +2059,11 @@ struct QuestDebriefScreen: View {
         .sensoryFeedback(.impact(weight: .light), trigger: session.messages.count)
         .sensoryFeedback(.impact(weight: .medium), trigger: session.isRecording)
         .sensoryFeedback(.success, trigger: session.isComplete)
-        // AFM errors stay visible and retry the exact failed step instead of using dummy coaching.
-        .alert("Coach Unavailable", isPresented: Binding(
-            get: { session.coachingError != nil },
-            set: { _ in }
-        )) {
-            Button("Try Again") {
-                Task { await session.retry() }
-            }
-        } message: {
-            Text(session.coachingError ?? AFM.availabilityDescription)
-        }
         .alert("Microphone & Speech Access Needed", isPresented: $showMicSettingsAlert) {
             Button("Open Settings") {
-                // Deep link into this app's Settings page.
-                if let url = URL(string: "app-settings:") { openURL(url) }
+                if let settingsURL = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(settingsURL)
+                }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -2056,19 +2126,7 @@ struct QuestDebriefScreen: View {
             session.result = updated
         }
 
-        // Insights are refreshed only from measured values, never invented 55-point baselines.
-        if let courage = result.scores[.courage], let clarity = result.scores[.clarity],
-           let presence = result.scores[.presence], let warmth = result.scores[.warmth] {
-            let scores = InsightsScores(
-                clarity: Double(clarity),
-                courage: Double(courage),
-                presence: Double(presence),
-                warmth: Double(warmth)
-            )
-            Task { @MainActor in
-                await DynamicParameterAnalysisStore.shared.refreshAnalysisIfNeeded(scores: scores, recentObservations: [quest.title])
-            }
-        }
+        // Insights rewrites its analysis on its own next time it shows: the debrief's notes were saved as it ran.
     }
 
     /// Leaves the debrief, keeping the conversation for "Finish Later" and dropping it when
@@ -2108,10 +2166,12 @@ struct QuestDebriefScreen: View {
             // Show one white completion card when the debrief is complete.
             if session.isComplete, let result = session.result {
                 ScoreReveal(
-                    scores: Dictionary(uniqueKeysWithValues: result.scores.compactMap { parameter, score -> (StatParameter, Int)? in
-                        guard let stat = StatParameter(rawValue: parameter.rawValue.lowercased()) else { return nil }
-                        return (stat, score)
-                    }),
+                    scores: [
+                        .courage: result.scores[.courage] ?? 0,
+                        .clarity: result.scores[.clarity] ?? 0,
+                        .presence: result.scores[.presence] ?? 0,
+                        .warmth: result.scores[.warmth] ?? 0
+                    ],
                     // The old green panel used a fixed +8; keep the same comparison line.
                     comparison: 8,
                     xp: result.xp,
@@ -2145,10 +2205,10 @@ struct QuestDebriefScreen: View {
         switch message.kind {
         case .ai(let text):
             DebriefCoachBubble(text: text)
-        case .user(let text, let grade, let isBeingGraded):
-            DebriefUserBubble(text: text, grade: grade, isBeingGraded: isBeingGraded)
+        case .user(let text, let grade):
+            DebriefUserBubble(text: text, grade: grade)
         case .divider(let number):
-            DebriefQuestionHeader(number: number)
+            DebriefQuestionHeader(number: number, total: DebriefSession.followUpCount)
         }
     }
 
@@ -2170,7 +2230,14 @@ struct QuestDebriefScreen: View {
             .padding(.horizontal, MokoLayout.Space.page)
             .padding(.top, 10)
             .padding(.bottom, 8)
-            .background(DebriefStyle.screenBg.ignoresSafeArea())
+            .background(
+                LinearGradient(
+                    colors: [DebriefStyle.screenBg.opacity(0), DebriefStyle.screenBg],
+                    startPoint: .top,
+                    endPoint: .center
+                )
+                .ignoresSafeArea()
+            )
             .animation(.spring(response: 0.5, dampingFraction: 0.85), value: session.isRecording)
         }
     }
@@ -2272,7 +2339,7 @@ struct QuestDebriefScreen: View {
         isTyping = false
         Task {
             // --- Step 1: microphone permission ---
-            let micPermission = AVAudioApplication.shared.recordPermission
+            let micPermission = AVAudioSession.sharedInstance().recordPermission
             let micGranted: Bool
             switch micPermission {
             case .granted:
@@ -2386,7 +2453,6 @@ struct DebriefCoachBubble: View {
 struct DebriefUserBubble: View {
     let text: String
     let grade: DebriefGrade?
-    let isBeingGraded: Bool
 
     // True when the user has tapped to see the coach's note.
     @State private var expanded = false
@@ -2408,11 +2474,14 @@ struct DebriefUserBubble: View {
                     .padding(.horizontal, 18)
                     .padding(.vertical, 15)
 
-                Rectangle()
-                    .fill(DebriefStyle.border)
-                    .frame(height: 1)
+                // An off-track reply ("what do you mean?") isn't scored, so it has no confidence bar.
+                if grade?.isOffTrack != true {
+                    Rectangle()
+                        .fill(DebriefStyle.border)
+                        .frame(height: 1)
 
-                footer
+                    footer
+                }
 
                 if expanded, let grade {
                     details(grade)
@@ -2423,7 +2492,6 @@ struct DebriefUserBubble: View {
         }
         // `initial: true` also runs this once when the bubble first appears.
         .onChange(of: grade, initial: true) { _, _ in syncMeter() }
-        .onChange(of: isBeingGraded) { _, _ in syncMeter() }
     }
 
     /// Fills the bar to the grade's confidence, or marks it as waiting.
@@ -2434,8 +2502,7 @@ struct DebriefUserBubble: View {
                 meter = Double(grade.confidence) / 100
             }
         } else {
-            waiting = isBeingGraded
-            meter = 0
+            waiting = true
         }
     }
 
@@ -2459,12 +2526,8 @@ struct DebriefUserBubble: View {
                         .mokoText(MokoFont.Typeface.slider)
                         .foregroundStyle(DebriefStyle.accent)
                         .monospacedDigit()
-                } else if isBeingGraded {
-                    MokoInlineLoader(size: 18)
                 } else {
-                    Text("Not scored")
-                        .mokoText(MokoFont.Typeface.caption)
-                        .foregroundStyle(DebriefStyle.subtext)
+                    MokoInlineLoader(size: 18)
                 }
 
                 Image(systemName: "chevron.down")
@@ -2478,7 +2541,7 @@ struct DebriefUserBubble: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(grade.map { "Confidence \($0.confidence). Tap for details." } ?? (isBeingGraded ? "Grading" : "Not scored; clarification requested"))
+        .accessibilityLabel(grade.map { "Confidence \($0.confidence). Tap for details." } ?? "Grading")
     }
 
     private var meterBar: some View {
@@ -2487,7 +2550,13 @@ struct DebriefUserBubble: View {
                 Capsule().fill(DebriefStyle.soft.opacity(0.9))
 
                 Capsule()
-                    .fill(DebriefStyle.accent)
+                    .fill(
+                        LinearGradient(
+                            colors: [DebriefStyle.soft, DebriefStyle.accent],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
                     .frame(width: max(6, geo.size.width * meter))
                     .opacity(waiting ? 0.35 : 1)
             }
@@ -2505,7 +2574,8 @@ struct DebriefUserBubble: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: 8) {
-                if let focus = grade.focus {
+                // Score 0 means this reply showed nothing about that skill, so there is no chip to show.
+                if let focus = grade.focus, grade.score > 0 {
                     HStack(spacing: 6) {
                         Image(systemName: focus.symbol)
                             .font(.system(size: 11, weight: .semibold))
@@ -2533,9 +2603,10 @@ struct DebriefUserBubble: View {
     }
 }
 
-/// A follow-up number within the required three-question sequence.
+/// "Follow-up questions … Question 2 of 3" row between questions.
 struct DebriefQuestionHeader: View {
     let number: Int
+    let total: Int
 
     var body: some View {
         HStack {
@@ -2545,7 +2616,7 @@ struct DebriefQuestionHeader: View {
 
             Spacer()
 
-            Text("Question \(number) of \(DebriefSession.maxFollowUpCount)")
+            Text("Question \(number) of \(total)")
                 .mokoText(MokoFont.Typeface.caption)
                 .foregroundStyle(DebriefStyle.title)
                 .padding(.horizontal, 12)
@@ -2646,9 +2717,16 @@ struct DebriefOrb: View {
             DebriefDottedRing(count: 18, radius: 47, color: MokoColor.sky)
                 .rotationEffect(.degrees(spin ? -360 : 0))
 
-            // A flat sky tint grows slightly with the user's voice.
+            // Glow that follows the voice
             Circle()
-                .fill(MokoColor.skyTint)
+                .fill(
+                    RadialGradient(
+                        colors: [DebriefStyle.accent.opacity(0.35), DebriefStyle.accent.opacity(0)],
+                        center: .center,
+                        startRadius: 8,
+                        endRadius: 62
+                    )
+                )
                 .frame(width: 124, height: 124)
                 .scaleEffect(1 + 0.22 * level)
                 .animation(.easeOut(duration: 0.12), value: level)
@@ -2661,9 +2739,23 @@ struct DebriefOrb: View {
 
             // Core
             Circle()
-                .fill(DebriefStyle.accent)
+                .fill(
+                    LinearGradient(
+                        colors: [MokoColor.sky, DebriefStyle.accent],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
                 .frame(width: 58, height: 58)
-                .overlay(Circle().stroke(MokoColor.night, lineWidth: 2).padding(7))
+                .overlay(Circle().stroke(Color.white.opacity(0.4), lineWidth: 2).padding(7))
+                .overlay(
+                    Circle()
+                        .fill(Color.white.opacity(0.85))
+                        .frame(width: 10, height: 10)
+                        .blur(radius: 1)
+                        .offset(x: -11, y: -12)
+                )
+                .shadow(color: DebriefStyle.accent.opacity(0.35), radius: 12, x: 0, y: 6)
                 .scaleEffect(1 + 0.08 * level)
                 .animation(.easeOut(duration: 0.12), value: level)
         }
@@ -2732,20 +2824,21 @@ struct DebriefLeaveSheet: View {
                 }
             }
 
-            // A sunshine pill warns that unsent text would be lost.
+            // Orange warning pill: something unsent would be lost.
             if let unsentText {
                 HStack(spacing: 8) {
                     Circle()
-                        .fill(MokoColor.sunshine)
+                        .fill(Color(red: 232/255, green: 120/255, blue: 60/255))
                         .frame(width: 6, height: 6)
 
                     Text(unsentText)
                         .mokoText(MokoFont.Typeface.caption)
-                        .foregroundStyle(MokoColor.night)
+                        .foregroundStyle(Color(red: 170/255, green: 90/255, blue: 40/255))
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: 32)
-                .background(Capsule().fill(MokoColor.sunshineTint))
+                .background(Capsule().fill(Color(red: 253/255, green: 241/255, blue: 228/255)))
+                .overlay(Capsule().stroke(Color(red: 248/255, green: 222/255, blue: 196/255), lineWidth: 1))
             }
 
             VStack(spacing: 10) {

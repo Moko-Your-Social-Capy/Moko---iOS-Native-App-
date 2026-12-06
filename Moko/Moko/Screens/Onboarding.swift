@@ -3015,7 +3015,10 @@ struct OnboardingFlowView: View {
         isBusy = true
         hapticTick += 1
 
-        answers[questions[index].id] = answer
+        // Keep an explicit finished copy so the last swipe cannot be lost during redraw.
+        var completedAnswers = answers
+        completedAnswers[questions[index].id] = answer
+        answers = completedAnswers
         let direction: CGFloat = answer == .yes ? 1 : -1
 
         // 1. Fly the card off screen in the swipe direction.
@@ -3026,7 +3029,7 @@ struct OnboardingFlowView: View {
             try? await Task.sleep(for: .seconds(exitDuration))
 
             guard index + 1 < questions.count else {
-                onFinish(answers)
+                onFinish(completedAnswers)
                 // If this view stays on screen (e.g. it was pushed), quietly bring the last card back.
                 try? await Task.sleep(for: .milliseconds(600))
                 withoutAnimation { dragX = 0 }
@@ -3899,7 +3902,7 @@ enum OnboardingReflectionError: Error, LocalizedError, Equatable {
 enum OnboardingReflectionService {
     /// Total number of onboarding reflection questions.
     static let questionCount = 8
-    static let currentVersion = 3
+    static let currentVersion = 4
 
     /// Storage key in UserDefaults. Survives app launches without requiring database migration.
     private static let storageKey = "moko.onboarding.reflectionResult"
@@ -3992,7 +3995,11 @@ enum OnboardingReflectionService {
             logger.error("Saved onboarding reflection results could not be decoded.")
             return nil
         }
-        guard savedResult.version < currentVersion else { return savedResult }
+        // Rebuild an old or empty summary so each section always has two cards.
+        let needsMigration = savedResult.version < currentVersion
+            || savedResult.strengthCategoryIDs.count != 2
+            || savedResult.developmentCategoryIDs.count != 2
+        guard needsMigration else { return savedResult }
 
         let answers = savedResult.answers.mapValues { $0 ? OnboardingAnswer.yes : .no }
         do {

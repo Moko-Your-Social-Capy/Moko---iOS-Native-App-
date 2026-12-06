@@ -258,6 +258,10 @@ struct OnboardingIntroView: View {
     var onLetsBegin: () -> Void = {}
     /// Opens the sign-in screen for returning users.
     var onLogIn: () -> Void = {}
+    /// Opens the account form for a new person.
+    var onSignUp: () -> Void = {}
+    /// Explains the app before someone starts onboarding.
+    var onWhatMokoDoes: () -> Void = {}
 
     // True once the screen has faded in.
     @State private var hasAppeared = false
@@ -345,9 +349,21 @@ struct OnboardingIntroView: View {
             }
 
             Button(action: onLogIn) {
-                Text("Already have an account")
+                Text("Sign in")
                     .font(MokoFont.bodyBold)
                     .foregroundStyle(MokoColor.sky)
+            }
+
+            Button(action: onSignUp) {
+                Text("Create an account")
+                    .font(MokoFont.bodyBold)
+                    .foregroundStyle(MokoColor.sky)
+            }
+
+            Button(action: onWhatMokoDoes) {
+                Text("What Moko does")
+                    .font(MokoFont.bodyMD)
+                    .foregroundStyle(brown.opacity(0.8))
             }
         }
         .sensoryFeedback(.impact(weight: .medium), trigger: tapTick)

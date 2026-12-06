@@ -56,7 +56,7 @@ struct OnboardingReflectionServiceTests {
             selectedCategoryIDs: [],
             strengthCategoryIDs: [],
             developmentCategoryIDs: [],
-            version: 2
+            version: 3
         )
         OnboardingReflectionService.saveResult(legacy)
         defer { OnboardingReflectionService.clear() }

@@ -13,8 +13,12 @@ struct MokoApp: App {
 
     var body: some Scene {
         WindowGroup {
-            AppRootView()
-               
+            // Temporary preview switch used while checking the new voice practice.
+            if ProcessInfo.processInfo.arguments.contains("-previewPractice") {
+                SimulationScreen(questTitle: "Coffee with Arjun")
+            } else {
+                AppRootView()
+            }
         }
         // SwiftData is Apple's storage. It saves these types on the phone
         // and shares them with every screen through the environment.

@@ -2236,6 +2236,8 @@ struct ProfileOverViewDeleteFinalConfirmation: View {
             // 3. Clear the small things saved outside SwiftData (drafts and settings).
             PendingDebriefStore.clear()
             DebriefDraftStore.clearAll()
+            // Briefings are stored outside SwiftData too; remove them with the account.
+            QuestBriefStore.clearAll()
             CurrentUser.reset()
             ["userName", "userAge", "moko.selectedCostumeLevel", "notifyDaily", "notifyStreak", "notifyQuests", "notifyCooldown"]
                 .forEach(UserDefaults.standard.removeObject(forKey:))
