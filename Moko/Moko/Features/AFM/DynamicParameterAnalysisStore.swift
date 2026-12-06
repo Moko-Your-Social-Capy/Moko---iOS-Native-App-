@@ -25,6 +25,11 @@ final class DynamicParameterAnalysisStore {
     private let defaults = UserDefaults.standard
     private let keyPrefix = "moko.dynamic.analysis."
     private let lastHashKey = "moko.dynamic.analysis.lastHash"
+    private let observationsKey = "moko.dynamic.analysis.observations"
+
+    /// What the user did in recent debriefs (newest last), tagged with the skills each one showed,
+    /// as "courage,clarity|Said no in two sentences." The write-up only mentions an event under its own skill.
+    private(set) var recentObservations: [String] = []
 
     init() {
         loadFromCache()
@@ -38,6 +43,16 @@ final class DynamicParameterAnalysisStore {
             }
         }
         lastAnalyzedScoreHash = defaults.string(forKey: lastHashKey) ?? ""
+        recentObservations = defaults.stringArray(forKey: observationsKey) ?? []
+    }
+
+    /// Keeps one short note about what the user did in a debrief and the skills it showed (last 8 kept).
+    func remember(_ observation: String, skills: [Stat]) {
+        let trimmed = observation.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !skills.isEmpty else { return }
+        let entry = skills.map(\.rawValue).joined(separator: ",") + "|" + trimmed
+        recentObservations = Array((recentObservations + [entry]).suffix(8))
+        defaults.set(recentObservations, forKey: observationsKey)
     }
 
     /// Returns the AFM-generated analysis for a stat, or a dynamic score-tailored fallback.
@@ -49,13 +64,14 @@ final class DynamicParameterAnalysisStore {
     }
 
     /// Refreshes the AFM parameter analyses if scores have changed or no analysis exists yet.
-    func refreshAnalysisIfNeeded(scores: InsightsScores, recentObservations: [String] = []) async {
+    func refreshAnalysisIfNeeded(scores: InsightsScores) async {
         let roundedCourage = Int(scores.courage.rounded())
         let roundedClarity = Int(scores.clarity.rounded())
         let roundedPresence = Int(scores.presence.rounded())
         let roundedWarmth = Int(scores.warmth.rounded())
 
-        let currentHash = "\(roundedCourage)-\(roundedClarity)-\(roundedPresence)-\(roundedWarmth)"
+        // A new debrief note also counts as a change, so the write-up can mention it.
+        let currentHash = "\(roundedCourage)-\(roundedClarity)-\(roundedPresence)-\(roundedWarmth)-\(recentObservations.last ?? "")"
         guard currentHash != lastAnalyzedScoreHash || cachedAnalysis.count < 4 else { return }
 
         guard AFM.isAvailable else {
@@ -75,7 +91,9 @@ final class DynamicParameterAnalysisStore {
                     warmth: scores.warmth,
                     recentHighlights: recentObservations
                 ),
-                temperature: 0.4
+                temperature: 0.4,
+                // Nobody is waiting on this card, so a live debrief goes first.
+                priority: .background
             )
 
             let cText = report.courageAnalysis.trimmingCharacters(in: .whitespacesAndNewlines)

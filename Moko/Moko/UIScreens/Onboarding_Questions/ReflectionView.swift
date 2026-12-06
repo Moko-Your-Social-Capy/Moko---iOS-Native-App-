@@ -116,7 +116,7 @@ extension ReflectionItem {
         "boundary_awareness": .init(
             id: "boundary_awareness",
             title: "Boundary Awareness",
-            icon: "shield.checkmark",
+            icon: "checkmark.shield",
             detail: "You hold healthy boundaries with clarity and respect, knowing that saying no when necessary preserves genuine relationships.",
             tint: RColor.green
         ),

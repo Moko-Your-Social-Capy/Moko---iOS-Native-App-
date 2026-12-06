@@ -319,15 +319,6 @@ struct BoxBreathingView: View {
         }
     }
 
-    // The shared completion screen with box-breathing-specific content.
-    // RelaxCompletionScreen plays the GPay sound automatically on appear.
-    private var completeContent: some View {
-        RelaxCompletionScreen(
-            exerciseTitle: "Box Breathing",
-            onContinue: onComplete
-        )
-    }
-
     // MARK: Clock
 
     /// Runs inside `.task(id: state)`. SwiftUI cancels it when `state` changes.

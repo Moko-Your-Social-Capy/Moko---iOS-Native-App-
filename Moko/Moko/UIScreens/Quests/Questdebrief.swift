@@ -23,7 +23,6 @@ import Observation
 import AVFoundation
 import Speech
 import OSLog
-import Lottie
 
 // MARK: - Where the user ends up
 
@@ -88,6 +87,11 @@ struct DebriefContext {
     var questNotes: String = ""
     /// User's first name, used to personalise the opening greeting. Empty string = no name available.
     var userName: String = ""
+    /// The briefing shown on the quest screen (QuestBriefStore), so the coach talks about the same thing.
+    var briefScene: String?
+    var briefWho: String?
+    var briefGoal: String?
+    var briefTemplateID: String?
 }
 
 /// A follow-up question and the parameter it is about.
@@ -108,23 +112,36 @@ struct DebriefGrade: Equatable {
     var focus: DebriefParameter?
     /// Extra scores the coach gave for other parameters in the same answer.
     var parameterScores: [DebriefParameter: Int] = [:]
+    /// True when the reply didn't answer the question (unclear, off topic, a question back).
+    /// It gets no confidence bar and no scores; the coach re-asks instead.
+    var isOffTrack = false
 }
 
 /// Anything that can run a debrief. `AFMDebriefCoach` and `DummyDebriefCoach` both follow it.
+/// `transcript` is the chat so far as (coach question, user answer) pairs, oldest first.
 protocol DebriefCoaching {
     func greeting(for context: DebriefContext) async -> String
-    /// number is 1...3.
-    func question(number: Int, context: DebriefContext, previousAnswers: [String]) async -> DebriefQuestion
-    /// focus is nil for the opening story.
-    func grade(answer: String, focus: DebriefParameter?, context: DebriefContext) async -> DebriefGrade
+    /// number is 1...3. `grades` are the answers scored so far (their focuses show what was asked).
+    func question(number: Int, context: DebriefContext, transcript: [DebriefTurn],
+                  grades: [DebriefGrade]) async -> DebriefQuestion
+    /// focus is nil for the opening story. `transcript.last` holds this answer and its question.
+    func grade(answer: String, focus: DebriefParameter?, context: DebriefContext,
+               transcript: [DebriefTurn]) async -> DebriefGrade
+    /// Called once per question when a grade comes back `isOffTrack`: respond and re-ask.
+    func redirect(context: DebriefContext, transcript: [DebriefTurn]) async -> String
     /// Warm, encouraging closing message providing closure at the end of the debrief.
-    func closing(for context: DebriefContext, answers: [String], grades: [DebriefGrade]) async -> String
+    func closing(for context: DebriefContext, transcript: [DebriefTurn], grades: [DebriefGrade]) async -> String
     func finalScores(from grades: [DebriefGrade], context: DebriefContext) -> [DebriefParameter: Int]
 }
 
 extension DebriefCoaching {
-    func closing(for context: DebriefContext, answers: [String], grades: [DebriefGrade]) async -> String {
-        DebriefSession.closingMessage(for: context, answers: answers, grades: grades)
+    func closing(for context: DebriefContext, transcript: [DebriefTurn], grades: [DebriefGrade]) async -> String {
+        DebriefSession.closingMessage(for: context, answers: transcript.map(\.user), grades: grades)
+    }
+
+    func redirect(context: DebriefContext, transcript: [DebriefTurn]) async -> String {
+        let question = transcript.last.map { DebriefBrain.questionPart(of: $0.coach) } ?? "How did it go?"
+        return "Sorry, I didn't quite catch that. \(question)"
     }
 
     /// Default end-of-debrief scores, used by every coach that doesn't write its own:
@@ -160,12 +177,13 @@ extension DebriefCoaching {
 /// Questions come from the Mission Bank; grades come from answer length and a few key words.
 struct DummyDebriefCoach: DebriefCoaching {
     func greeting(for context: DebriefContext) async -> String {
-        DebriefSession.openingGreeting(for: context)
+        DebriefBrain.opening(context: context.afmContext)
     }
 
-    func question(number: Int, context: DebriefContext, previousAnswers: [String]) async -> DebriefQuestion {
-        let bankTemplates = MissionBank.templates(in: context.category)
-        let template = bankTemplates.first ?? MissionBank.all[0]
+    func question(number: Int, context: DebriefContext, transcript: [DebriefTurn],
+                  grades: [DebriefGrade]) async -> DebriefQuestion {
+        let template = context.afmContext.template
+        let previousAnswers = transcript.map(\.user)
 
         // Dynamically choose unaddressed dimension based on previous answers (no fixed order)
         let lowerAnswers = previousAnswers.joined(separator: " ").lowercased()
@@ -188,7 +206,8 @@ struct DummyDebriefCoach: DebriefCoaching {
         return DebriefQuestion(text: q, focus: stat)
     }
 
-    func grade(answer: String, focus: DebriefParameter?, context: DebriefContext) async -> DebriefGrade {
+    func grade(answer: String, focus: DebriefParameter?, context: DebriefContext,
+               transcript: [DebriefTurn]) async -> DebriefGrade {
         let trimmed = answer.trimmingCharacters(in: .whitespacesAndNewlines)
         let words = trimmed.split(separator: " ")
         let wordCount = words.count
@@ -334,6 +353,8 @@ final class DebriefSession {
     // Everything said and scored so far (also saved in the draft).
     private var answers: [String] = []
     private var grades: [DebriefGrade] = []
+    // True after the coach re-asked the current question once; a second miss moves on.
+    private var redirectedThisQuestion = false
     // Guards so `start()` runs once, and knows whether we're resuming a saved draft.
     private var started = false
     private var isRestored = false
@@ -397,48 +418,6 @@ final class DebriefSession {
         guard !Task.isCancelled, answers.isEmpty else { return }
         isCoachTyping = false
         append(.ai(text))
-    }
-
-    /// A topic-aware opening greeting tailored to the specific mission/event and user.
-    static func openingGreeting(for context: DebriefContext) -> String {
-        let name = context.userName.isEmpty ? "" : " \(context.userName)"
-        let titleLower = context.questTitle.lowercased()
-        let notesLower = context.questNotes.lowercased()
-
-        // 1. Specific situations and action patterns:
-        if titleLower.contains("name") || titleLower.contains("correct") || notesLower.contains("name") {
-            return "Hey\(name)! Great to see you. We were just getting introduced around here — did they catch your name right away, or did you have to step in and correct them?"
-        } else if titleLower.contains("decline") || titleLower.contains("say no") || titleLower.contains("dinner") || titleLower.contains("extra work") || notesLower.contains("say no") {
-            return "Hey\(name)! Good catching you. When that invite came up, how did things play out when you bowed out?"
-        } else if titleLower.contains("meeting") || titleLower.contains("speak up") || titleLower.contains("presentation") || notesLower.contains("meeting") {
-            return "Hey\(name)! That meeting sounded lively. When everyone was tossing ideas around, how did you chime in?"
-        } else if titleLower.contains("coffee") || titleLower.contains("lunch") || titleLower.contains("catch up") {
-            return "Hey\(name)! Always good connecting. When you two sat down together, what got the conversation rolling?"
-        } else if titleLower.contains("stranger") || titleLower.contains("introduce") || titleLower.contains("meet") {
-            return "Hey\(name)! Glad you stepped into that room. How did things start off when you introduced yourself?"
-        } else if titleLower.contains("text") || titleLower.contains("message") || titleLower.contains("reach out") {
-            return "Hey\(name)! It takes initiative to send that first note. After you hit send, how did they respond?"
-        } else if titleLower.contains("compliment") || titleLower.contains("praise") {
-            return "Hey\(name)! It's so nice brightening someone's day. When you gave that compliment, how did they take it?"
-        } else if titleLower.contains("distance") || titleLower.contains("awkward") || titleLower.contains("conflict") {
-            return "Hey\(name)! Clearing the air is never easy. When you opened that conversation, what was the first thing you shared?"
-        } else if !context.questNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return "Hey\(name)! Glad you took on \(context.questTitle). How did things start off when that moment came up?"
-        }
-
-        // 2. Category-tailored situational openings:
-        switch context.category {
-        case .work:
-            return "Hey\(name)! Great to connect with you. When that conversation came up at work, how did you step in to communicate what you needed?"
-        case .friends:
-            return "Hey\(name)! Good catching you. When you were with your friends, what was the moment that felt most genuine?"
-        case .dating:
-            return "Hey\(name)! Great to see you. When you two were together, how did you get the conversation started?"
-        case .family:
-            return "Hey\(name)! Family moments can be tricky to navigate. When you spoke up, how did the conversation go?"
-        case .others:
-            return "Hey\(name)! Glad you stepped into \(context.questTitle). How did things get started when that moment came up?"
-        }
     }
 
     /// A warm, subtle, encouraging closure line tailored to what the user accomplished in this situation.
@@ -555,7 +534,24 @@ final class DebriefSession {
 
     // MARK: Answering
 
+    /// The chat as (coach message, user reply) pairs, oldest first. Built from `messages`,
+    /// so it is the same after a saved draft is restored.
+    var chatTurns: [DebriefTurn] {
+        var turns: [DebriefTurn] = []
+        var lastCoach = ""
+        for message in messages {
+            switch message.kind {
+            case .ai(let text): lastCoach = text
+            case .user(let text, _): turns.append(DebriefTurn(coach: lastCoach, user: text))
+            case .divider: break
+            }
+        }
+        return turns
+    }
+
     /// Adds the user's answer, scores it, then asks the next question (or finishes).
+    /// A reply that misses the question (unclear, off topic, a question back) gets one
+    /// friendly re-ask instead of being scored.
     func submit(_ rawText: String) {
         let text = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, canAnswer else { return }
@@ -563,19 +559,35 @@ final class DebriefSession {
         let answeredFocus = focus
         append(.user(text: text, grade: nil))
         let messageID = messages.last?.id
-        answers.append(text)
         isGrading = true
 
         flowTask = Task { [weak self] in
             guard let self else { return }
 
-            let grade = await self.coach.grade(answer: text, focus: answeredFocus, context: self.context)
+            let grade = await self.coach.grade(answer: text, focus: answeredFocus,
+                                               context: self.context, transcript: self.chatTurns)
             guard !Task.isCancelled else { return }
+
+            if grade.isOffTrack && !self.redirectedThisQuestion {
+                // Not a real answer: show it without a score and ask the same question again.
+                self.redirectedThisQuestion = true
+                self.show(grade, on: messageID)
+                self.isGrading = false
+                self.isCoachTyping = true
+                let reply = await self.coach.redirect(context: self.context, transcript: self.chatTurns)
+                guard !Task.isCancelled else { return }
+                self.isCoachTyping = false
+                self.append(.ai(reply))
+                return
+            }
+
+            self.answers.append(text)
             self.apply(grade, to: messageID)
             self.isGrading = false
 
             if self.questionNumber < DebriefSession.followUpCount {
                 self.questionNumber += 1
+                self.redirectedThisQuestion = false
                 self.append(.divider(question: self.questionNumber))
                 await self.askQuestion(number: self.questionNumber)
             } else {
@@ -583,7 +595,7 @@ final class DebriefSession {
                 self.isCoachTyping = true
                 let closingMessage = await self.coach.closing(
                     for: self.context,
-                    answers: self.answers,
+                    transcript: self.chatTurns,
                     grades: self.grades
                 )
                 guard !Task.isCancelled else { return }
@@ -604,12 +616,21 @@ final class DebriefSession {
         let next = await coach.question(
             number: number,
             context: context,
-            previousAnswers: answers
+            transcript: chatTurns,
+            grades: grades
         )
         guard !Task.isCancelled else { return }
         isCoachTyping = false
         focus = next.focus
         append(.ai(next.text))
+    }
+
+    /// Shows a grade on its answer bubble without counting it (used for off-track replies).
+    private func show(_ grade: DebriefGrade, on id: UUID?) {
+        guard let id, let index = messages.firstIndex(where: { $0.id == id }),
+              case .user(let text, _) = messages[index].kind else { return }
+        messages[index].kind = .user(text: text, grade: grade)
+        persist()
     }
 
     /// Saves the grade and shows it on the answer bubble with the matching `id`.
@@ -690,6 +711,9 @@ final class DebriefSession {
             case .divider:
                 // The coach was still thinking about this follow-up.
                 resumeStep = .ask(number: questionNumber, divider: false)
+            case .user(_, let grade) where grade?.isOffTrack == true:
+                // An unscored reply was left before Moko re-asked: the user can simply answer again.
+                resumeStep = .none
             case .user:
                 // The answer landed but its follow-up never started.
                 resumeStep = .ask(number: questionNumber + 1, divider: true)
@@ -773,13 +797,19 @@ struct QuestDebriefScreen: View {
          onExit: @escaping (DebriefOutcome) -> Void) {
         self.quest = quest
 
+        // The briefing the quest screen showed, so the coach debriefs the same situation.
+        let brief = QuestBriefStore.load(for: quest.id)
         let session = DebriefSession(
             context: DebriefContext(
                 questTitle: quest.title,
                 category: quest.category,
                 intensity: quest.intensity,
-                questNotes: quest.notes
+                questNotes: quest.notes,
                 // userName is filled in by `.task` once profiles load
+                briefScene: brief?.scene,
+                briefWho: brief?.who,
+                briefGoal: brief?.goal,
+                briefTemplateID: brief?.templateID
             ),
             coach: coach ?? Self.defaultCoach()
         )
@@ -936,15 +966,7 @@ struct QuestDebriefScreen: View {
             session.result = updated
         }
 
-        // Dynamically update Insights parameter analysis
-        let courage = Double(result.scores[.courage] ?? 55)
-        let clarity = Double(result.scores[.clarity] ?? 55)
-        let presence = Double(result.scores[.presence] ?? 55)
-        let warmth = Double(result.scores[.warmth] ?? 55)
-        let scores = InsightsScores(clarity: clarity, courage: courage, presence: presence, warmth: warmth)
-        Task { @MainActor in
-            await DynamicParameterAnalysisStore.shared.refreshAnalysisIfNeeded(scores: scores, recentObservations: [quest.title])
-        }
+        // Insights rewrites its analysis on its own next time it shows: the debrief's notes were saved as it ran.
     }
 
     /// Leaves the debrief, keeping the conversation for "Finish Later" and dropping it when
@@ -1292,11 +1314,14 @@ struct DebriefUserBubble: View {
                     .padding(.horizontal, 18)
                     .padding(.vertical, 15)
 
-                Rectangle()
-                    .fill(DebriefStyle.border)
-                    .frame(height: 1)
+                // An off-track reply ("what do you mean?") isn't scored, so it has no confidence bar.
+                if grade?.isOffTrack != true {
+                    Rectangle()
+                        .fill(DebriefStyle.border)
+                        .frame(height: 1)
 
-                footer
+                    footer
+                }
 
                 if expanded, let grade {
                     details(grade)
@@ -1389,7 +1414,8 @@ struct DebriefUserBubble: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: 8) {
-                if let focus = grade.focus {
+                // Score 0 means this reply showed nothing about that skill, so there is no chip to show.
+                if let focus = grade.focus, grade.score > 0 {
                     HStack(spacing: 6) {
                         Image(systemName: focus.symbol)
                             .font(.system(size: 11, weight: .semibold))

@@ -237,30 +237,6 @@ final class MirrorVoiceCoach {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
-    /// Turns one audio buffer into a 0.08...1.0 loudness value.
-    private nonisolated static func loudness(from buffer: AVAudioPCMBuffer) -> Double {
-        guard let channel = buffer.floatChannelData?[0] else { return 0.08 }
-        let frames = Int(buffer.frameLength)
-        guard frames > 0 else { return 0.08 }
-
-        var sum: Float = 0
-        for index in 0..<frames {
-            let sample = channel[index]
-            sum += sample * sample
-        }
-        let rms = sqrt(sum / Float(frames))
-        return min(1, max(0.08, Double(rms) * 7.5))
-    }
-
-    private func handleLevel(_ level: Double) {
-        guard state == .listening else { return }
-        audioLevel = level
-        // Anything clearly above room noise counts as the user speaking.
-        if level > 0.16 {
-            noteVoice()
-        }
-    }
-
     // MARK: - Silence and nudges
 
     private func startMonitor() {
@@ -293,18 +269,6 @@ final class MirrorVoiceCoach {
         showNudge()
     }
 
-    private func noteVoice() {
-        lastVoiceAt = Date()
-        lastNudgeAt = nil
-        if !isSpeaking { isSpeaking = true }
-
-        if nudge != nil {
-            nudgeHideTask?.cancel()
-            nudgeHideTask = nil
-            nudge = nil
-        }
-    }
-
     private func showNudge() {
         nudge = "Continue saying."
         lastNudgeAt = Date()
@@ -324,14 +288,3 @@ final class MirrorVoiceCoach {
 }
 
 // MARK: - Errors
-
-enum MirrorVoiceError: LocalizedError {
-    case noMicrophone
-
-    var errorDescription: String? {
-        switch self {
-        case .noMicrophone:
-            return "No microphone is available."
-        }
-    }
-}

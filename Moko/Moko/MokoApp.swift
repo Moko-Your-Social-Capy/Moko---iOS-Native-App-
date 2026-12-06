@@ -13,8 +13,8 @@ import UIKit
 struct MokoApp: App {
 
     init() {
-        // Preload SVG animations so loaders (moonwalk/tick) appear quickly.
-        MokoAnimationAssets.preloadCommonSVGs()
+        // Warm the common Lottie animations so they appear quickly.
+        MokoAnimationAssets.preloadCommonAnimations()
         #if DEBUG
         OnboardingReflectionServiceTests.runAllTests()
         #endif
@@ -23,7 +23,6 @@ struct MokoApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
-//            MokoLottieDemoView()
                 .mokoThemeRoot()
         }
         // SwiftData is Apple's storage. It saves these types on the phone

@@ -25,7 +25,6 @@ enum MokoScreenTheme {
 
         // MARK: Background
         static var lightSage: Color { c.backgroundTop }
-        static var cleanWhite: Color { c.backgroundBottom }
         static var canvasTop: Color { c.backgroundTop }
         static var canvasBottom: Color { c.backgroundBottom }
 
@@ -37,7 +36,6 @@ enum MokoScreenTheme {
 
         // MARK: Text Colors
         static var textTitle: Color { c.textPrimary }
-        static var textMissionTitle: Color { c.textPrimary }
         static var textBody: Color { c.textSecondary }
         static var textMuted: Color { c.textSecondary.opacity(0.85) }
         static var countdownValue: Color { c.ctaAccent }
@@ -54,10 +52,6 @@ enum MokoScreenTheme {
 
         // MARK: Avatar
         static var avatarFill: Color { c.secondary.opacity(0.35) }
-        static var avatarText: Color { c.textPrimary }
-
-        static var vectorBush: Color { c.secondary.opacity(0.15) }
-        static var vectorLeaf: Color { c.accent.opacity(0.18) }
 
         static var tabActiveGlyph: Color { c.selectedTab }
 
@@ -70,9 +64,7 @@ enum MokoScreenTheme {
         static var heroMid: Color { c.profileAccent.opacity(t.isDark ? 0.42 : 1) }
         static var heroBottom: Color { c.profileAccent.opacity(t.isDark ? 0.34 : 1) }
         static var heroInk: Color { t.isDark ? c.primaryText : c.inverseText }
-        static var heroVector: Color { c.ctaAccent }
         static var heroVectorBush: Color { c.mokoMascotAccent.opacity(t.isDark ? 0.28 : 0.16) }
-        static var heroVectorLeaf: Color { c.ctaAccent.opacity(t.isDark ? 0.24 : 0.14) }
         static var heroButtonSurface: Color { t.isDark ? c.inverseText.opacity(0.18) : c.inverseText.opacity(0.16) }
 
         static var avatarTop: Color { c.secondary.opacity(0.25) }
@@ -82,19 +74,14 @@ enum MokoScreenTheme {
         static var tileLilac: Color { c.accent.opacity(0.14) }
         static var tileCream: Color { c.elevatedSurface }
 
-        static var trackCream: Color { c.elevatedSurface }
         static var lockedSurface: Color { c.inputBackground }
         static var lockedInk: Color { c.placeholder }
-        static var chevron: Color { c.placeholder }
-        static var axisLabel: Color { c.textSecondary.opacity(0.8) }
         static var error: Color { Color(hex: 0xB9583F) }
 
         static var medalGold: Color { Color(hex: 0xD9A441) }
         static var medalSilver: Color { Color(hex: 0xB9C1C3) }
 
         // MARK: Extended data palette
-        static var dataMagenta: Color { c.chart3 }
-        static var dataGold: Color { c.accent }
         static var dataTeal: Color { c.secondary }
         static var dataVioletLight: Color { c.chartSecondary.opacity(0.4) }
 
@@ -130,17 +117,10 @@ enum MokoScreenTheme {
         // MARK: Button & UI Colors
         static var textOnBrand: Color { c.ctaAccentText }
         static var ctaAccent: Color { c.ctaAccent }
-        static var cardShadow: Color { c.cardShadow }
-        static var cardGlow: Color { c.cardGlow }
         static var chartTertiary: Color { c.chartTertiary }
         static var buttonDisabled: Color { c.disabledButton }
         static var borderSubtle: Color { c.cardBorder }
 
-        // MARK: Profile bright
-        static var brightGreen: Color { c.ctaAccent }
-        static var brightSun: Color { c.missionAccent }
-        static var brightHeroTop: Color { c.profileAccent }
-        static var brightHeroBottom: Color { c.profileAccent }
     }
 
     // MARK: - §1 Scale
@@ -179,56 +159,28 @@ enum MokoScreenTheme {
 
     /// The card surface. Mission cards stay white in light; growth cards transparent in light.
     enum Card {
-        /// Mission card fill (white in light, themed surface in dark)
-        static var missionFill: Color {
-            MokoThemeManager.shared.current.isDark ? Colors.surfaceWhite : Color.white
-        }
-        /// Progress/growth cards: white in light, themed in dark.
-        static var progressFill: Color {
-            MokoThemeManager.shared.current.isDark ? Colors.surfaceLavender : Color.white
-        }
         /// Default/standard card fill
         static var fill: Color { Colors.surfaceWhite }
         /// §1 registers a 2pt ink outline. It is suppressed: cards separate by lift instead of line.
         static let outline: CGFloat = 0
-        /// Debrief affordance wash — deliberately lighter than accent tint at full strength.
-        static let wash = Colors.accentBlueTint.opacity(0.55)
-    }
-
-    /// SF Symbol point sizes. Glyphs are not type, so they get their own names.
-    enum Glyph {
-        static let avatar: CGFloat = 16
-        static let mic: CGFloat = 18
-        static let disclosure: CGFloat = 11
     }
 
     /// Fixed component dimensions (§6).
     enum Size {
         /// Height ÷ width of the `MokoMascot` picture. Keeps the mascot from looking squashed.
         static let mascotAspect: CGFloat = 758.0 / 592.0
-        /// Size of the Moko flash image on the simulation intro screen.
-        static let mascotFlash: CGFloat = 220
-        static let avatar: CGFloat = 44
         static let avatarLarge: CGFloat = 84
         /// Extra-big avatar for the brighter profile hero.
         static let avatarExtraLarge: CGFloat = 130
         static let hero: CGFloat = 178
         /// Taller hero for the bigger, brighter profile section.
         static let heroLarge: CGFloat = 240
-        /// Growth cards keep the taller mass they had before the migration;
-        /// 140 read as too short next to the mission card.
-        static let progressCard: CGFloat = 172
-        static let radar: CGFloat = 106
-        static let barChart = CGSize(width: 116, height: 72)
     }
 
     /// Corner radii. `pill` is so large that any shape becomes fully rounded.
     enum Radius {
         static let card: CGFloat = 22
         static let inner: CGFloat = 14
-        static let pill: CGFloat = 999
-        static let knob: CGFloat = 23
-        static let avatar: CGFloat = 22
         /// Profile stat tile.
         static let tile: CGFloat = 18
         /// Profile chip and setting row.
@@ -239,10 +191,8 @@ enum MokoScreenTheme {
 
     /// Line widths for borders and chart strokes.
     enum Line {
-        static let card: CGFloat = 2
         static let hair: CGFloat = 1
         static let data: CGFloat = 1.5
-        static let tab: CGFloat = 1
     }
 
     // MARK: - §6.4 Control/Slide metrics
@@ -255,8 +205,6 @@ enum MokoScreenTheme {
         /// How far (0–1) you must slide before letting go counts as "done".
         static let completionThreshold: CGFloat = 0.78
         static let chevronSize: CGFloat = 10
-        /// Minimum touch target for the debrief affordance.
-        static let mic: CGFloat = 54
     }
 
     // MARK: - §3 Type registry
@@ -282,12 +230,6 @@ enum MokoScreenTheme {
                                       tracking: -0.4, relativeTo: .largeTitle)
         static let title2 = TextStyle(size: 22, leading: 28, weight: .semibold,
                                       tracking: -0.2, relativeTo: .title2)
-        // Mid-level heading, one step below title2.
-        static let title3 = TextStyle(size: 18, leading: 24, weight: .semibold,
-                                      tracking: -0.1, relativeTo: .title3)
-        // Section label above a form group (e.g. "Profile photo").
-        static let sectionHeader = TextStyle(size: 13, leading: 18, weight: .semibold,
-                                             tracking: 0.2, relativeTo: .caption)
         // Small label sitting directly above an input field.
         static let fieldLabel = TextStyle(size: 13, leading: 18, weight: .medium,
                                           tracking: 0, relativeTo: .footnote)
@@ -302,26 +244,16 @@ enum MokoScreenTheme {
         static let numeral = TextStyle(size: 44, leading: 34, weight: .bold,
                                        tracking: -0.8, relativeTo: .largeTitle,
                                        tabularFigures: true)
-        static let unit = TextStyle(size: 15, leading: 20, weight: .medium,
-                                    tracking: 0, relativeTo: .subheadline)
         static let slider = TextStyle(size: 15, leading: 20, weight: .semibold,
                                       tracking: 0.2, relativeTo: .headline)
-        static let tab = TextStyle(size: 10, leading: 12, weight: .medium,
-                                   tracking: 0, relativeTo: .caption2, fixed: true)
         static let button = TextStyle(size: 16, leading: 22, weight: .semibold,
                                       tracking: 0, relativeTo: .headline)
 
         // MARK: Profile
 
-        /// Stat tile value.
-        static let stat = TextStyle(size: 19, leading: 21, weight: .bold,
-                                    tracking: 0, relativeTo: .title2, tabularFigures: true)
         /// Smallest label: stat captions, chip labels, day axis.
         static let badge = TextStyle(size: 9.5, leading: 11, weight: .bold,
                                      tracking: 0, relativeTo: .caption2)
-        /// Setting row title.
-        static let rowTitle = TextStyle(size: 12.5, leading: 16, weight: .semibold,
-                                        tracking: 0, relativeTo: .subheadline)
         /// Journey headline number.
         static let journeyValue = TextStyle(size: 25, leading: 30, weight: .bold,
                                             tracking: 0, relativeTo: .title2,
@@ -371,8 +303,6 @@ enum MokoScreenTheme {
         static let snapToEnd = Animation.spring(response: 0.24, dampingFraction: 0.9)
         /// Card state crossfade.
         static let crossfade = Animation.easeInOut(duration: 0.24)
-        /// Two panels part once to reveal a finished session.
-        static let completionReveal = Animation.timingCurve(0.23, 1, 0.32, 1, duration: 0.28)
         /// Knob glyph swap.
         static let glyphSwap = Animation.easeInOut(duration: 0.18)
         /// Idle knob breath.

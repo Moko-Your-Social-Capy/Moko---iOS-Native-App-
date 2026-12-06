@@ -188,7 +188,8 @@ struct MokoRootView: View {
                 Profile.self,
                 CalmDownModel.self,
                 Quest.self,
-                InsightsModel.self
+                InsightsModel.self,
+                ActivityRecord.self
             ],
             inMemory: true
         )

@@ -659,27 +659,6 @@ struct MirrorTimerRing: View {
     }
 }
 
-// MARK: - Done screen
-
-struct MirrorCompletionScreen: View {
-    var onDone: () -> Void
-
-    var body: some View {
-        // The shared completion screen with mirror-reflection-specific content.
-        // RelaxCompletionScreen plays the GPay sound automatically on appear.
-        RelaxCompletionScreen(
-            exerciseTitle: "Mirror Reflection",
-            onContinue: onDone
-        )
-        // Open the mint panels once to mark this moment of kindness.
-        .mokoCompletionReveal()
-    }
-}
-
 #Preview("Mirror timer") {
     MirrorTimerScreen(onContinue: {})
-}
-
-#Preview("Done") {
-    MirrorCompletionScreen(onDone: {})
 }

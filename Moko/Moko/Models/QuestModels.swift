@@ -173,8 +173,6 @@ enum CurrentUser {
 // MARK: - Database
 
 enum MokoDatabase {
-    /// The real on-device database.
-    static let shared: ModelContainer = make(inMemory: false)
     /// Throwaway database for Xcode previews.
     static let preview: ModelContainer = make(inMemory: true)
 
@@ -267,11 +265,6 @@ nonisolated enum QuestFormat {
         let calendar = Calendar.current
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: Date()) ?? Date()
         return calendar.date(bySettingHour: 9, minute: 30, second: 0, of: tomorrow) ?? tomorrow
-    }
-
-    /// "9:30 AM"
-    static func timeText(_ date: Date) -> String {
-        date.formatted(date: .omitted, time: .shortened)
     }
 
     /// Section header: "Tomorrow" or "Friday, 16th October".

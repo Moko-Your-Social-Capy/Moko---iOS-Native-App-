@@ -113,7 +113,6 @@ struct InsightsView: View {
     private var soft: Color { theme.colors.elevatedCardBackground }
     private var titleColor: Color { theme.colors.primaryText }
     private var bodyColor: Color { theme.colors.secondaryText }
-    private var mutedColor: Color { theme.colors.tertiaryText }
     private var isDarkMode: Bool { theme.isDark }
 
     /// Records that fall in today / this week / this month / this year.

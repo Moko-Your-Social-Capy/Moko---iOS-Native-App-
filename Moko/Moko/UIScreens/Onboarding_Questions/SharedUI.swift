@@ -20,13 +20,6 @@ enum RColor {
     static let chevron = Color(hex: 0x1B422F)
     /// "Weak spot" / "Areas to grow" icons (warm brand brown, never red).
     static let brown   = Color(hex: 0x5C4330)
-    /// Legacy rust tint.
-    static let rust    = Color(hex: 0x9A442D)
-    /// Soft circle backgrounds behind the Done screen's icons.
-    static let mint    = Color(hex: 0xBFEDCF)
-    static let peach   = Color(hex: 0xFFDEAB)
-    static let lilac   = Color(hex: 0xDDD6F3)
-    static let sky     = Color(hex: 0xCDE8F2)
 }
 
 /// Full-width dark-green capsule button with a soft double shadow.

@@ -232,16 +232,16 @@ struct MokoSlideControl: View {
     private func track(maxTravel: CGFloat) -> some View {
         ZStack(alignment: .leading) {
             Capsule()
-                .fill(flashToTint ? Theme.Colors.accentBlueTint : Theme.Colors.accentBlue)
+                .fill(Theme.Colors.surfaceWhite)
 
             // Fill behind the knob while it moves.
             Rectangle()
-                .fill(Color.black.opacity(state == .idle ? 0 : 0.10))
+                .fill(flashToTint ? Color(hex: 0x8B6FD4).opacity(0.10) : Color(hex: 0x5B35B0).opacity(0.10))
                 .frame(width: knobInset + travel + knobSize)
 
             Text(label)
                 .mokoText(Theme.Typeface.slider)
-                .foregroundStyle(.white)
+                .foregroundStyle(.black)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
                 .frame(maxWidth: .infinity)
@@ -254,7 +254,7 @@ struct MokoSlideControl: View {
                         .font(.system(size: Theme.Control.chevronSize, weight: .bold))
                 }
             }
-            .foregroundStyle(Color.white.opacity(0.35))
+            .foregroundStyle(Color.black.opacity(0.35))
             .frame(maxWidth: .infinity, alignment: .trailing)
             .padding(.trailing, Theme.Space.s3)
             .opacity(state == .dragging || state == .ready ? 1 : 0)
@@ -262,14 +262,14 @@ struct MokoSlideControl: View {
 
             // Inset top highlight.
             Capsule()
-                .strokeBorder(Color.white.opacity(0.18), lineWidth: Theme.Line.hair)
+                .strokeBorder(Color.black.opacity(0.18), lineWidth: Theme.Line.hair)
         }
         .frame(height: trackHeight)
         .clipShape(Capsule())
         .overlay {
-            // Idle breath: 0 → 6% white over 2.4s.
+            // Idle breath: 0 → 6% black over 2.4s.
             Capsule()
-                .fill(Color.white.opacity(breath ? 0.06 : 0))
+                .fill(Color.black.opacity(breath ? 0.06 : 0))
                 .allowsHitTesting(false)
         }
     }
@@ -290,7 +290,7 @@ struct MokoSlideControl: View {
 
             Image(systemName: isGlyphChecked ? "checkmark" : "arrow.right")
                 .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Theme.Colors.accentBlue)
+                .foregroundStyle(Theme.Colors.ctaAccent)
                 .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
         }
         .frame(width: knobSize, height: knobSize)

@@ -164,10 +164,4 @@ final class StreakService {
         return stats(from: allRecords, at: date)
     }
 
-    /// Returns true if the given calendar day already has a qualifying activity.
-    func hasActivity(on date: Date, in context: ModelContext) -> Bool {
-        let descriptor = FetchDescriptor<ActivityRecord>()
-        let records = (try? context.fetch(descriptor)) ?? []
-        return records.contains { calendar.isDate($0.activityDate, inSameDayAs: date) }
-    }
 }

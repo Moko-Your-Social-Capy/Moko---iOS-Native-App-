@@ -33,11 +33,11 @@ struct InventedMission {
     var sameSkillReason: String
     @Guide(description: "Card title, 2–4 words, Title Case, naming the moment (not the feeling). No emojis, no punctuation.")
     var cardTitle: String
-    @Guide(description: "THE SCENE: 1–2 short sentences, present tense, an ordinary everyday moment with one small concrete detail. No advice.")
+    @Guide(description: "THE SCENE: 1–2 short, plain sentences, present tense, an ordinary everyday moment. No advice, no decor details.")
     var scene: String
     @Guide(description: "WHO: short role phrase such as 'A teammate and you.' Never invent names.")
     var who: String
-    @Guide(description: "YOUR GOAL: ONE sentence starting with an action verb, one concrete behavior, max 30 words. Not an outcome.")
+    @Guide(description: "YOUR GOAL: ONE sentence starting with an action verb, speaking to the user ('your', never 'I'), one concrete behavior in the scene's place, max 30 words. Not an outcome.")
     var goal: String
 }
 
@@ -155,7 +155,9 @@ enum InventionPrompts {
     You receive a vetted PATTERN. Your mission must practise the SAME core behavior as the pattern's goal (so its debrief questions still apply), but in a NEW everyday situation.
 
     MAKE IT INTERESTING, KEEP IT REAL
-    - Do not copy the pattern. Change the setting, the format and add one small realistic detail (time of day, what is happening around them).
+    - Do not copy the pattern. Change the setting and the format. Add one concrete detail about the situation itself (what is being discussed or decided) — not decor like clocks, lights or weather.
+    - The scene, who and goal must describe the SAME moment and place.
+    - Keep the pattern's kind of relationship (a date stays someone you are dating, family stays family, work stays work) and its core action verb.
     - Choose ONE of the offered formats that fits the pattern naturally. If none fits, keep the pattern's own setting.
     - Ordinary life only: classmates, coworkers, friends, family, people the user already knows or meets in normal routines. Nothing bizarre, theatrical or challenge-style.
 
@@ -170,7 +172,7 @@ enum InventionPrompts {
 
     EXAMPLES
     pattern goal: "Say one idea out loud before the meeting ends." (Speak Up in a Meeting)
-    → title: "Share a Thought in Chat" | scene: "A team chat thread is picking a spot for the next team lunch. You have a small idea." | who: "Your team and you." | goal: "Post one idea in the chat before the thread moves on."
+    → title: "Share a Thought in Chat" | scene: "A team chat thread is picking a spot for the next team lunch. You have a small idea." | who: "Your team and you." | goal: "Post one idea for the lunch spot in the team chat."
 
     pattern goal: "Ask directly instead of hinting." (Ask for Help)
     → title: "Ask for a Hand" | scene: "A sibling is nearby while you are stuck on an online form." | who: "A sibling and you." | goal: "Ask your sibling for help by saying exactly what you need."
@@ -264,7 +266,8 @@ enum MissionInventor {
                                                 focusStat: focusStat,
                                                 recentTitles: recentTitles, feedback: feedback),
                 temperature: attempt == 0 ? 0.8 : 0.5,
-                retries: 0
+                retries: 0,
+                priority: .background
             ) else { continue }
 
             // Step 1: cheap plain-Swift checks.
@@ -279,7 +282,8 @@ enum MissionInventor {
                 instructions: InventionPrompts.reviewInstructions,
                 prompt: InventionPrompts.reviewPrompt(anchor: anchor, mission: m),
                 temperature: 0.1,
-                retries: 0
+                retries: 0,
+                priority: .background
             ) else { continue }
 
             if let reason = MissionValidator.failureReason(check) {

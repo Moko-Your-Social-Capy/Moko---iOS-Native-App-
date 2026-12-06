@@ -382,20 +382,6 @@ struct RelaxScreen: View {
         }
     }
 
-    /// Goes back one screen.
-    private func popRelaxRoute() {
-        popRelaxRoutes(1)
-    }
-
-    /// Goes back `count` screens. If there are fewer, goes back to the Relax tab itself.
-    private func popRelaxRoutes(_ count: Int) {
-        if navigationPath.count >= count {
-            navigationPath.removeLast(count)
-        } else {
-            navigationPath.removeAll()
-        }
-    }
-
     // MARK: - Header
 
     private var headerSection: some View {

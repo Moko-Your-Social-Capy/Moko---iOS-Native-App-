@@ -35,24 +35,3 @@ struct MokoCompletionAnimation: View {
         }
     }
 }
-
-struct MokoCompletionRevealModifier: ViewModifier {
-    var isPresented: Bool = true
-    
-    func body(content: Content) -> some View {
-        content
-            .overlay(
-                Group {
-                    if isPresented {
-                        // Completion effect placeholder or overlay
-                    }
-                }
-            )
-    }
-}
-
-extension View {
-    func mokoCompletionReveal(isPresented: Bool = true) -> some View {
-        self.modifier(MokoCompletionRevealModifier(isPresented: isPresented))
-    }
-}

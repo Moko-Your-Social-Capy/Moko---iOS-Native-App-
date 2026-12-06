@@ -23,6 +23,8 @@ struct QuestBrief: Equatable {
 /// Plain values the generator needs. Keeping it separate from the database object
 /// makes it easy to hand to a model prompt later.
 struct QuestBriefRequest {
+    /// Set for saved quests, so the briefing is written once and reused (QuestBriefStore).
+    var questID: UUID?
     var title: String
     var notes: String
     var category: QuestCategory
@@ -40,6 +42,10 @@ protocol QuestBriefGenerating {
 @MainActor
 final class AFMQuestBriefGenerator: QuestBriefGenerating {
     func brief(for request: QuestBriefRequest) async -> QuestBrief {
+        // Already written (daily missions save theirs when created): show the same briefing again.
+        if let id = request.questID, let saved = QuestBriefStore.load(for: id) {
+            return QuestBrief(scene: saved.scene, who: saved.who, goal: saved.goal)
+        }
         let input = CustomQuestInput(
             title: request.title,
             notes: request.notes,
@@ -49,6 +55,9 @@ final class AFMQuestBriefGenerator: QuestBriefGenerating {
         )
         // `_` ignores the second value (where the card came from), which we don't need here.
         let (card, _) = await QuestCardService.customCard(input)
+        if let id = request.questID {
+            QuestBriefStore.save(SavedQuestBrief(card), for: id)
+        }
         return QuestBrief(scene: card.scene, who: card.who, goal: card.goal)
     }
 }
@@ -166,6 +175,7 @@ struct QuestDetailScreen: View {
             // Only once: coming back from the debrief must not generate a new briefing.
             guard brief == nil else { return }
             let request = QuestBriefRequest(
+                questID: quest.id,
                 title: quest.title,
                 notes: quest.notes,
                 category: quest.category,

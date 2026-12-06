@@ -334,7 +334,8 @@ struct ContentView: View {
     ContentView()
         .modelContainer(
             for: [OnboardingState.self, OnboardingQuestion.self, OnboardingResponse.self,
-                  Profile.self, Quest.self, InsightsModel.self, CalmDownModel.self],
+                  Profile.self, Quest.self, InsightsModel.self, CalmDownModel.self,
+                  ActivityRecord.self],
             inMemory: true
         )
 }

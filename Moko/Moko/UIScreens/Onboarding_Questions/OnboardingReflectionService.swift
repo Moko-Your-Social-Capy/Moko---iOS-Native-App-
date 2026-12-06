@@ -20,9 +20,6 @@ struct OnboardingCategoryMapping: Sendable, Equatable {
     let yesCategory: String
     let noCategory: String
 
-    func category(for answer: OnboardingAnswer) -> String {
-        answer == .yes ? yesCategory : noCategory
-    }
 }
 
 // MARK: - Assessment Result Model

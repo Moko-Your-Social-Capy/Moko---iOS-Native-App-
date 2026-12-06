@@ -15,7 +15,6 @@
 
 import SwiftUI
 import SwiftData
-import Lottie
 
 struct BreathingSessionScreen: View {
     let minutes: Int
@@ -172,7 +171,7 @@ struct BreathingSessionScreen: View {
                         .animation(.linear(duration: 1.0 / 30.0), value: progress)
                         .accessibilityLabel("Session progress, \(Int(progress * 100)) percent")
 
-                    // Brick breathing Lottie animates gently between inhale/exhale in the circle.
+                    // The mascot breathes in and out inside the circle.
                     Image("MokoMascot")
                         .resizable()
                         .scaledToFit()

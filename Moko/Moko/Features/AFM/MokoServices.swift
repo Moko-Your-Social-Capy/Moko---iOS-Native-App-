@@ -2,7 +2,7 @@
 // Glue between the app and AFM:
 //   1) Onboarding: deterministic scoring (the AFM insight copy lives in MokoAFM/ReflectionView)
 //   2) Quest cards (custom + daily) – AFM writes title/scene/who/goal, app owns difficulty + category image
-//   3) Voice debrief context (the state machine itself is AFMDebriefCoach)
+//   (The debrief lives in DebriefBrain.swift, DebriefPrompts.swift and AFMDebriefCoach.swift.)
 
 import Foundation
 
@@ -124,13 +124,6 @@ struct CustomQuestInput: Sendable {
         self.date = date
     }
 
-    init(quest: Quest) {
-        self.title = quest.title
-        self.notes = quest.notes
-        self.category = quest.category
-        self.difficulty = Difficulty(intensity: quest.intensity)
-        self.date = quest.date
-    }
 }
 
 /// The text shown on a mission card.
@@ -152,7 +145,7 @@ enum QuestCardService {
     // Custom quest → matched bank template + card
     static func customCard(_ quest: CustomQuestInput) async -> (card: QuestCard, template: MissionTemplate) {
         let template = await closestTemplate(title: quest.title, notes: quest.notes, category: quest.category)
-        let seed = CardSeed(userTitle: quest.title, userNotes: quest.notes,
+        let seed = CardSeed(userTitle: quest.title, userNotes: quest.notes.trimmingCharacters(in: .whitespacesAndNewlines),
                             template: template, difficulty: quest.difficulty)
         return (await makeCard(seed), template)
     }
@@ -166,22 +159,12 @@ enum QuestCardService {
     // MARK: internals
 
     private static func closestTemplate(title: String, notes: String, category: QuestCategory) async -> MissionTemplate {
-        let options = MissionBank.templates(in: category)
+        // The whole bank, the user's own life area first: the closest BEHAVIOR may sit in another area
+        // ("Ask for a raise" → Ask for Help). The first option is the plain-Swift backup pick.
+        let own = MissionBank.ranked(title: title, text: notes, category: category)
+        let options = own + MissionBank.all.filter { t in !own.contains { $0.id == t.id } }
         guard !options.isEmpty else { return MissionBank.all[0] }
-
-        // Plain-Swift backup pick: the option sharing the most words (3+ letters) with
-        // the user's title and notes. Used only if AFM can't choose.
-        var bestIndex = 0
-        var bestMatchScore = 0
-        let searchTokens = (title + " " + notes).lowercased().split(whereSeparator: { !$0.isLetter }).map(String.init)
-        for (i, opt) in options.enumerated() {
-            let optText = (opt.title + " " + opt.scene + " " + opt.goal + " " + opt.who).lowercased()
-            let score = searchTokens.filter { $0.count > 2 && optText.contains($0) }.count
-            if score > bestMatchScore {
-                bestMatchScore = score
-                bestIndex = i
-            }
-        }
+        let bestIndex = 0
 
         let choice = try? await AFM.generate(
             TemplateChoice.self,
@@ -197,38 +180,24 @@ enum QuestCardService {
         return options[bestIndex]
     }
 
-    /// Builds the card from bank text first (the fallback), then lets AFM overwrite
-    /// each field only if its version passes the length checks.
+    /// Builds the card from the user's own words first (the fallback), then lets AFM fill in each
+    /// field only if its version passes the checks. The title is always the user's.
     private static func makeCard(_ seed: CardSeed) async -> QuestCard {
         let t = seed.template
-        // The user's own title if they typed one, otherwise the bank title.
-        let fallbackTitle: String
-        if let userTitle = seed.userTitle, !userTitle.isEmpty {
-            fallbackTitle = userTitle
-        } else {
-            fallbackTitle = t.title
-        }
-
-        var fallbackScene = t.scene
-        var fallbackWho = t.who
-        let fallbackGoal = t.goal
-
-        let trimmedNotes = seed.userNotes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if !trimmedNotes.isEmpty {
-            fallbackScene = "\(trimmedNotes). \(t.scene)"
-        }
-        if let userTitle = seed.userTitle, !userTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            fallbackWho = "\(userTitle) context: \(t.who)"
-        }
-
+        let title = seed.userTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Plain fallbacks from the user's words. The bank situation's own scene and people are
+        // never used here: they belong to a different story.
         var card = QuestCard(templateID: t.id, category: t.category, difficulty: seed.difficulty,
-                             title: fallbackTitle, scene: fallbackScene, who: fallbackWho, goal: fallbackGoal)
+                             title: title.isEmpty ? t.title : title,
+                             scene: seed.userNotes.isEmpty ? "A real moment coming up: \(title)." : seed.userNotes,
+                             who: "You and the people involved.",
+                             goal: title.isEmpty ? t.goal : "\(title).")
 
         guard let g = try? await AFM.generate(
             QuestCardText.self,
             instructions: QuestPrompts.cardInstructions,
             prompt: QuestPrompts.cardPrompt(seed),
-            temperature: 0.6
+            temperature: 0.4
         ) else { return card }
 
         // Returns the trimmed text, or nil if it is empty or longer than `max` characters.
@@ -236,108 +205,20 @@ enum QuestCardService {
             let v = s.trimmingCharacters(in: .whitespacesAndNewlines)
             return (!v.isEmpty && v.count <= max) ? v : nil
         }
-        if let v = ok(g.cardTitle, max: 40), v.split(separator: " ").count <= 6 { card.title = v }
-        if let v = ok(g.scene, max: 220) { card.scene = v }
-        if let v = ok(g.who, max: 60)    { card.who = v }
-        if let v = ok(g.goal, max: 220)  { card.goal = v }
+        // "speak clearly about it" → "Speak clearly about it."
+        func sentence(_ s: String) -> String {
+            let v = s.prefix(1).uppercased() + s.dropFirst()
+            return ".!?".contains(v.last ?? ".") ? v : v + "."
+        }
+        if let v = ok(g.scene, max: 220) { card.scene = sentence(v) }
+        if let v = ok(g.who, max: 60) { card.who = v.prefix(1).uppercased() + v.dropFirst() }
+        // One action: one sentence, no "then", a sensible length.
+        if let v = ok(g.goal, max: 200),
+           v.filter({ ".!?".contains($0) }).count <= 1,
+           !v.lowercased().contains(" then "),
+           (4...25).contains(v.split(separator: " ").count) {
+            card.goal = v
+        }
         return card
-    }
-}
-
-// ═══════════════════════════════════════════════════════════════
-// MARK: 4) VOICE DEBRIEF
-// ═══════════════════════════════════════════════════════════════
-// Flow (fixed, so it can't turn into a rumination chatbot):
-//   greeting + main question → user answer (confidence + note; courage & clarity read from it)
-//   → follow-up 1 (Presence) → follow-up 2 (Warmth) → follow-up 3 (stat with the weakest evidence so far)
-//   → closing → finished (input is rejected from here on)
-
-/// Everything the debrief prompts need to know about the mission being talked about.
-struct AFMDebriefContext: Sendable {
-    let title: String
-    let scene: String
-    let who: String
-    let goal: String
-    let template: MissionTemplate   // supplies the vetted follow-up questions
-    /// User's first name for personalised greetings. Empty = no name available.
-    let userName: String
-
-    init(card: QuestCard, userName: String = "") {
-        title = card.title
-        scene = card.scene
-        who = card.who
-        goal = card.goal
-        template = MissionBank.template(id: card.templateID) ?? MissionBank.all[0]
-        self.userName = userName
-    }
-
-    init(quest: Quest, userName: String = "") {
-        title = quest.title
-        let titleLower = quest.title.lowercased()
-        let matched = MissionBank.all.first {
-            $0.title.lowercased() == titleLower ||
-            titleLower.contains($0.title.lowercased()) ||
-            $0.title.lowercased().contains(titleLower)
-        } ?? MissionBank.templates(in: quest.category).first ?? MissionBank.all[0]
-
-        if !quest.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            scene = quest.notes
-            goal = quest.title
-            who = matched.who
-        } else {
-            scene = matched.scene
-            who = matched.who
-            goal = matched.goal
-        }
-        template = matched
-        self.userName = userName
-    }
-
-    init(title: String, scene: String = "", who: String = "", goal: String = "", template: MissionTemplate? = nil, userName: String = "") {
-        self.title = title
-        self.scene = scene
-        self.who = who
-        self.goal = goal
-        self.template = template ?? MissionBank.all[0]
-        self.userName = userName
-    }
-}
-
-extension DebriefContext {
-    /// Converts the debrief screen's context into the one the AFM prompts use.
-    var afmContext: AFMDebriefContext {
-        let titleLower = questTitle.lowercased()
-        let matched = MissionBank.all.first {
-            $0.title.lowercased() == titleLower ||
-            titleLower.contains($0.title.lowercased()) ||
-            $0.title.lowercased().contains(titleLower)
-        } ?? MissionBank.templates(in: category).first ?? MissionBank.all[0]
-
-        let scene: String
-        let goal: String
-        let who: String
-
-        if !questNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            scene = questNotes
-            goal = questTitle
-            who = matched.who
-        } else if matched.title.lowercased() == titleLower || titleLower.contains(matched.title.lowercased()) {
-            scene = matched.scene
-            goal = matched.goal
-            who = matched.who
-        } else {
-            scene = "\(questTitle) in a \(category.rawValue.lowercased()) situation"
-            goal = questTitle
-            who = matched.who
-        }
-
-        return AFMDebriefContext(
-            title: questTitle,
-            scene: scene,
-            who: who,
-            goal: goal,
-            template: matched,
-            userName: userName
-        )
     }
 }

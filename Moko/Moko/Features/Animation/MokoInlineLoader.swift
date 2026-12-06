@@ -18,7 +18,7 @@ struct MokoInlineLoader: View {
                 ProgressView()
                     .tint(tint ?? theme.colors.primary)
                     .scaleEffect(max(0.6, size / 44))
-            } else if let animation = MokoAnimationManager.shared.inlineLoader ?? MokoAnimationAssets.inlineLoaderAnimation {
+            } else if let animation = MokoAnimationAssets.inlineLoaderAnimation {
                 LottieView(animation: animation)
                     .configure { view in
                         view.loopMode = .loop

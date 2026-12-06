@@ -7,7 +7,6 @@
 //
 
 import SwiftUI
-import Lottie
 
 struct OnboardingIntroView: View {
     /// Called when the user taps "Let's Begin".

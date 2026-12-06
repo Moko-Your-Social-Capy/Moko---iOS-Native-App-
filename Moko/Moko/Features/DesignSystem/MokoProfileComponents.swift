@@ -364,7 +364,6 @@ private struct MokoStatTile: View {
     // The icon's backing grows with its symbol when larger text is selected.
     @ScaledMetric(relativeTo: .body) private var iconSize = Metric.statPlate
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var showReflection = false
 
     var body: some View {
         Group {

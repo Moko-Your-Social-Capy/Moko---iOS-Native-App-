@@ -248,7 +248,6 @@ private enum BadgePalette {
     static let teal = Theme.Colors.forest
     static let lightTeal = Theme.Colors.sage
     static let white = Theme.Colors.surfaceWhite
-    static let cream = Theme.Colors.cream
     static let brown = Theme.Colors.textTitle
     static let gold = Theme.Colors.medalGold
     static let silver = Theme.Colors.medalSilver

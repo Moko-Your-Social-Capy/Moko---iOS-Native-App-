@@ -2,21 +2,20 @@
 //  AFMDebriefCoach.swift
 //  Moko
 //
-//  The AI version of the debrief coach. It plugs into `QuestDebriefScreen(coach:)`
-//  because it follows the same `DebriefCoaching` protocol as `DummyDebriefCoach`.
+//  The AI debrief coach. It plugs into `QuestDebriefScreen(coach:)` through the same
+//  `DebriefCoaching` protocol as `DummyDebriefCoach`, and hands the thinking to
+//  `DebriefBrain` (plain Stat types, testable on its own).
 //
-//  Every method tries AFM first. If AFM is unavailable, errors, or returns text
-//  that fails a length check, the method falls back to the dummy coach or to the
-//  Mission Bank's hand-written question, so the debrief always continues.
+//  Every method tries AFM first. If AFM is unavailable or its text fails a check,
+//  the method falls back to Mission Bank text, so the debrief always continues.
 //
 
 import Foundation
+import OSLog
 
 // MARK: - Stat <-> DebriefParameter Bridge
 
 // `Stat` (AFM side) and `DebriefParameter` (screen side) have the same four cases.
-// These two properties convert between them.
-
 extension Stat {
     var parameter: DebriefParameter {
         switch self {
@@ -39,6 +38,26 @@ extension DebriefParameter {
     }
 }
 
+// MARK: - Mission context
+
+extension DebriefContext {
+    /// The mission as the AFM prompts see it. Uses the saved briefing when there is one, so the
+    /// debrief talks about exactly what the quest screen showed.
+    var afmContext: AFMDebriefContext {
+        let template = briefTemplateID.flatMap { MissionBank.template(id: $0) }
+            ?? MissionBank.closestTemplate(title: questTitle, text: questNotes, category: category)
+        let notes = questNotes.trimmingCharacters(in: .whitespacesAndNewlines)
+        return AFMDebriefContext(
+            title: questTitle,
+            scene: briefScene ?? (notes.isEmpty ? template.scene : notes),
+            who: briefWho ?? template.who,
+            goal: briefGoal ?? (notes.isEmpty ? template.goal : ""),
+            template: template,
+            userName: userName
+        )
+    }
+}
+
 // MARK: - Coach
 
 @MainActor
@@ -46,244 +65,119 @@ final class AFMDebriefCoach: DebriefCoaching {
     /// Used whenever AFM can't help.
     private let fallbackCoach = DummyDebriefCoach()
 
-    /// Short AFM notes about what the user did, fed back into later prompts.
-    private var recordedObservations: [String] = []
+    /// Short notes about what the user did, fed into later prompts and the Insights write-up.
+    private var observations: [String] = []
 
-    /// Every score AFM gave each stat during this debrief.
-    private var recordedScores: [Stat: [Int]] = [:]
+    /// Bank questions the user has already answered, so they are never asked.
+    private var answeredQuestions: Set<Stat> = []
 
-    /// The exact question shown for each stat, so `grade` judges the answer
-    /// against what the user actually heard.
-    private var askedQuestions: [Stat: String] = [:]
+    /// What the last reply was, so a redirect can respond to it.
+    private var lastKind: ReplyKind = .story
 
-    /// History of all asked questions in chronological order to prevent repetition.
-    private var allAskedQuestions: [String] = []
+    /// True once the user said the mission didn't happen; later questions adapt to that.
+    private var missionSkipped = false
 
-    /// Moko's first message.
+    /// Moko's first message. Plain Swift (see DebriefBrain.opening), so it is instant.
     func greeting(for context: DebriefContext) async -> String {
-        guard AFM.isAvailable else {
-            return await fallbackCoach.greeting(for: context)
-        }
-
-        // `try?` turns an AFM error into nil, which skips straight to the fallback below.
-        if let opening = try? await AFM.generate(
-            DebriefOpening.self,
-            instructions: DebriefPrompts.openingInstructions,
-            prompt: DebriefPrompts.openingPrompt(context.afmContext),
-            temperature: 0.5
-        ) {
-            let message = opening.message.trimmingCharacters(in: .whitespacesAndNewlines)
-            if (10...260).contains(message.count) {
-                allAskedQuestions.append(message)
-                return message
-            }
-        }
-
-        let fallbackGreeting = await fallbackCoach.greeting(for: context)
-        allAskedQuestions.append(fallbackGreeting)
-        return fallbackGreeting
+        DebriefBrain.opening(context: context.afmContext)
     }
 
-    /// Moko's closing encouraging message after all follow-ups are answered.
-    func closing(for context: DebriefContext, answers: [String], grades: [DebriefGrade]) async -> String {
+    /// Reads one reply. `transcript.last` is the question being answered plus this answer.
+    func grade(answer: String, focus: DebriefParameter?, context: DebriefContext,
+               transcript: [DebriefTurn]) async -> DebriefGrade {
         guard AFM.isAvailable else {
-            return await fallbackCoach.closing(for: context, answers: answers, grades: grades)
+            return await fallbackCoach.grade(answer: answer, focus: focus, context: context, transcript: transcript)
         }
 
-        let afmContext = context.afmContext
-        if let closing = try? await AFM.generate(
-            DebriefClosing.self,
-            instructions: DebriefPrompts.closingInstructions,
-            prompt: DebriefPrompts.closingPrompt(afmContext, answers: answers, observations: recordedObservations),
-            temperature: 0.5
-        ) {
-            let message = closing.message.trimmingCharacters(in: .whitespacesAndNewlines)
-            if (10...280).contains(message.count) {
-                return message
+        let question = transcript.last?.coach ?? ""
+        do {
+            let reading = try await DebriefBrain.read(
+                answer: answer, question: question, focus: focus?.stat,
+                context: context.afmContext, earlier: observations, missionSkipped: missionSkipped
+            )
+            lastKind = reading.kind
+            if reading.isOffTrack {
+                return DebriefGrade(confidence: 0, score: 0, note: "", focus: focus, isOffTrack: true)
             }
-        }
+            if focus == nil, reading.kind == .didNotDoIt { missionSkipped = true }
+            answeredQuestions.formUnion(reading.answered)
+            if !reading.observation.isEmpty {
+                observations.append(reading.observation)
+                DynamicParameterAnalysisStore.shared.remember(reading.observation, skills: Array(reading.scores.keys))
+            }
 
-        return await fallbackCoach.closing(for: context, answers: answers, grades: grades)
+            var parameterScores: [DebriefParameter: Int] = [:]
+            for (stat, value) in reading.scores { parameterScores[stat.parameter] = value }
+            let note = reading.note.isEmpty ? "Thanks — that helps me picture it." : reading.note
+            return DebriefGrade(
+                confidence: reading.confidence,
+                // 0 = this reply showed nothing about the targeted skill; the chip is hidden then.
+                score: focus.flatMap { parameterScores[$0] } ?? parameterScores.values.max() ?? 0,
+                note: note,
+                focus: focus,
+                parameterScores: parameterScores
+            )
+        } catch {
+            Logger.afm.warning("Debrief read fell back: \(error.localizedDescription, privacy: .public)")
+            return await fallbackCoach.grade(answer: answer, focus: focus, context: context, transcript: transcript)
+        }
     }
 
-    /// Adaptive, non-repetitive follow-up question (1, 2, or 3).
-    /// Dynamically determines which social dimension to explore based on what the user
-    /// has already said, avoiding repetition and ignoring meta commentary.
-    func question(number: Int, context: DebriefContext, previousAnswers: [String]) async -> DebriefQuestion {
-        guard AFM.isAvailable else {
-            return await fallbackCoach.question(number: number, context: context, previousAnswers: previousAnswers)
+    /// Responds to an off-track reply and asks the same question again, more simply.
+    func redirect(context: DebriefContext, transcript: [DebriefTurn]) async -> String {
+        if AFM.isAvailable,
+           let message = try? await DebriefBrain.redirect(context: context.afmContext, turns: transcript, kind: lastKind) {
+            return message
         }
-
-        let afmContext = context.afmContext
-        let coveredStatsList = recordedScores.keys.map { $0.title }
-
-        // Determine candidate stat if fallback is needed
-        let fallbackStat: Stat = {
-            let candidates: [Stat] = [.presence, .warmth, .clarity]
-            return candidates.min(by: { (recordedScores[$0]?.count ?? 0) < (recordedScores[$1]?.count ?? 0) }) ?? .presence
-        }()
-
-        if let adaptive = try? await AFM.generate(
-            AdaptiveFollowUpQuestion.self,
-            instructions: DebriefPrompts.adaptiveQuestionInstructions,
-            prompt: DebriefPrompts.adaptiveQuestionPrompt(
-                afmContext,
-                previousQuestions: allAskedQuestions,
-                answers: previousAnswers,
-                coveredStats: coveredStatsList
-            ),
-            temperature: 0.4
-        ) {
-            let candidateText = adaptive.question.trimmingCharacters(in: .whitespacesAndNewlines)
-            if (10...240).contains(candidateText.count) && candidateText.filter({ $0 == "?" }).count == 1 {
-                // Parse the chosen stat dynamically
-                let chosenStat: Stat
-                let lowerStat = adaptive.focusStat.lowercased()
-                if lowerStat.contains("warm") {
-                    chosenStat = .warmth
-                } else if lowerStat.contains("pres") {
-                    chosenStat = .presence
-                } else if lowerStat.contains("clar") {
-                    chosenStat = .clarity
-                } else if lowerStat.contains("cour") {
-                    chosenStat = .courage
-                } else {
-                    chosenStat = fallbackStat
-                }
-
-                askedQuestions[chosenStat] = candidateText
-                allAskedQuestions.append(candidateText)
-                return DebriefQuestion(text: candidateText, focus: chosenStat.parameter)
-            }
-        }
-
-        // Fallback: use template question for uncovered stat
-        let base = afmContext.template.followUps[fallbackStat] ?? "What is one specific thing you did or noticed?"
-        askedQuestions[fallbackStat] = base
-        allAskedQuestions.append(base)
-        return DebriefQuestion(text: base, focus: fallbackStat.parameter)
+        return await fallbackCoach.redirect(context: context, transcript: transcript)
     }
 
-    /// Scores one answer. `focus == nil` means the main story (Courage + Clarity);
-    /// otherwise it is the follow-up for that one stat, with secondary stat detection if demonstrated.
-    func grade(answer: String, focus: DebriefParameter?, context: DebriefContext) async -> DebriefGrade {
-        guard AFM.isAvailable else {
-            return await fallbackCoach.grade(answer: answer, focus: focus, context: context)
+    /// Follow-up 1...3: a reaction to the last reply, then a question about the skill Swift picks.
+    func question(number: Int, context: DebriefContext, transcript: [DebriefTurn],
+                  grades: [DebriefGrade]) async -> DebriefQuestion {
+        var evidence: [Stat: [Int]] = [:]
+        for grade in grades where !grade.isOffTrack {
+            for (parameter, value) in grade.parameterScores { evidence[parameter.stat, default: []].append(value) }
         }
-
-        let afmContext = context.afmContext
-        let wordCount = answer.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: " ").count
-
-        if let focus {
-            // Follow-up answer: target stat + potential secondary stat.
-            let targetStat = focus.stat
-            let question = askedQuestions[targetStat] ?? afmContext.template.followUps[targetStat] ?? ""
-            if let analysis = try? await AFM.generate(
-                FollowUpAnalysis.self,
-                instructions: DebriefPrompts.analysisInstructions,
-                prompt: DebriefPrompts.followUpAnalysisPrompt(afmContext, stat: targetStat, question: question,
-                                                              answer: answer, earlier: recordedObservations),
-                temperature: 0.2
-            ) {
-                recordedObservations.append(analysis.whatUserDid)
-                let score = Self.bounded(analysis.score)
-                recordedScores[targetStat, default: []].append(score)
-                var paramScores: [DebriefParameter: Int] = [focus: score]
-
-                // Secondary stat detection
-                let secLower = analysis.secondaryStat.lowercased()
-                let secondaryStat: Stat? = {
-                    if secLower.contains("warm") { return .warmth }
-                    if secLower.contains("pres") { return .presence }
-                    if secLower.contains("clar") { return .clarity }
-                    if secLower.contains("cour") { return .courage }
-                    return nil
-                }()
-                if let secondaryStat, secondaryStat != targetStat, analysis.secondaryScore >= 45 {
-                    let secScore = Self.bounded(analysis.secondaryScore)
-                    recordedScores[secondaryStat, default: []].append(secScore)
-                    paramScores[secondaryStat.parameter] = secScore
-                }
-
-                return DebriefGrade(
-                    confidence: calibrateConfidence(rawConfidence: analysis.confidence, wordCount: wordCount),
-                    score: score,
-                    note: sanitizeNote(analysis.confidenceNote, wordCount: wordCount),
-                    focus: focus,
-                    parameterScores: paramScores
-                )
-            }
-        } else {
-            // Main story: Courage and Clarity together.
-            if let analysis = try? await AFM.generate(
-                MainAnswerAnalysis.self,
-                instructions: DebriefPrompts.analysisInstructions,
-                prompt: DebriefPrompts.mainAnswerPrompt(afmContext, answer: answer),
-                temperature: 0.2
-            ) {
-                recordedObservations.append(analysis.whatUserDid)
-                let courage = Self.bounded(analysis.courage)
-                let clarity = Self.bounded(analysis.clarity)
-                recordedScores[.courage, default: []].append(courage)
-                recordedScores[.clarity, default: []].append(clarity)
-
-                return DebriefGrade(
-                    confidence: calibrateConfidence(rawConfidence: analysis.confidence, wordCount: wordCount),
-                    score: courage,
-                    note: sanitizeNote(analysis.confidenceNote, wordCount: wordCount,
-                                       defaultNote: "You showed up and spoke honestly. That takes courage."),
-                    focus: nil,
-                    parameterScores: [.courage: courage, .clarity: clarity]
-                )
-            }
-        }
-
-        return await fallbackCoach.grade(answer: answer, focus: focus, context: context)
+        let asked = grades.compactMap { $0.focus?.stat }
+        let target = DebriefBrain.nextFocus(asked: asked, evidence: evidence,
+                                            answered: missionSkipped ? [] : answeredQuestions)
+        // The reaction builds on how the last reply was read: its skill and score.
+        let last = grades.last { !$0.isOffTrack }
+        let lastFocus = last?.focus?.stat
+        let lastScore = last.flatMap { $0.parameterScores[lastFocus?.parameter ?? .courage] }
+        let message = DebriefBrain.nextMessage(
+            context: context.afmContext,
+            lastAnswer: transcript.last?.user ?? "",
+            lastFocus: lastFocus,
+            lastScore: lastScore,
+            target: target,
+            missionSkipped: missionSkipped,
+            // The story was just read as "didn't do it": react to that, not to a plan.
+            skippedJustNow: missionSkipped && lastFocus == nil,
+            alreadySaid: transcript.map(\.coach).joined(separator: " ")
+        )
+        return DebriefQuestion(text: message, focus: target.parameter)
     }
 
-    /// The final 0–100 score per stat, shown on the results screen.
+    /// Moko's last message: a reflection on what the user did, plus a send-off.
+    func closing(for context: DebriefContext, transcript: [DebriefTurn], grades: [DebriefGrade]) async -> String {
+        if AFM.isAvailable,
+           let message = try? await DebriefBrain.closing(context: context.afmContext, turns: transcript,
+                                                         observations: observations,
+                                                         missionSkipped: missionSkipped) {
+            return message
+        }
+        return await fallbackCoach.closing(for: context, transcript: transcript, grades: grades)
+    }
+
+    /// Final 0–100 per skill, from the saved grades (so a resumed debrief scores the same).
     func finalScores(from grades: [DebriefGrade], context: DebriefContext) -> [DebriefParameter: Int] {
-        let confidences = grades.map(\.confidence)
-        let averageConfidence = confidences.isEmpty ? 75 : confidences.reduce(0, +) / confidences.count
-
-        var result: [DebriefParameter: Int] = [:]
-        for stat in Stat.allCases {
-            if let scores = recordedScores[stat], !scores.isEmpty {
-                // Average of what AFM gave this stat, kept in balanced 55...98.
-                let average = scores.reduce(0, +) / scores.count
-                result[stat.parameter] = max(55, min(average, 98))
-            } else {
-                // No explicit evidence for this stat: a balanced baseline from the session's confidence.
-                result[stat.parameter] = max(55, min(averageConfidence - 2, 90))
-            }
+        let usable = grades.filter { !$0.isOffTrack }
+        let perTurn = usable.map { grade in
+            Dictionary(uniqueKeysWithValues: grade.parameterScores.map { ($0.key.stat, $0.value) })
         }
-        return result
-    }
-
-    // MARK: - Helpers
-
-    /// Keeps an AFM score in 45...100 so one rough answer never looks harsh.
-    private static func bounded(_ score: Int) -> Int {
-        max(45, min(score, 100))
-    }
-
-    /// Confidence is content-based and authenticity-based.
-    /// Concise, genuine answers receive full credit; only near-empty filler is dampened.
-    private func calibrateConfidence(rawConfidence: Int, wordCount: Int) -> Int {
-        if wordCount < 3 {
-            // 1-2 words with no meaningful substance
-            return max(42, min(rawConfidence, 58))
-        }
-        // Genuine responses get balanced, realistic confidence scores
-        return max(58, min(rawConfidence, 98))
-    }
-
-    /// The note under the confidence bar.
-    private func sanitizeNote(_ rawNote: String, wordCount: Int, defaultNote: String = "Honest and specific response.") -> String {
-        if wordCount < 3 {
-            return "A brief start — sharing a little more detail about what happened will help capture your progress."
-        }
-        let trimmed = rawNote.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? defaultNote : trimmed
+        let scores = DebriefBrain.finalScores(perTurn: perTurn, confidences: usable.map(\.confidence))
+        return Dictionary(uniqueKeysWithValues: scores.map { ($0.key.parameter, $0.value) })
     }
 }

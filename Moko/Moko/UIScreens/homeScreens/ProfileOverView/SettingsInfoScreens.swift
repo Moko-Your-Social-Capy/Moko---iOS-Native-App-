@@ -15,7 +15,6 @@ import SwiftUI
 
 /// The colours used by every screen in this file.
 private enum InfoTheme {
-    static let screenBg = MokoScreenTheme.Colors.lightSage
     static let deepGreen = MokoScreenTheme.Colors.ctaAccent
     static let cream = MokoScreenTheme.Colors.surfaceLavender
     static let ink = MokoScreenTheme.Colors.textTitle
@@ -130,28 +129,6 @@ private struct InfoLinkRow: View {
         .padding(.vertical, 4)
         // Makes the empty space in the row tappable too, not just the text.
         .contentShape(Rectangle())
-    }
-}
-
-/// A question that opens to show its answer. DisclosureGroup handles the open/close arrow.
-private struct FAQItem: View {
-    let question: String
-    let answer: String
-
-    var body: some View {
-        DisclosureGroup {
-            Text(answer)
-                .font(.subheadline)
-                .foregroundStyle(InfoTheme.ink.opacity(0.72))
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 6)
-        } label: {
-            Text(question)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(InfoTheme.ink)
-        }
-        .tint(InfoTheme.deepGreen)
     }
 }
 
@@ -388,201 +365,6 @@ struct ProfileOverViewTerms: View {
     }
 }
 
-// MARK: - Help & Support
-
-/// FAQs and a button to email support.
-struct ProfileOverViewHelpSupport: View {
-    var body: some View {
-        InfoScrollView {
-            InfoCard {
-                InfoPoint(
-                    symbol: "questionmark.bubble",
-                    title: "We’re here to help",
-                    text: "Find quick answers below, or send us an email if something still isn’t working."
-                )
-            }
-
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Common questions")
-                    .font(.title3.bold())
-                    .padding(.horizontal, 4)
-
-                InfoCard {
-                    FAQItem(
-                        question: "How do I complete a quest?",
-                        answer: "Open Today’s mission on the Overview tab, then slide to complete it. Finished quests appear in the Quests tab, where you can start a debrief."
-                    )
-                    Divider()
-                    FAQItem(
-                        question: "What happens if I leave a debrief?",
-                        answer: "Your progress is saved. Choose Finish later and Moko will keep the debrief ready for you on the Overview tab."
-                    )
-                    Divider()
-                    FAQItem(
-                        question: "Why aren’t reminders appearing?",
-                        answer: "Check Settings → Notifications. If Moko is not allowed to send notifications, open iOS Settings and turn them on, then enable the daily reminder again."
-                    )
-                    Divider()
-                    FAQItem(
-                        question: "How do I export or delete my data?",
-                        answer: "Go to Settings → Account & Data. Export my data opens the share sheet. Delete account removes your profile and history from this device and signs you out."
-                    )
-                    Divider()
-                    FAQItem(
-                        question: "Will signing out erase my progress?",
-                        answer: "No. Signing out keeps your local profile, quests and history on this device. Delete account is the option that removes your data."
-                    )
-                }
-            }
-
-            InfoCard {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Still need a hand?")
-                        .font(.headline)
-                    Text("Tell us what happened and which screen you were on. We usually reply within two working days.")
-                        .font(.subheadline)
-                        .foregroundStyle(InfoTheme.ink.opacity(0.72))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                if let supportEmailURL {
-                    Link(destination: supportEmailURL) {
-                        Label("Email support", systemImage: "envelope")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(InfoTheme.deepGreen)
-                }
-            }
-
-            VStack(spacing: 0) {
-                NavigationLink {
-                    ProfileOverViewPrivacyPolicy()
-                } label: {
-                    InfoLinkRow(title: "Privacy Policy", symbol: "shield")
-                }
-
-                Divider().padding(.leading, 48)
-
-                NavigationLink {
-                    ProfileOverViewTerms()
-                } label: {
-                    InfoLinkRow(title: "Terms of Service", symbol: "doc")
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-            .background(InfoTheme.cream, in: RoundedRectangle(cornerRadius: 20))
-            .tint(InfoTheme.deepGreen)
-        }
-        .navigationTitle("Help & Support")
-        .navigationBarTitleDisplayMode(.large)
-    }
-}
-
-// MARK: - About Moko
-
-/// App name, version number and what Moko is for.
-struct ProfileOverViewAboutMoko: View {
-    // Reads the version and build numbers from the app's Info.plist (set in Xcode → General).
-    private var versionText: String {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
-        return "Version \(version) (\(build))"
-    }
-
-    var body: some View {
-        InfoScrollView {
-            VStack(spacing: 10) {
-                Image(systemName: "leaf.fill")
-                    .font(.system(size: 34, weight: .semibold))
-                    .foregroundStyle(InfoTheme.deepGreen)
-                    .frame(width: 82, height: 82)
-                    .background(Circle().fill(InfoTheme.cream))
-
-                Text("Moko")
-                    .font(.largeTitle.bold())
-
-                Text("Small daily nudges, an honest chat after.")
-                    .font(.subheadline)
-                    .foregroundStyle(InfoTheme.ink.opacity(0.72))
-                    .multilineTextAlignment(.center)
-
-                Text(versionText)
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 20)
-
-            InfoCard {
-                InfoSection(
-                    title: "Why Moko exists",
-                    text: "Building a habit is easier when it feels small. Moko gives you one gentle mission at a time, a space to reflect afterwards, and simple calming exercises for the moments in between."
-                )
-            }
-
-            InfoCard {
-                InfoPoint(
-                    symbol: "checkmark.seal",
-                    title: "Designed to stay out of the way",
-                    text: "No feeds to scroll, no streak guilt and no advertising. Just a short daily practice you can return to."
-                )
-                Divider()
-                InfoPoint(
-                    symbol: "lock.shield",
-                    title: "Personal by design",
-                    text: "Your reflections and progress stay on your device. You choose when to export or delete them."
-                )
-                Divider()
-                InfoPoint(
-                    symbol: "heart",
-                    title: "Made with care",
-                    text: "Moko is built with SwiftUI and SwiftData, with account authentication provided by Supabase."
-                )
-            }
-
-            VStack(spacing: 0) {
-                NavigationLink {
-                    ProfileOverViewPrivacyPolicy()
-                } label: {
-                    InfoLinkRow(title: "Privacy Policy", symbol: "shield")
-                }
-
-                Divider().padding(.leading, 48)
-
-                NavigationLink {
-                    ProfileOverViewTerms()
-                } label: {
-                    InfoLinkRow(title: "Terms of Service", symbol: "doc")
-                }
-
-                Divider().padding(.leading, 48)
-
-                NavigationLink {
-                    ProfileOverViewHelpSupport()
-                } label: {
-                    InfoLinkRow(title: "Help & Support", symbol: "questionmark.circle")
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-            .background(InfoTheme.cream, in: RoundedRectangle(cornerRadius: 20))
-            .tint(InfoTheme.deepGreen)
-
-            Text("© 2026 Moko. Made with care.")
-                .font(.caption)
-                .foregroundStyle(InfoTheme.ink.opacity(0.72))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-        }
-        .navigationTitle("About Moko")
-        .navigationBarTitleDisplayMode(.large)
-    }
-}
-
 #Preview("Privacy") {
     NavigationStack { ProfileOverViewPrivacy() }
 }
@@ -593,12 +375,4 @@ struct ProfileOverViewAboutMoko: View {
 
 #Preview("Terms") {
     NavigationStack { ProfileOverViewTerms() }
-}
-
-#Preview("Help") {
-    NavigationStack { ProfileOverViewHelpSupport() }
-}
-
-#Preview("About") {
-    NavigationStack { ProfileOverViewAboutMoko() }
 }

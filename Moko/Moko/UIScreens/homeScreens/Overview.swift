@@ -69,7 +69,7 @@ struct Overview: View {
 
     /// Title, description and the slide control.
     private func missionCard(for quest: Quest) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Space.gapInner) {
+        VStack(alignment: .leading, spacing: 12) {
             Text(quest.title)
                 .mokoText(Theme.Typeface.cardTitle)
                 .foregroundStyle(Theme.Colors.textTitle)
@@ -81,7 +81,7 @@ struct Overview: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             missionAction(for: quest)
-                .padding(.top, Theme.Space.gapSection)
+                .padding(.top, 20)
         }
         // Cross-fades the slide label when the quest becomes completed.
         .animation(Theme.Motion.crossfade, value: isMissionCompleted)
@@ -132,7 +132,7 @@ struct Overview: View {
 #Preview {
     Overview()
         .modelContainer(
-            for: [Profile.self, Quest.self, InsightsModel.self, CalmDownModel.self],
+            for: [Profile.self, Quest.self, InsightsModel.self, CalmDownModel.self, ActivityRecord.self],
             inMemory: true
         )
 }

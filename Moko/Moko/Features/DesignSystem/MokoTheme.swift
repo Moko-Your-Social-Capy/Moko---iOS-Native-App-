@@ -177,7 +177,6 @@ struct MokoThemeColors {
     // Backward-compatible aliases
     var backgroundTop: Color { screenBackground }
     var backgroundBottom: Color { secondaryBackground }
-    var surface: Color { cardSurface }
     var elevatedSurface: Color { elevatedCardBackground }
     var card: Color { cardSurface }
     var primary: Color { primaryButton }
@@ -185,16 +184,11 @@ struct MokoThemeColors {
     var accent: Color { missionAccent }
     var textPrimary: Color { primaryText }
     var textSecondary: Color { secondaryText }
-    var textOnPrimary: Color { primaryButtonText }
     var border: Color { cardBorder }
-    var tabBar: Color { tabBarBackground }
-    var navBar: Color { navigationBackground }
     var chart1: Color { chartPrimary }
     var chart2: Color { chartSecondary }
     var chart3: Color { chartTertiary }
     var chart4: Color { chartQuaternary }
-    var questCard: Color { cardSurface }
-    var shadow: Color { cardShadow }
 }
 
 /// The resolved theme: palette + appearance + semantic colors.
@@ -238,18 +232,10 @@ enum MokoTheme {
     static var limeBackground: Color { c.screenBackground }
     static var limeSelected: Color { c.selectedControl.opacity(0.35) }
     static var titleBrown: Color { c.primaryText }
-    static var bodyBrown: Color { c.secondaryText }
 
-    static let white = Color.white
-    static var warmNeutral: Color { c.elevatedCardBackground }
-    static var dividerGray: Color { c.divider }
-
-    static var primaryText: Color { c.primaryText }
-    static var background: Color { c.screenBackground }
     static var cardBackground: Color { c.cardSurface }
     static var textPrimary: Color { c.primaryText }
     static var textSecondary: Color { c.secondaryText }
-    static var textTertiary: Color { c.tertiaryText }
     static var borderLight: Color { c.cardBorder }
 
     // Haptic feedback helpers (kept for legacy call sites).

@@ -340,15 +340,6 @@ struct GroundingExerciseScreen: View {
 
     // MARK: - Done screen
 
-    // The shared completion screen with grounding-specific content.
-    // RelaxCompletionScreen plays the GPay sound automatically on appear.
-    private var completionScreen: some View {
-        RelaxCompletionScreen(
-            exerciseTitle: "Grounding Exercise",
-            onContinue: onContinue
-        )
-    }
-
     // MARK: - Actions
 
     /// Adds the next number, removes the last picked one, and ignores anything else.

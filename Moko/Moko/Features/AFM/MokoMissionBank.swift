@@ -90,6 +90,30 @@ enum MissionBank {
     /// The template with this id, or nil if the id is unknown.
     static func template(id: String) -> MissionTemplate? { all.first { $0.id == id } }
 
+    /// The bank situation closest to a quest: an exact title match, else the one in `category`
+    /// sharing the most words with the title and notes. Used when no saved briefing names it.
+    static func closestTemplate(title: String, text: String, category: QuestCategory) -> MissionTemplate {
+        if let exact = all.first(where: { $0.title.caseInsensitiveCompare(title) == .orderedSame }) {
+            return exact
+        }
+        return ranked(title: title, text: text, category: category).first ?? all[0]
+    }
+
+    /// Templates in `category` (all of them for `.others`), best word match first.
+    static func ranked(title: String, text: String, category: QuestCategory) -> [MissionTemplate] {
+        // Words of 4+ letters, cut to 5 letters so "declining" matches "decline".
+        func stems(_ s: String) -> Set<Substring> {
+            Set(s.lowercased().split(whereSeparator: { !$0.isLetter }).filter { $0.count >= 4 }.map { $0.prefix(5) })
+        }
+        let wanted = stems(title + " " + text)
+        let pool = templates(in: category)
+        let scored = (pool.isEmpty ? all : pool).enumerated().map { index, t in
+            (t, stems("\(t.title) \(t.scene) \(t.who) \(t.goal)").intersection(wanted).count, index)
+        }
+        // Most shared words first; bank order breaks ties so the result never changes between runs.
+        return scored.sorted { ($0.1, -$0.2) > ($1.1, -$1.2) }.map(\.0)
+    }
+
     /// Templates in a category (`.others` means "any category"), optionally only those suiting `age`.
     static func templates(in category: QuestCategory, age: Int? = nil) -> [MissionTemplate] {
         let pool = (category == .others) ? all : all.filter { $0.category == category }

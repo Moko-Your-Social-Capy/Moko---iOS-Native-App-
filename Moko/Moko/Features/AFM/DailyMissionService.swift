@@ -259,9 +259,10 @@ enum DailyMissionService {
         modelContext.saveOrLog("category quests")
     }
 
-    /// A new, unsaved quest for today from an AFM / bank card.
+    /// A new, unsaved quest for today from an AFM / bank card. Its briefing is saved too, so the
+    /// quest screen and the debrief use this exact card instead of re-imagining it.
     private static func makeQuest(from card: QuestCard) -> Quest {
-        Quest(
+        let quest = Quest(
             ownerID: CurrentUser.localID,
             title: card.title,
             notes: card.goal,
@@ -269,6 +270,8 @@ enum DailyMissionService {
             category: card.category,
             date: .now
         )
+        QuestBriefStore.save(SavedQuestBrief(card), for: quest.id)
+        return quest
     }
 
     // MARK: - Synchronous fallback

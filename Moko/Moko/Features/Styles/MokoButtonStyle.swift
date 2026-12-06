@@ -200,80 +200,17 @@ extension View {
     }
 }
 
-// MARK: - Convenience Button Builders
-
-/// Creates a primary button with Moko styling.
-struct PrimaryButton: View {
-    let title: String
-    let action: () -> Void
-    var isLoading: Bool = false
-    var isDisabled: Bool = false
-    
-    var body: some View {
-        Button(title, action: action)
-            .mokoButtonStyle(.primary, isLoading: isLoading, isDisabled: isDisabled)
-    }
-}
-
-/// Creates a secondary button with Moko styling.
-struct SecondaryButton: View {
-    let title: String
-    let action: () -> Void
-    var isLoading: Bool = false
-    var isDisabled: Bool = false
-    
-    var body: some View {
-        Button(title, action: action)
-            .mokoButtonStyle(.secondary, isLoading: isLoading, isDisabled: isDisabled)
-    }
-}
-
-/// Creates an icon button with Moko styling.
-struct IconButton: View {
-    let systemName: String
-    let action: () -> Void
-    var isLoading: Bool = false
-    var isDisabled: Bool = false
-    
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: systemName)
-                .font(.system(size: 20, weight: .medium))
-                .frame(width: 44, height: 44)
-        }
-        .mokoButtonStyle(.icon, isLoading: isLoading, isDisabled: isDisabled)
-    }
-}
-
 #Preview {
     VStack(spacing: 20) {
-        // Primary buttons
-        PrimaryButton(title: "Continue", action: {})
-        
-        PrimaryButton(title: "Loading...", action: {}, isLoading: true)
-        
-        PrimaryButton(title: "Disabled", action: {}, isDisabled: true)
-        
-        // Secondary buttons
-        SecondaryButton(title: "Back", action: {})
-        
-        SecondaryButton(title: "Loading...", action: {}, isLoading: true)
-        
-        SecondaryButton(title: "Disabled", action: {}, isDisabled: true)
-        
-        // Icon button
-        HStack {
-            IconButton(systemName: "chevron.left", action: {})
-            IconButton(systemName: "chevron.right", action: {})
-            IconButton(systemName: "checkmark", action: {}, isLoading: true)
-            IconButton(systemName: "xmark", action: {}, isDisabled: true)
-        }
-        
-        // Small buttons
+        Button("Continue", action: {}).mokoButtonStyle(.primary)
+        Button("Loading...", action: {}).mokoButtonStyle(.primary, isLoading: true)
+        Button("Disabled", action: {}).mokoButtonStyle(.primary, isDisabled: true)
+        Button("Back", action: {}).mokoButtonStyle(.secondary)
+
         HStack {
             Button("Small", action: {})
                 .mokoButtonStyle(.smallPrimary)
-            
+
             Button("Small", action: {})
                 .mokoButtonStyle(.smallSecondary)
         }
@@ -283,33 +220,5 @@ struct IconButton: View {
 
 // MARK: - Primary CTA (theme-aware, glows in dark mode)
 
-private struct MokoPrimaryCTAStyle: ViewModifier {
-    @Environment(\.mokoTheme) private var theme
-    @Environment(\.isEnabled) private var isEnabled
-
-    func body(content: Content) -> some View {
-        content
-            .font(.system(size: 17, weight: .semibold, design: .rounded))
-            .foregroundStyle(theme.colors.textOnPrimary)
-            .frame(maxWidth: .infinity)
-            .frame(height: 56)
-            .background(
-                Capsule()
-                    .fill(isEnabled ? theme.colors.primary : theme.colors.placeholder.opacity(0.35))
-            )
-            .overlay(
-                Capsule()
-                    .stroke(theme.colors.border.opacity(theme.isDark ? 0.35 : 0.0), lineWidth: 1)
-            )
-            .shadow(color: theme.isDark ? theme.colors.glow.opacity(isEnabled ? 0.55 : 0.0) : .clear,
-                    radius: theme.isDark ? 16 : 0, x: 0, y: 0)
-            .shadow(color: theme.isDark ? theme.colors.primary.opacity(isEnabled ? 0.35 : 0.0) : .clear,
-                    radius: theme.isDark ? 6 : 0, x: 0, y: 2)
-    }
-}
-
 extension View {
-    /// Full-width primary call-to-action button styled by the active theme.
-    /// In dark mode it emits a soft glow using the theme glow color.
-    func mokoPrimaryCTA() -> some View { modifier(MokoPrimaryCTAStyle()) }
 }

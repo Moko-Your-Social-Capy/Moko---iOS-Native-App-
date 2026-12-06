@@ -24,8 +24,6 @@ private enum Nudge {
     static let chipTop: CGFloat = 9
     static let journeyValueTop: CGFloat = 9
     static let journeyValueGap: CGFloat = 7
-    static let journeyBarsTop: CGFloat = 11
-    static let journeyAxisTop: CGFloat = 6
     static let sectionHeadGap: CGFloat = 10
 }
 
@@ -79,7 +77,6 @@ struct ProfileOverView: View {
         StreakService.shared.stats(from: activityRecords)
     }
     private var streak: Int { streakStats.currentStreak }
-    private var longestStreak: Int { streakStats.longestStreak }
     private var totalActiveDays: Int { streakStats.totalActiveDays }
 
     // Only quests that belong to the person on this phone.
@@ -551,23 +548,20 @@ private enum ProfileSessionAnimation {
 /// The profile cluster's shared palette. Remapped onto the theme so every screen
 /// pushed from here — edit, wardrobe, badges, settings, legal — re-skins at once.
 enum ProfilePalette {
-    static let background = MokoScreenTheme.Colors.canvasTop
     static let grouped = MokoScreenTheme.Colors.cream
     static let text = MokoScreenTheme.Colors.textTitle
     static let secondary = MokoScreenTheme.Colors.textBody
     static let accent = MokoScreenTheme.Colors.sage
-    static let lime = MokoScreenTheme.Colors.tileCream
-    static let success = MokoScreenTheme.Colors.forest
     static let error = MokoScreenTheme.Colors.error
 }
 
 #Preview {
     ProfileOverView()
-        .modelContainer(for: [Profile.self, Quest.self, CalmDownModel.self, InsightsModel.self, OnboardingState.self], inMemory: true)
+        .modelContainer(for: [Profile.self, Quest.self, CalmDownModel.self, InsightsModel.self, OnboardingState.self, ActivityRecord.self], inMemory: true)
 }
 
 #Preview("Profile — Larger Text") {
     ProfileOverView()
         .environment(\.dynamicTypeSize, .accessibility3)
-        .modelContainer(for: [Profile.self, Quest.self, CalmDownModel.self, InsightsModel.self, OnboardingState.self], inMemory: true)
+        .modelContainer(for: [Profile.self, Quest.self, CalmDownModel.self, InsightsModel.self, OnboardingState.self, ActivityRecord.self], inMemory: true)
 }

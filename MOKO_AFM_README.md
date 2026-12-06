@@ -6,13 +6,21 @@ Requires iOS 26+ and a device with Apple Intelligence.
 
 | File | What it holds |
 |---|---|
-| `MokoMissionBank.swift` | Shared types (`Stat`, `Difficulty`, `MissionTemplate`) and the 20-situation Mission Bank (scene, who, goal, age range, four per-stat follow-up questions). |
-| `MokoAFM.swift` | `AFM.generate` helper (fresh session per call, retry, availability check), the `@Generable` output types, and all prompts for quest cards and the debrief. |
-| `MokoServices.swift` | Onboarding scoring (`OnboardingScoring`), the quest card service (custom + library cards), and the debrief context bridge used by `AFMDebriefCoach`. |
+| `MokoMissionBank.swift` | Shared types (`Stat`, `Difficulty`, `MissionTemplate`), the 20-situation Mission Bank with four per-stat follow-up questions, and `closestTemplate` / `ranked` word matching. |
+| `MokoAFM.swift` | `AFM.generate` (one request at a time, interactive before background, fresh session per call, retry only on transient faults), `Evidence`, stat anchors, and the custom quest card prompt. |
+| `MokoServices.swift` | Onboarding scoring and `QuestCardService` (custom + library cards). |
 | `MokoMissionInvention.swift` | Invents fresh daily missions with variety seeds, a Swift validator and an AFM review pass; falls back safely. |
-| `AFMDebriefCoach.swift` | Bridge between AFM debrief intelligence and the existing `QuestDebriefScreen` UI via `DebriefCoaching`. |
+| `DebriefModels.swift` | The debrief's `@Generable` shapes, `AFMDebriefContext` and `DebriefTurn`. |
+| `DebriefPrompts.swift` | Every debrief and Insights prompt. |
+| `DebriefReactions.swift` | Moko's reactions between questions, per skill and level. |
+| `DebriefBrain.swift` / `DebriefBrain+Text.swift` | The debrief's logic in plain `Stat` terms: next skill to ask about, reading a reply, writing messages, final scores, text checks. |
+| `AFMDebriefCoach.swift` | Connects `DebriefBrain` to `QuestDebriefScreen` through `DebriefCoaching`. |
+| `DailyMissionService.swift` | Guarantees today's Overview mission and saves its briefing. |
+| `DynamicParameterAnalysisStore.swift` | The Insights write-up and the recent debrief events it may mention. |
 
-All AFM files are located in `Moko/Features/AFM/`.
+Quest briefings are saved per quest in `Models/QuestBriefStore.swift`, so the quest screen and the debrief describe the same situation.
+
+To tune prompts, run `Moko/AFMHarness/run.sh` on a Mac with Apple Intelligence (see its README).
 
 ## Design rules
 
@@ -33,16 +41,17 @@ All AFM files are located in `Moko/Features/AFM/`.
 - Difficulty comes from the user's choice (custom quests) or the bank tier (daily). The category image is fetched by the app from `card.category`.
 - For custom quests, AFM first picks the closest of the bank situations in the user's category (`TemplateChoice`), then writes the card from the user's title and notes.
 
-### 3. Voice debrief
-`AFMDebriefCoach` runs a fixed sequence and ignores input after `.finished`:
+### 3. Debrief chat
+Fixed shape (opening, three follow-ups, closing) so it never turns into an open-ended chatbot:
 
-1. Greeting and main question.
-2. User answers. AFM returns a confidence score and note, plus Courage and Clarity.
-3. Follow-up 1 (Presence), then follow-up 2 (Warmth). Both come from the bank question, reworded around something the user said.
-4. Follow-up 3 targets whichever stat has the weakest evidence so far.
-5. Closing state, then `.finished` (input is rejected from there on). Final scores are an evidence-weighted average per stat.
+1. **Opening** (plain Swift): "Hey Leo! So, declining extra work — how did it go?". The model kept presuming the outcome or asking about feelings, so it doesn't write this.
+2. **Each reply is read** (`StoryReading` / `FollowUpReading`): what kind of reply it is (story, didn't do it, question for Moko, off topic, unclear), what happened, which bank questions it already answers, evidence and a score per skill, confidence and a note.
+3. **Off-track replies** aren't scored. Moko responds to what the user said and asks the same question again, more simply, once per question.
+4. **Next question** (plain Swift, no model call): Swift picks the skill (not asked yet, bank question still open, least evidence). Moko's reaction builds on how the reply was read — its skill and score — from the lines in `DebriefReactions.swift` (e.g. "Going first like that takes guts."), never quoting the user, then asks the bank question with a natural lead-in ("And did you…?"). Edit those lines to change Moko's voice.
+5. **Didn't do it**: follow-ups ask about the moment and the next try instead, and scores are capped at 60.
+6. **Closing**: one model-written sentence reflecting what the user did, plus a Swift send-off.
 
-Confidence means how well an answer matches the goal or question and shows the user really did it. Hedging lowers it slightly and assured, specific language raises it slightly. Change the rubric in `DebriefPrompts.analysisInstructions` if you want something else.
+**Scoring**: honest anchors across the whole 0–100 range. No evidence means no score; a plain "no, I didn't" scores low. Final scores are the average per skill across replies; a skill nothing showed gets a cautious estimate just under the others, clamped to 40–98.
 
 ### 4. Daily missions from a custom quest
 - `DailyMissionService` keeps one mission available for the day and steps it up toward an upcoming custom quest, ramping from easy to the user's chosen difficulty inside the matched category. The last day rehearses the matched situation.

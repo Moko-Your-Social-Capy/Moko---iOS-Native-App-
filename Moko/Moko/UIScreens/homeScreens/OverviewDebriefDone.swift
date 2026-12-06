@@ -108,7 +108,7 @@ struct OverviewDebriefDone: View {
 #Preview {
     OverviewDebriefDone()
         .modelContainer(
-            for: [Profile.self, Quest.self, InsightsModel.self, CalmDownModel.self],
+            for: [Profile.self, Quest.self, InsightsModel.self, CalmDownModel.self, ActivityRecord.self],
             inMemory: true
         )
 }
