@@ -63,6 +63,9 @@ struct AppRootView: View {
     // `@AppStorage` is a value saved in UserDefaults, so it survives app restarts.
     @AppStorage("userName") private var storedUserName: String = ""
     @AppStorage("moko.isSignedOut") private var isSignedOut = false
+    // This remembers that onboarding really finished, even before the database
+    // finishes loading on the next cold start.
+    @AppStorage("moko.hasCompletedOnboarding") private var hasCompletedOnboarding = false
 
     /// Answers from the onboarding questions, keyed by question ID.
     @State private var answers: [Int: OnboardingAnswer] = [:]
@@ -78,9 +81,13 @@ struct AppRootView: View {
         return storedUserName.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// True once there is a profile, saved answers and a completed onboarding.
+    /// True once onboarding has finished and there is saved local data.
+    /// The saved flag wins because SwiftData can still be loading right after launch.
     private var isUserFullyRegistered: Bool {
-        !profiles.isEmpty && !onboardingResponses.isEmpty && (onboardingStates.first?.isCompleted == true)
+        if hasCompletedOnboarding { return true }
+        return !profiles.isEmpty
+            && !onboardingResponses.isEmpty
+            && (onboardingStates.first?.isCompleted == true)
     }
 
     // MARK: - Body
@@ -258,6 +265,10 @@ struct AppRootView: View {
         introPath.removeAll()
         answers = [:]
         isSignedOut = true
+        // Deleting the account removes the saved onboarding too.
+        if reason == .deleteAccount {
+            hasCompletedOnboarding = false
+        }
 
         withAnimation(.spring(response: 0.55, dampingFraction: 0.82)) {
             currentScreen = reason == .deleteAccount ? .accountDeleted : .intro
@@ -282,6 +293,8 @@ struct AppRootView: View {
         self.answers = answers
         saveOnboardingAnswers(answers)
         isSignedOut = false
+        // This flag keeps the welcome/sign-in screen from coming back after a restart.
+        hasCompletedOnboarding = true
         withAnimation(MokoMotion.crossfade) { currentScreen = .done }
     }
 

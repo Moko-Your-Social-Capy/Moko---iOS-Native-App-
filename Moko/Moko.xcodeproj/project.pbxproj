@@ -486,6 +486,7 @@
 				DEVELOPMENT_TEAM = 6A9JD4ZQX5;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				CODE_SIGN_ENTITLEMENTS = MokoLiveActivity/MokoLiveActivity.entitlements;
 				INFOPLIST_FILE = MokoLiveActivity/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Moko Live Activity";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
@@ -517,6 +518,7 @@
 				DEVELOPMENT_TEAM = 6A9JD4ZQX5;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				CODE_SIGN_ENTITLEMENTS = MokoLiveActivity/MokoLiveActivity.entitlements;
 				INFOPLIST_FILE = MokoLiveActivity/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Moko Live Activity";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.5;

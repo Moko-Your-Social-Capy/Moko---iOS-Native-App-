@@ -530,6 +530,8 @@ struct MokoStreakWidgetSnapshot: Codable, Sendable {
     let totalActiveDays: Int
     let lastUpdated: Date
     let week: [Day]
+    // True says the app has written real data for the widget.
+    var hasData: Bool = false
 
     static let empty = MokoStreakWidgetSnapshot(
         currentStreak: 0,
@@ -594,7 +596,8 @@ struct MokoStreakWidgetSnapshot: Codable, Sendable {
             longestStreak: stats.longestStreak,
             totalActiveDays: stats.totalActiveDays,
             lastUpdated: date,
-            week: days
+            week: days,
+            hasData: true
         )
         snapshot.save()
     }
@@ -630,6 +633,8 @@ struct MokoDashboardWidgetSnapshot: Codable, Sendable {
     let dailyQuote: String
     let quoteAuthor: String
     let lastUpdated: Date
+    // True says the app has written real data for the widget.
+    var hasData: Bool = false
 
     static let sample = MokoDashboardWidgetSnapshot(
         questTitle: "Say hi to someone new",
@@ -663,8 +668,10 @@ struct MokoDashboardWidgetSnapshot: Codable, Sendable {
 
     @MainActor
     static func sync(mission: Quest?, lastCalm: CalmDownModel?, quote: String) {
+        // Real minutes come from the quest's intensity; no quest means 0.
         let minutes: Int = {
-            switch mission?.intensity ?? .easy {
+            guard let mission else { return 0 }
+            switch mission.intensity {
             case .easy: return 3
             case .medium: return 5
             case .hard: return 8
@@ -675,18 +682,20 @@ struct MokoDashboardWidgetSnapshot: Codable, Sendable {
         let cleanQuote = quote.replacingOccurrences(of: " — Moko", with: "")
 
         let snapshot = MokoDashboardWidgetSnapshot(
-            questTitle: mission?.title ?? "Say hi to someone new",
-            questCategory: (mission?.category.rawValue ?? "Friends").uppercased(),
-            questIntensity: (mission?.intensity.rawValue ?? "Easy").uppercased(),
+            questTitle: mission?.title ?? "No quest yet today",
+            questCategory: (mission?.category.rawValue ?? "Moko").uppercased(),
+            questIntensity: (mission?.intensity.rawValue ?? "Today").uppercased(),
             questMinutes: minutes,
-            questXP: mission?.awardedXP ?? 100,
-            questProgress: (mission?.isCompleted == true) ? 1.0 : 0.48,
+            questXP: mission?.awardedXP ?? 0,
+            // A quest has no halfway step, so the arc is empty or full.
+            questProgress: (mission?.isCompleted == true) ? 1.0 : 0.0,
             isQuestCompleted: mission?.isCompleted ?? false,
             calmMinutes: calmMins,
             calmExerciseTitle: lastCalm?.exerciseTitle ?? "Box Breathing",
             dailyQuote: cleanQuote,
             quoteAuthor: "Moko",
-            lastUpdated: .now
+            lastUpdated: .now,
+            hasData: true
         )
         snapshot.save()
     }

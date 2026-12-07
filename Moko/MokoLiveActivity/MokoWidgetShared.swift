@@ -63,6 +63,8 @@ struct MokoStreakWidgetSnapshot: Codable, Sendable {
     let totalActiveDays: Int
     let lastUpdated: Date
     let week: [Day]
+    // False until the app has written a real snapshot for the widget.
+    var hasData: Bool = false
 
     static let sample = MokoStreakWidgetSnapshot(
         currentStreak: 6,
@@ -77,7 +79,16 @@ struct MokoStreakWidgetSnapshot: Codable, Sendable {
             Day(isoDate: "2026-12-05", shortLabel: "FRI", status: .completed),
             Day(isoDate: "2026-12-06", shortLabel: "SAT", status: .completed),
             Day(isoDate: "2026-12-07", shortLabel: "SUN", status: .upcoming)
-        ]
+        ],
+        hasData: true
+    )
+
+    static let empty = MokoStreakWidgetSnapshot(
+        currentStreak: 0,
+        longestStreak: 0,
+        totalActiveDays: 0,
+        lastUpdated: .now,
+        week: []
     )
 
     static let appGroupID = "group.com.mahik.MokoAppFinalv10"
@@ -91,7 +102,7 @@ struct MokoStreakWidgetSnapshot: Codable, Sendable {
         if forPreview { return .sample }
         guard let data = defaults.data(forKey: key),
               let snapshot = try? JSONDecoder().decode(MokoStreakWidgetSnapshot.self, from: data)
-        else { return .sample }
+        else { return .empty }
         return snapshot
     }
 }
@@ -109,6 +120,8 @@ struct MokoDashboardWidgetSnapshot: Codable, Sendable {
     let dailyQuote: String
     let quoteAuthor: String
     let lastUpdated: Date
+    // False until the app has written a real snapshot for the widget.
+    var hasData: Bool = false
 
     static let sample = MokoDashboardWidgetSnapshot(
         questTitle: "Say hi to someone new",
@@ -122,6 +135,23 @@ struct MokoDashboardWidgetSnapshot: Codable, Sendable {
         calmExerciseTitle: "Box Breathing",
         dailyQuote: "One small hello can brighten your whole day.",
         quoteAuthor: "Moko",
+        lastUpdated: .now,
+        hasData: true
+    )
+
+    // Honest empty state: no made-up quest, no made-up streak.
+    static let empty = MokoDashboardWidgetSnapshot(
+        questTitle: "Open Moko to get started",
+        questCategory: "MOKO",
+        questIntensity: "TODAY",
+        questMinutes: 0,
+        questXP: 0,
+        questProgress: 0,
+        isQuestCompleted: false,
+        calmMinutes: 3,
+        calmExerciseTitle: "Box Breathing",
+        dailyQuote: "One small step is enough for today.",
+        quoteAuthor: "Moko",
         lastUpdated: .now
     )
 
@@ -131,7 +161,7 @@ struct MokoDashboardWidgetSnapshot: Codable, Sendable {
         if forPreview { return .sample }
         guard let data = MokoStreakWidgetSnapshot.defaults.data(forKey: key),
               let snapshot = try? JSONDecoder().decode(MokoDashboardWidgetSnapshot.self, from: data)
-        else { return .sample }
+        else { return .empty }
         return snapshot
     }
 }

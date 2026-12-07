@@ -45,7 +45,7 @@ private struct MokoTodayQuestWidgetView: View {
         let s = entry.snapshot
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top) {
-                Text("\(s.questMinutes) min · +\(s.questXP) XP")
+                Text(s.questMinutes > 0 ? "\(s.questMinutes) min · +\(s.questXP) XP" : "MOKO")
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
 
@@ -62,12 +62,12 @@ private struct MokoTodayQuestWidgetView: View {
                 .frame(height: 28)
 
             VStack(alignment: .leading, spacing: 3) {
-                Text(s.isQuestCompleted ? "Quest complete!" : s.questTitle)
+                Text(questTitle)
                     .font(.system(size: 16, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
                     .lineLimit(1)
 
-                Text("\(s.questCategory) · \(s.questIntensity)")
+                Text(s.hasData ? "\(s.questCategory) · \(s.questIntensity)" : "OPEN THE APP")
                     .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(MokoWidgetPalette.sunshine)
                     .tracking(0.8)
@@ -75,6 +75,14 @@ private struct MokoTodayQuestWidgetView: View {
         }
         .padding(16)
         .widgetURL(URL(string: "moko://overview"))
+    }
+
+    private var questTitle: String {
+        let s = entry.snapshot
+        if !s.hasData { return "Open Moko to get started" }
+        if s.isQuestCompleted { return "Quest complete!" }
+        if s.questMinutes == 0 { return "No quest yet today" }
+        return s.questTitle
     }
 }
 

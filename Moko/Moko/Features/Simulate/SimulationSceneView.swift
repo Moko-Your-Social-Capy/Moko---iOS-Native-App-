@@ -148,6 +148,7 @@ struct SimulationSceneView: View {
         switch session.phase {
         case .speaking: return situation.mood
         case .listening: return .listening
+        case .thinking: return .curious
         case .wrapUp, .finished: return .cheer
         case .ready: return situation.mood
         }
@@ -206,6 +207,20 @@ struct SimulationSceneView: View {
             }
             .buttonStyle(MokoPressStyle())
             .accessibilityLabel("Scene info and sound settings")
+
+            // The user decides when the scene ends; nothing ends automatically.
+            Button {
+                session.skipToWrapUp()
+            } label: {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(MokoColor.night)
+                    .frame(width: 36, height: 36)
+                    .background(MokoColor.surface.opacity(0.94), in: Circle())
+                    .shadow(color: MokoColor.night.opacity(0.08), radius: 6, y: 2)
+            }
+            .buttonStyle(MokoPressStyle())
+            .accessibilityLabel("Finish practice")
         }
         .padding(.top, 6)
     }
@@ -255,6 +270,7 @@ struct SimulationSceneView: View {
     private var statusBadgeText: String {
         switch session.phase {
         case .speaking: return "Speaking"
+        case .thinking: return "Thinking"
         case .listening: return "Listening"
         case .wrapUp: return "Wrapping up"
         case .ready, .finished: return situation.difficultyLabel

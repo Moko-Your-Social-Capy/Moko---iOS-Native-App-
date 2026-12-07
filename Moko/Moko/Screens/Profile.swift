@@ -2246,7 +2246,7 @@ struct ProfileOverViewDeleteFinalConfirmation: View {
             // Briefings are stored outside SwiftData too; remove them with the account.
             QuestBriefStore.clearAll()
             CurrentUser.reset()
-            ["userName", "userAge", "moko.selectedCostumeLevel", "notifyDaily", "notifyStreak", "notifyQuests", "notifyCooldown"]
+            ["userName", "userAge", "moko.selectedCostumeLevel", "moko.hasCompletedOnboarding", "notifyDaily", "notifyStreak", "notifyQuests", "notifyCooldown"]
                 .forEach(UserDefaults.standard.removeObject(forKey:))
 
             // 4. Go back to the welcome screen.
