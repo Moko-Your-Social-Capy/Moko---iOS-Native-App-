@@ -704,6 +704,7 @@ enum ActivityType: String, Codable, CaseIterable {
     case quest      = "quest"
     case debrief    = "debrief"
     case calm       = "calm"
+    case practice   = "practice"
 }
 
 /// One completed activity on a particular calendar day. Only completed

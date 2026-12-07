@@ -7,6 +7,7 @@
 //  warm yellow suggestion box, and bottom Type / Speak / Next dock.
 //
 
+import SwiftData
 import SwiftUI
 
 /// Full-screen rehearsal view for any situation in the Simulate tab.
@@ -17,6 +18,8 @@ struct SimulationSceneView: View {
     @Environment(\.dismiss) private var dismiss
     // Opens iOS Settings if the user denied mic or speech access.
     @Environment(\.openURL) private var openURL
+    // Saves the finished practice to the streak history.
+    @Environment(\.modelContext) private var modelContext
 
     // @State keeps the live voice/text practice session alive across redraws.
     @State private var session: PracticeCallSession
@@ -26,6 +29,9 @@ struct SimulationSceneView: View {
     @State private var showTypeField = false
     @State private var typed = ""
     @State private var showSettingsAlert = false
+    @State private var harderSituation: SimulationSituation?
+    // Stops one practice from counting twice.
+    @State private var didRecordPractice = false
     @FocusState private var isTypingFocused: Bool
 
     init(situation: SimulationSituation) {
@@ -48,6 +54,9 @@ struct SimulationSceneView: View {
                         nervesBefore: $nervesBefore,
                         nervesAfter: $nervesAfter,
                         onRetry: restart,
+                        onTryHarder: situation.harderSibling.map { harder in
+                            { harderSituation = harder }
+                        },
                         onDone: { dismiss() }
                     )
                 } else {
@@ -84,6 +93,13 @@ struct SimulationSceneView: View {
         .onChange(of: session.phase) { _, phase in
             if phase == .finished {
                 nervesAfter = max(1, nervesBefore - 1)
+                recordPractice()
+            }
+        }
+        // "Try harder" opens a harder scene in the same setting.
+        .fullScreenCover(item: $harderSituation) { harder in
+            NavigationStack {
+                SimulationSceneView(situation: harder)
             }
         }
         .sheet(isPresented: $showBriefing) {
@@ -392,7 +408,21 @@ struct SimulationSceneView: View {
         session = PracticeCallSession(situation: situation)
         showTypeField = false
         typed = ""
+        didRecordPractice = false
         session.start()
+    }
+
+    /// Saves today's practice to the streak and refreshes the Home Screen widgets.
+    private func recordPractice() {
+        guard !didRecordPractice else { return }
+        didRecordPractice = true
+        _ = StreakService.shared.recordActivity(
+            type: .practice,
+            referenceID: nil,
+            in: modelContext
+        )
+        let records = (try? modelContext.fetch(FetchDescriptor<ActivityRecord>())) ?? []
+        MokoStreakWidgetSnapshot.update(from: records)
     }
 }
 

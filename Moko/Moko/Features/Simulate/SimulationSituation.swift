@@ -74,6 +74,22 @@ struct SimulationSituation: Identifiable, Hashable {
     let mood: MokoMood
     let beats: [PracticeBeat]
 
+    /// How much challenge this scene asks for, used by "Try harder".
+    var difficultyRank: Int {
+        switch difficultyLabel {
+        case "Easy": return 0
+        case "Medium": return 1
+        default: return 2
+        }
+    }
+
+    /// A slightly harder scene in the same setting, when one exists.
+    var harderSibling: SimulationSituation? {
+        SimulationSituation.all
+            .filter { $0.id != id && $0.group == group && $0.difficultyRank > difficultyRank }
+            .min { $0.difficultyRank < $1.difficultyRank }
+    }
+
     /// The tint color behind the difficulty pill.
     var badgeFill: Color {
         switch difficultyLabel {

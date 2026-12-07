@@ -403,7 +403,8 @@ struct WidgetTestLabView: View {
             calmExerciseTitle: "Box Breathing",
             dailyQuote: "One small hello can brighten your whole day.",
             quoteAuthor: "Moko",
-            lastUpdated: .now
+            lastUpdated: .now,
+            hasData: true
         )
         newDashboard.save()
         dashboard = newDashboard
@@ -413,7 +414,8 @@ struct WidgetTestLabView: View {
             longestStreak: max(streakDays, streak.longestStreak),
             totalActiveDays: max(streakDays, 6),
             lastUpdated: .now,
-            week: MokoStreakWidgetSnapshot.load().week
+            week: MokoStreakWidgetSnapshot.load().week,
+            hasData: true
         )
         newStreak.save()
         streak = newStreak

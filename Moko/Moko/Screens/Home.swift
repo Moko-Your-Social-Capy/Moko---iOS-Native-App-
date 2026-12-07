@@ -473,12 +473,15 @@ struct OverviewScaffold<MissionCard: View, Footer: View>: View {
             .safeAreaInset(edge: .bottom, spacing: 0) { footerInset }
             .task {
                 isLoading = false
-                MokoDashboardWidgetSnapshot.sync(
-                    mission: Quest.todaysMission(from: quests),
-                    lastCalm: calmDowns.max(by: { $0.date < $1.date }),
-                    quote: dailyQuote
-                )
+                syncWidgets()
                 MokoStreakWidgetSnapshot.update(from: activityRecords)
+            }
+            // A finished quest or a calm session changes what the widgets show.
+            .onChange(of: quests.map(\.isCompleted)) { _, _ in
+                syncWidgets()
+            }
+            .onChange(of: calmDowns.count) { _, _ in
+                syncWidgets()
             }
             // Overview keeps its own header; pushed screens get the default bar and back button.
             .toolbar(.hidden, for: .navigationBar)
@@ -936,6 +939,15 @@ struct OverviewScaffold<MissionCard: View, Footer: View>: View {
         ]
         let day = Calendar.current.ordinality(of: .day, in: .year, for: .now) ?? 1
         return "\(quotes[day % quotes.count])"
+    }
+
+    /// Writes what the Overview is really showing into the shared widget store.
+    private func syncWidgets() {
+        MokoDashboardWidgetSnapshot.sync(
+            mission: Quest.todaysMission(from: quests),
+            lastCalm: calmDowns.max(by: { $0.date < $1.date }),
+            quote: dailyQuote
+        )
     }
 
     // MARK: - Footer

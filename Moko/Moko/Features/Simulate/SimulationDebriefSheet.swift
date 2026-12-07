@@ -7,13 +7,14 @@
 
 import SwiftUI
 
-/// Calm completion panel shown when all four turns in a scene are done.
+/// Calm completion panel shown when the user chooses to finish a scene.
 struct SimulationDebriefCard: View {
     let situation: SimulationSituation
     let timeline: [String]
     @Binding var nervesBefore: Int
     @Binding var nervesAfter: Int
     let onRetry: () -> Void
+    let onTryHarder: (() -> Void)?
     let onDone: () -> Void
 
     var body: some View {
@@ -37,18 +38,35 @@ struct SimulationDebriefCard: View {
                     Text("What went well")
                         .mokoText(MokoFont.Typeface.caption)
                         .foregroundStyle(MokoColor.nightMuted)
-                    Text(timeline.first ?? "You showed up and walked through the moment.")
+                    Text(wentWell)
                         .mokoText(MokoFont.Typeface.body)
                         .foregroundStyle(MokoColor.night)
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Carry into real life")
+                    Text("Try next time")
                         .mokoText(MokoFont.Typeface.caption)
                         .foregroundStyle(MokoColor.nightMuted)
-                    Text(situation.goal)
+                    Text(situation.beats.first?.suggestions.first ?? situation.goal)
                         .mokoText(MokoFont.Typeface.body)
                         .foregroundStyle(MokoColor.night)
+                }
+
+                if !timeline.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Moments from this practice")
+                            .mokoText(MokoFont.Typeface.caption)
+                            .foregroundStyle(MokoColor.nightMuted)
+                        ForEach(Array(timeline.suffix(3).enumerated()), id: \.offset) { _, line in
+                            Text("“\(line)”")
+                                .mokoText(MokoFont.Typeface.caption)
+                                .foregroundStyle(MokoColor.night)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(MokoColor.skyTint, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                    }
                 }
 
                 HStack {
@@ -80,14 +98,24 @@ struct SimulationDebriefCard: View {
                     }
                 }
 
-                HStack(spacing: 12) {
-                    Button("Practise again", action: onRetry)
+                HStack(spacing: 10) {
+                    Button("Again", action: onRetry)
                         .font(MokoFont.bodyBold)
                         .foregroundStyle(MokoColor.night)
                         .frame(maxWidth: .infinity)
                         .frame(height: 48)
                         .background(MokoColor.skyTint, in: Capsule())
                         .buttonStyle(.plain)
+
+                    if let onTryHarder {
+                        Button("Try harder", action: onTryHarder)
+                            .font(MokoFont.bodyBold)
+                            .foregroundStyle(MokoColor.night)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 48)
+                            .background(MokoColor.tangerine.opacity(0.28), in: Capsule())
+                            .buttonStyle(.plain)
+                    }
 
                     Button("Done", action: onDone)
                         .font(MokoFont.bodyBold)
@@ -100,9 +128,18 @@ struct SimulationDebriefCard: View {
             }
             .padding(18)
         }
-        .frame(maxHeight: 380)
+        .frame(maxHeight: 420)
         .background(MokoColor.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .shadow(color: MokoColor.night.opacity(0.08), radius: 14, y: 6)
+    }
+
+    /// Plain, honest praise based on what really happened in the scene.
+    private var wentWell: String {
+        switch timeline.count {
+        case 0: return "You opened the scene and stayed with it."
+        case 1: return "You spoke up once and let the conversation keep going."
+        default: return "You kept the conversation going through \(timeline.count) replies."
+        }
     }
 }
 
@@ -145,6 +182,7 @@ struct SimulationBriefingSheet: View {
             infoRow("Situation", value: situation.questTitle)
             infoRow("Who you'll meet", value: situation.speakerRole)
             infoRow("Goal", value: situation.goal)
+            infoRow("You can respond by", value: "Speaking out loud, typing, or tapping a suggested reply.")
 
             VStack(alignment: .leading, spacing: 8) {
                 Text("How nervous do you feel right now?")
