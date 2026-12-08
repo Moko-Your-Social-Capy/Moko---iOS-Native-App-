@@ -254,14 +254,10 @@ private struct Smile: Shape {
 
 
 struct OnboardingIntroView: View {
-    /// Called when the user taps "Let's Begin".
+    /// Called when the user taps "Let's go".
     var onLetsBegin: () -> Void = {}
     /// Opens the sign-in screen for returning users.
     var onLogIn: () -> Void = {}
-    /// Opens the account form for a new person.
-    var onSignUp: () -> Void = {}
-    /// Explains the app before someone starts onboarding.
-    var onWhatMokoDoes: () -> Void = {}
 
     // True once the screen has faded in.
     @State private var hasAppeared = false
@@ -353,18 +349,6 @@ struct OnboardingIntroView: View {
                     .font(MokoFont.bodyBold)
                     .foregroundStyle(MokoColor.sky)
             }
-
-            Button(action: onSignUp) {
-                Text("Create an account")
-                    .font(MokoFont.bodyBold)
-                    .foregroundStyle(MokoColor.sky)
-            }
-
-            Button(action: onWhatMokoDoes) {
-                Text("What Moko does")
-                    .font(MokoFont.bodyMD)
-                    .foregroundStyle(brown.opacity(0.8))
-            }
         }
         .sensoryFeedback(.impact(weight: .medium), trigger: tapTick)
     }
@@ -438,7 +422,6 @@ struct MokoAppleSignInButton: View {
 
 struct OnboardingAuthView: View {
     var onAuthenticated: ((String) -> Void)? = nil
-    var onCreateAccount: () -> Void = {}
 
     private let auth = AuthService()
     private let googleAuth = GoogleAuthService()
@@ -551,18 +534,8 @@ struct OnboardingAuthView: View {
                     Task { await signInWithEmail() }
                 }
 
-                Button(action: onCreateAccount) {
-                    HStack(spacing: 4) {
-                        Text("New here?")
-                            .foregroundStyle(MokoColor.night.opacity(0.7))
-                        Text("Create account")
-                            .fontWeight(.bold)
-                            .foregroundStyle(MokoColor.night)
-                    }
-                    .font(.custom("DM Sans", size: 14))
-                    .frame(minHeight: 24)
-                }
-                .buttonStyle(.plain)
+                // New people start with "Let's go" on the intro screen, so the
+                // account form lives after onboarding instead.
             }
         }
         .padding(.horizontal, 20)

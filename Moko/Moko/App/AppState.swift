@@ -47,8 +47,6 @@ struct AppRootView: View {
 
     private enum IntroRoute: Hashable {
         case auth
-        case createAccount
-        case howMokoWorks
     }
 
     /// The screen on display. Change it inside `withAnimation` to animate the switch.
@@ -110,9 +108,7 @@ struct AppRootView: View {
                 NavigationStack(path: $introPath) {
                     OnboardingIntroView(
                         onLetsBegin: { show(.onboardingInfo) },
-                        onLogIn: { introPath.append(.auth) },
-                        onSignUp: { introPath.append(.createAccount) },
-                        onWhatMokoDoes: { introPath.append(.howMokoWorks) }
+                        onLogIn: { introPath.append(.auth) }
                     )
                     .toolbar(.hidden, for: .navigationBar)
                     .navigationTitle("Welcome")
@@ -124,19 +120,6 @@ struct AppRootView: View {
                                 .toolbarBackground(.hidden, for: .navigationBar)
                                 .navigationTitle("Sign in")
                                 .navigationBarTitleDisplayMode(.inline)
-                        case .createAccount:
-                            OnboardingEmailSignUpView { email in
-                                completeAuthentication(email: email)
-                            }
-                            .toolbar(.visible, for: .navigationBar)
-                            .toolbarBackground(.hidden, for: .navigationBar)
-                            .navigationTitle("Create account")
-                            .navigationBarTitleDisplayMode(.inline)
-                        case .howMokoWorks:
-                            OnboardingHowItWorksView {
-                                introPath.removeAll()
-                                show(.onboardingInfo)
-                            }
                         }
                     }
                 }
@@ -211,6 +194,8 @@ struct AppRootView: View {
     /// The welcome-led flow keeps account creation after the plan preview.
     private var onboardingFlow: some View {
         OnboardingFlowContainer(
+            requiresAccount: signedInEmail.isEmpty,
+            existingEmail: signedInEmail,
             onComplete: { name, age, results, email in
                 finishOnboardingInfo(name: name, age: age, answers: results, email: email)
             }
@@ -219,14 +204,9 @@ struct AppRootView: View {
 
     /// The sign-in screen. Every sign-in button ends up in `completeAuthentication`.
     private var authScreen: some View {
-        OnboardingAuthView(
-            onAuthenticated: { email in
-                completeAuthentication(email: email)
-            },
-            onCreateAccount: {
-                introPath.append(.createAccount)
-            }
-        )
+        OnboardingAuthView { email in
+            completeAuthentication(email: email)
+        }
     }
 
     // MARK: - Navigation
@@ -280,7 +260,11 @@ struct AppRootView: View {
     /// Saves the profile and screening results after the short onboarding.
     private func finishOnboardingInfo(name: String, age: Int, answers: [Int: OnboardingAnswer], email: String) {
         let username = name.isEmpty ? (email.isEmpty ? "Moko User" : email) : name
-        signedInEmail = email
+        // A person who signed in before onboarding keeps that account. Only a
+        // new account made at the end of onboarding replaces the stored email.
+        if !email.isEmpty {
+            signedInEmail = email
+        }
 
         if let profile = profiles.first {
             profile.username = username

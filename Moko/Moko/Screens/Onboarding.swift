@@ -606,11 +606,26 @@ enum OnboardingStep: Int, Hashable, CaseIterable {
     case howItWorks
     case microphonePermission
     case reminderWarmUp
+    case createAccount
 }
 
-/// Hosts profile setup, the assessment, and optional permissions after the intro.
+/// Keeps the in-progress onboarding answers in one shared object.
+/// A reference type means the result screen reads the very latest answers,
+/// even if SwiftUI has not redrawn the parent yet.
+@MainActor
+final class OnboardingDraft {
+    var answers: [Int: OnboardingAnswer] = [:]
+    var result: OnboardingReflectionResult?
+}
+
+/// Hosts profile setup, the assessment, optional permissions, and the final
+/// account step after the intro.
 struct OnboardingFlowContainer: View {
-    /// Called after the first quest, with the screening answers needed for Insights.
+    /// A person who tapped "Let's go" still needs an account at the end.
+    var requiresAccount: Bool = true
+    /// A person who signed in from the intro already has an account.
+    var existingEmail: String = ""
+    /// Called after account creation, with the screening answers needed for Insights.
     var onComplete: (String, Int, [Int: OnboardingAnswer], String) -> Void
 
     /// Each pushed step keeps the system Back button and swipe-to-go-back gesture.
@@ -621,8 +636,8 @@ struct OnboardingFlowContainer: View {
     // This remembers the age if the person leaves onboarding and comes back.
     @AppStorage("userAge") private var userAge = 20
 
-    // This keeps the yes/no answers until the app saves the finished plan.
-    @State private var screeningAnswers: [Int: OnboardingAnswer] = [:]
+    // This keeps the yes/no answers and the scored summary until the plan is saved.
+    @State private var draft = OnboardingDraft()
     var body: some View {
         ZStack {
             MokoColor.surface.ignoresSafeArea()
@@ -645,7 +660,8 @@ struct OnboardingFlowContainer: View {
                         .toolbar {
                             if step != .screeningResult && step != .howItWorks &&
                                 step != .microphonePermission &&
-                                step != .reminderWarmUp {
+                                step != .reminderWarmUp &&
+                                step != .createAccount {
                                 ToolbarItem(placement: .principal) {
                                     MokoProgressBar(progress: Double(step.rawValue + 2) / Double(OnboardingStep.allCases.count + 1))
                                         .frame(width: 220, height: MokoLayout.progressBarHeight)
@@ -678,9 +694,20 @@ struct OnboardingFlowContainer: View {
 
         case .reminderWarmUp:
             OnboardingReminderWarmUpView {
-                // Account creation is intentionally optional during this prototype.
-                onComplete(userName, userAge, screeningAnswers, "")
+                // People who signed in already have an account. Everyone else
+                // creates one now, before the plan is saved.
+                if requiresAccount {
+                    path.append(.createAccount)
+                } else {
+                    onComplete(userName, userAge, draft.answers, existingEmail)
+                }
             }
+
+        case .createAccount:
+            OnboardingEmailSignUpView { email in
+                onComplete(userName, userAge, draft.answers, email)
+            }
+            .onboardingNavigationBar()
 
         case .microphonePermission:
             OnboardingMicrophonePermissionView {
@@ -692,19 +719,28 @@ struct OnboardingFlowContainer: View {
                 questions: OnboardingCardQuestion.all,
                 totalSteps: OnboardingCardQuestion.totalSteps,
                 onFinish: { result in
-                    screeningAnswers = result
+                    // Merge with the answers saved after every swipe. This keeps
+                    // the final card (or an earlier one) from being lost.
+                    let merged = draft.answers.merging(result) { _, latest in latest }
+                    draft.answers = merged
+                    draft.result = try? OnboardingReflectionService.calculate(from: merged)
                     path.append(.screeningResult)
                 },
-                onBack: { if !path.isEmpty { path.removeLast() } }
+                onBack: { if !path.isEmpty { path.removeLast() } },
+                onProgress: { partial in
+                    draft.answers = partial
+                }
             )
 
         case .screeningResult:
             OnboardingScreeningResultView(
-                answers: screeningAnswers,
+                answers: draft.answers,
+                result: draft.result,
                 onContinue: {
                     path.append(.howItWorks)
                 },
                 onRetry: {
+                    draft.result = nil
                     if !path.isEmpty { path.removeLast() }
                 }
             )
@@ -2194,25 +2230,28 @@ struct OnboardingScreeningResultView: View {
     var onContinue: () -> Void = {}
     var onRetry: () -> Void = {}
 
-    private let result: OnboardingReflectionResult?
-    private let calculationError: String?
+    // The answers are kept so this screen can still rebuild the summary if needed.
+    private let answers: [Int: OnboardingAnswer]
+    // The parent hands over the finished summary, so this screen never depends
+    // on ViewState arriving in the same frame as the navigation push.
+    private let providedResult: OnboardingReflectionResult?
 
     init(
         answers: [Int: OnboardingAnswer],
+        result: OnboardingReflectionResult? = nil,
         onContinue: @escaping () -> Void = {},
         onRetry: @escaping () -> Void = {}
     ) {
+        self.answers = answers
+        self.providedResult = result
         self.onContinue = onContinue
         self.onRetry = onRetry
+    }
 
-        do {
-            result = try OnboardingReflectionService.calculate(from: answers)
-            calculationError = nil
-        } catch {
-            result = nil
-            calculationError = "Your answers could not be scored. Please review them and try again."
-            logger.error("Onboarding assessment failed: \(error.localizedDescription, privacy: .public)")
-        }
+    /// The supplied summary, else a fresh calculation from the answers.
+    private var result: OnboardingReflectionResult? {
+        if let providedResult { return providedResult }
+        return try? OnboardingReflectionService.calculate(from: answers)
     }
 
     var body: some View {
@@ -2236,26 +2275,26 @@ struct OnboardingScreeningResultView: View {
                         tint: MokoColor.tangerine
                     )
                 } else {
-                    Text(calculationError ?? "Your answers could not be scored.")
+                    Text("We could not read all of your answers. Review them, or continue and you can update this later.")
                         .font(MokoFont.bodyMD)
-                        .foregroundStyle(MokoColor.error)
+                        .foregroundStyle(MokoColor.nightMuted)
                         .multilineTextAlignment(.center)
+
+                    Button("Review answers", action: onRetry)
+                        .font(MokoFont.bodyBold)
+                        .foregroundStyle(MokoColor.tangerine)
+                        .buttonStyle(.plain)
                 }
             }
             .padding(24)
         }
         .safeAreaInset(edge: .bottom) {
-            if result == nil {
-                MokoPrimaryButton(title: "Review answers", action: onRetry)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 12)
-                    .background(MokoColor.surface)
-            } else {
-                MokoPrimaryButton(title: "Continue", action: onContinue)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 12)
-                    .background(MokoColor.surface)
-            }
+            // Continue is always available. A scoring problem must never trap
+            // someone on this screen.
+            MokoPrimaryButton(title: "Continue", action: onContinue)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .background(MokoColor.surface)
         }
         .background(MokoColor.surface.ignoresSafeArea())
     }
@@ -2282,23 +2321,23 @@ struct OnboardingScreeningResultView: View {
                     .background(MokoColor.skyTint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             } else {
                 ForEach(identifiers, id: \.self) { identifier in
-                    if let item = ReflectionItem.item(for: identifier) {
-                        HStack(spacing: 12) {
-                            Image(systemName: item.icon)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(MokoColor.night)
-                                .frame(width: 38, height: 38)
-                                .background(tint, in: Circle())
+                    // Unknown ids still show a readable row instead of a blank gap.
+                    let item = ReflectionItem.item(for: identifier)
+                    HStack(spacing: 12) {
+                        Image(systemName: item?.icon ?? "sparkles")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(MokoColor.night)
+                            .frame(width: 38, height: 38)
+                            .background(tint, in: Circle())
 
-                            Text(item.title)
-                                .font(MokoFont.bodyMD)
-                                .foregroundStyle(MokoColor.night)
+                        Text(item?.title ?? identifier.replacingOccurrences(of: "_", with: " ").capitalized)
+                            .font(MokoFont.bodyMD)
+                            .foregroundStyle(MokoColor.night)
 
-                            Spacer(minLength: 0)
-                        }
-                        .padding(12)
-                        .background(MokoColor.skyTint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        Spacer(minLength: 0)
                     }
+                    .padding(12)
+                    .background(MokoColor.skyTint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
             }
         }
@@ -2681,9 +2720,63 @@ struct OnboardingEmailSignUpView: View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 24) {
-                    Text("Sign up with email")
+                    Text("Create your account")
                         .font(.custom("Fredoka", size: 30).weight(.bold))
                         .foregroundStyle(MokoColor.night)
+
+                    VStack(spacing: 10) {
+                        // Prototype bypass: no real Apple ID request yet.
+                        // The button hands back a placeholder email so onboarding
+                        // can finish without a working account.
+                        MokoAppleSignInButton(
+                            onStarted: {},
+                            onAuthenticated: { placeholderEmail in
+                                onContinue(placeholderEmail)
+                            },
+                            onFailure: { message in
+                                errorMessage = message
+                            },
+                            onCancelled: {}
+                        )
+
+                        // Prototype bypass: skip Google OAuth and continue with a
+                        // placeholder email until the real flow is wired up.
+                        Button {
+                            onContinue("debug-google-skip@moko.local")
+                        } label: {
+                            HStack(spacing: 0) {
+                                Image("google_logo")
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 20, height: 20)
+                                Text("Continue with Google")
+                                    .font(.custom("DM Sans", size: 16).weight(.bold))
+                                    .foregroundStyle(MokoColor.night)
+                                    .frame(maxWidth: .infinity)
+                                Color.clear
+                                    .frame(width: 20, height: 20)
+                            }
+                            .padding(.horizontal, 24)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 56)
+                            .background(MokoColor.skyTint, in: Capsule())
+                        }
+                        .buttonStyle(MokoPressStyle())
+
+                        HStack(spacing: 16) {
+                            Rectangle()
+                                .fill(MokoColor.skyTint)
+                                .frame(height: 1)
+                            Text("or sign up with email")
+                                .font(.custom("DM Sans", size: 12).weight(.medium))
+                                .foregroundStyle(MokoColor.night.opacity(0.7))
+                            Rectangle()
+                                .fill(MokoColor.skyTint)
+                                .frame(height: 1)
+                        }
+                        .padding(.top, 4)
+                        .accessibilityElement(children: .combine)
+                    }
 
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Email")
@@ -2863,17 +2956,21 @@ struct OnboardingFlowView: View {
     /// Called when the user taps Back on the very first card.
     /// The parent decides where to navigate (e.g. back to the Welcome screen).
     var onBack: () -> Void
+    /// Called after every answer, so the parent always has the latest map.
+    var onProgress: ([Int: OnboardingAnswer]) -> Void
 
     init(
         questions: [OnboardingCardQuestion] = OnboardingCardQuestion.all,
         totalSteps: Int = OnboardingCardQuestion.totalSteps,
         onFinish: @escaping ([Int: OnboardingAnswer]) -> Void = { _ in },
-        onBack: @escaping () -> Void = {}
+        onBack: @escaping () -> Void = {},
+        onProgress: @escaping ([Int: OnboardingAnswer]) -> Void = { _ in }
     ) {
         self.questions = questions
         self.totalSteps = totalSteps
         self.onFinish = onFinish
         self.onBack = onBack
+        self.onProgress = onProgress
     }
 
     /// Which card is on screen right now.
@@ -3019,6 +3116,7 @@ struct OnboardingFlowView: View {
         var completedAnswers = answers
         completedAnswers[questions[index].id] = answer
         answers = completedAnswers
+        onProgress(completedAnswers)
         let direction: CGFloat = answer == .yes ? 1 : -1
 
         // 1. Fly the card off screen in the swipe direction.
@@ -3955,17 +4053,71 @@ enum OnboardingReflectionService {
         }
 
         let scores = OnboardingScoring.scores(from: answers)
-        let rankedStats = Stat.allCases.sorted { lhs, rhs in
-            (scores[lhs] ?? 0) > (scores[rhs] ?? 0)
+
+        // A "No" answer points at a positive trait, so it can become a strength.
+        // A "Yes" answer points at a struggle, so it belongs in areas to grow.
+        // Each category keeps its score and question order so we can rank it.
+        // Every question also has a positive name and a struggle name, so a
+        // borrowed pick still reads naturally on the result screen.
+        struct Candidate {
+            let strengthID: String
+            let growthID: String
+            let score: Int
+            let order: Int
+            let isStruggle: Bool
         }
-        let summaryCategories: [Stat: (strength: String, growth: String)] = [
-            .courage: ("social_initiative", "social_hesitation"),
-            .clarity: ("boundary_awareness", "boundary_softening"),
-            .presence: ("present_moment_confidence", "post_chat_overthinking"),
-            .warmth: ("trusted_vulnerability", "emotional_guardedness")
-        ]
-        let strengthCategoryIDs = rankedStats.prefix(2).compactMap { summaryCategories[$0]?.strength }
-        let developmentCategoryIDs = rankedStats.suffix(2).compactMap { summaryCategories[$0]?.growth }
+
+        var candidates: [Candidate] = []
+        for id in 1...questionCount {
+            guard let answer = answers[id], let mapping = mappings[id] else { continue }
+            let stat = OnboardingScoring.tags[id]?.first?.stat
+            let score = stat.flatMap { scores[$0] } ?? 0
+            candidates.append(
+                Candidate(
+                    strengthID: mapping.noCategory,
+                    growthID: mapping.yesCategory,
+                    score: score,
+                    order: id,
+                    isStruggle: answer == .yes
+                )
+            )
+        }
+
+        // Highest score first. Ties fall back to question order.
+        let byScoreDescending: (Candidate, Candidate) -> Bool = { lhs, rhs in
+            lhs.score == rhs.score ? lhs.order < rhs.order : lhs.score > rhs.score
+        }
+        // Lowest score first.
+        let byScoreAscending: (Candidate, Candidate) -> Bool = { lhs, rhs in
+            lhs.score == rhs.score ? lhs.order < rhs.order : lhs.score < rhs.score
+        }
+
+        // Preferred picks first, then the other side as a backup. This keeps the
+        // summary balanced (always two strengths and two growth areas) even when
+        // someone answers all Yes or all No.
+        let strengthOrder = candidates.filter { !$0.isStruggle }.sorted(by: byScoreDescending)
+            + candidates.filter(\.isStruggle).sorted(by: byScoreDescending)
+        let growthOrder = candidates.filter(\.isStruggle).sorted(by: byScoreAscending)
+            + candidates.filter { !$0.isStruggle }.sorted(by: byScoreAscending)
+
+        // Take two different categories for each side, never repeating one.
+        var usedIDs: Set<String> = []
+        var strengthIDs: [String] = []
+        for candidate in strengthOrder where strengthIDs.count < 2 {
+            guard !usedIDs.contains(candidate.strengthID) else { continue }
+            usedIDs.insert(candidate.strengthID)
+            strengthIDs.append(candidate.strengthID)
+        }
+
+        var developmentIDs: [String] = []
+        for candidate in growthOrder where developmentIDs.count < 2 {
+            guard !usedIDs.contains(candidate.growthID) else { continue }
+            usedIDs.insert(candidate.growthID)
+            developmentIDs.append(candidate.growthID)
+        }
+
+        let strengthCategoryIDs = strengthIDs
+        let developmentCategoryIDs = developmentIDs
 
         return OnboardingReflectionResult(
             answers: boolAnswers,
