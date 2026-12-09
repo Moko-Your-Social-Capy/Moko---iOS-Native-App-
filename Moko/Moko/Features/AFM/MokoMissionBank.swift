@@ -122,6 +122,26 @@ enum MissionBank {
         }
     }
 
+    /// Which situations train each social move, so a custom quest can be matched by what the user
+    /// has to DO, not by its words. Every template appears exactly once.
+    static let templateIDsByMove: [SocialMove: [String]] = [
+        .askFor: ["family-ask-help", "dating-exclusivity", "friends-admit-dont-know"],
+        .sayNo: ["work-decline-extra", "friends-turn-down-plan", "family-visit-boundary", "dating-end-it"],
+        .speakUp: ["work-speak-up-meeting"],
+        .startConversation: ["work-introduce-new-job", "dating-first-message"],
+        .invite: ["friends-suggest-hangout", "dating-suggest-place"],
+        .shareFeeling: ["family-share-small", "dating-name-what-you-felt"],
+        .correctSomeone: ["work-correct-boss", "family-correct-narrative"],
+        .raiseProblem: ["friends-say-hurt", "work-feedback-after-mistake", "friends-bring-up-distance", "family-unspoken-thing"],
+    ]
+
+    /// The situation that trains `move`: one in the user's own life area if there is one, else the
+    /// move list's first (most general) entry. Shared words were tried and picked narrow situations.
+    static func template(for move: SocialMove, category: QuestCategory) -> MissionTemplate? {
+        let candidates = (templateIDsByMove[move] ?? []).compactMap { template(id: $0) }
+        return candidates.first { $0.category == category } ?? candidates.first
+    }
+
     /// Every situation. Follow-up labels: c = Courage, cl = Clarity, p = Presence, w = Warmth.
     static let all: [MissionTemplate] = [
 

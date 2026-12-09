@@ -6,13 +6,15 @@
 //  Missions come from the Mission Bank; AFM may freshen the wording
 //  (`QuestCardService.freshDailyCard` in MokoMissionInvention.swift).
 //
-//  How today's mission is chosen:
-//    1. No upcoming custom quest → practise the user's LOWEST stat from Insights,
-//       rotating through Work, Friends, Dating and Family.
-//    2. An upcoming custom quest → daily missions are stepping stones toward it.
-//       They alternate between a different life area (general practice) and the
-//       quest's own area (close rehearsal), so it never feels like spoon-feeding.
-//    3. The debrief still scores all four stats equally either way.
+//  How today's mission is chosen (AFM writes it; see MokoMissionInvention.swift):
+//    • Real situation: the user's upcoming custom quest (the mission is a stepping stone toward it,
+//      starting easy and reaching the quest's own difficulty the day before), else the custom quest
+//      they did in the last week (the mission builds on it). The quest's matched bank situation
+//      only names the kind of move.
+//    • Skill: always the user's WEAKEST stat over their recent debriefs, with the goal shaped to
+//      practise it. With no real situation, its difficulty follows that score
+//      (growth → easy, steady → medium, strength → hard).
+//    • The debrief still scores all four stats equally either way.
 //
 //  Called from `MokoRootView`'s `.task`. Debug tip: if missions appear twice,
 //  check that nothing else calls `ensureDailyMission` without awaiting it.
@@ -43,6 +45,13 @@ enum DailyMissionService {
 
     // MARK: - Date helpers
 
+    /// A custom quest done within this many days still shapes the daily mission.
+    private static let recentQuestDays = 7
+
+    /// How many recent Insights records decide the weakest stat. Older ones (and the onboarding
+    /// baseline) stop counting, so the daily mission follows how the user is doing now.
+    private static let recentInsightsCount = 5
+
     /// 1 on 1 January, 365 (or 366) on 31 December. Used to rotate missions day by day.
     private static func dayOfYear(_ date: Date = .now, calendar: Calendar = .current) -> Int {
         calendar.ordinality(of: .day, in: .year, for: date) ?? 1
@@ -66,29 +75,62 @@ enum DailyMissionService {
         return pool[dayOfYear % pool.count]
     }
 
-    /// Averages every saved Insights record and returns the weakest stat,
+    /// The weakest stat and its average over the most recent Insights records,
     /// or nil if the user has no Insights yet.
-    static func lowestScoredStat(in modelContext: ModelContext) -> Stat? {
-        let descriptor = FetchDescriptor<InsightsModel>(sortBy: [SortDescriptor(\.date, order: .reverse)])
+    static func weakestStat(in modelContext: ModelContext) -> (stat: Stat, score: Int)? {
+        // SwiftData fetch, newest first, so `fetchLimit` keeps only the recent records.
+        var descriptor = FetchDescriptor<InsightsModel>(sortBy: [SortDescriptor(\.date, order: .reverse)])
+        descriptor.fetchLimit = recentInsightsCount
         guard let records = try? modelContext.fetch(descriptor), !records.isEmpty else {
             return nil
         }
-        let count = Double(records.count)
-        let averages: [(Stat, Double)] = [
-            (.courage, Double(records.reduce(0) { $0 + $1.courage }) / count),
-            (.clarity, Double(records.reduce(0) { $0 + $1.clarity }) / count),
-            (.presence, Double(records.reduce(0) { $0 + $1.presence }) / count),
-            (.warmth, Double(records.reduce(0) { $0 + $1.warmth }) / count),
-        ]
-        return averages.min(by: { $0.1 < $1.1 })?.0
+        return weakestStat(of: records.map {
+            [.courage: $0.courage, .clarity: $0.clarity, .presence: $0.presence, .warmth: $0.warmth]
+        })
     }
 
-    /// A bank mission that practises `stat`, rotating through the matching ones day by day.
-    static func templateForStat(_ stat: Stat, dayOfYear: Int) -> MissionTemplate {
+    /// The stat with the lowest average across `records`. Ties go to `Stat.allCases` order.
+    static func weakestStat(of records: [[Stat: Int]]) -> (stat: Stat, score: Int)? {
+        guard !records.isEmpty else { return nil }
+        let averages = Stat.allCases.map { stat in
+            (stat, records.reduce(0) { $0 + ($1[stat] ?? 0) } / records.count)
+        }
+        return averages.min { $0.1 < $1.1 }.map { (stat: $0.0, score: $0.1) }
+    }
+
+    /// The difficulty that fits a score: growth → easy, steady → medium, strength → hard.
+    static func difficulty(forScore score: Int) -> Difficulty {
+        switch Band(score: score) {
+        case .growth: return .easy
+        case .steady: return .medium
+        case .strength: return .hard
+        }
+    }
+
+    /// Practice days start easy and reach the quest's own difficulty on the last day, never above it.
+    static func preparationDifficulty(quest: Difficulty, daysRemaining: Int) -> Difficulty {
+        let ramp: Difficulty = daysRemaining <= 1 ? .hard : (daysRemaining == 2 ? .medium : .easy)
+        return rank(ramp) < rank(quest) ? ramp : quest
+    }
+
+    private static func rank(_ difficulty: Difficulty) -> Int {
+        Difficulty.allCases.firstIndex(of: difficulty) ?? 0
+    }
+
+    /// From `pool`, the templates closest to `difficulty`, rotated day by day.
+    static func pick(from pool: [MissionTemplate], near difficulty: Difficulty, dayOfYear: Int) -> MissionTemplate? {
+        let distance = { (t: MissionTemplate) in abs(rank(t.difficulty) - rank(difficulty)) }
+        guard let best = pool.map(distance).min() else { return nil }
+        let nearest = pool.filter { distance($0) == best }
+        return nearest[dayOfYear % nearest.count]
+    }
+
+    /// A bank mission that practises `stat` at a difficulty that fits `score`, rotating day by day.
+    static func templateForStat(_ stat: Stat, score: Int, dayOfYear: Int) -> MissionTemplate {
         let ids = templateIDsByStat[stat] ?? []
         let matching = MissionBank.all.filter { ids.contains($0.id) }
-        guard !matching.isEmpty else { return templateForDay(dayOfYear) }
-        return matching[dayOfYear % matching.count]
+        return pick(from: matching, near: difficulty(forScore: score), dayOfYear: dayOfYear)
+            ?? templateForDay(dayOfYear)
     }
 
     /// The soonest unfinished custom quest set for a later day (not today).
@@ -99,24 +141,47 @@ enum DailyMissionService {
             .min(by: { $0.date < $1.date })
     }
 
-    /// A stepping-stone mission before an upcoming custom quest:
-    /// - 1 day left: the quest's own area, as a rehearsal.
-    /// - Even days left: a DIFFERENT area, for general social practice.
-    /// - Odd days left: the quest's own area, a similar situation.
-    static func preparationTemplate(for upcoming: Quest, daysRemaining: Int, dayOfYear: Int) -> MissionTemplate {
-        let all = MissionBank.all
-        let sameArea = all.filter { $0.category == upcoming.category }
-        let otherAreas = all.filter { $0.category != upcoming.category }
-        let index = dayOfYear + daysRemaining
+    /// The custom quest the user did most recently (within `recentQuestDays`), skipping daily missions.
+    static func recentCustomQuest(from existingQuests: [Quest], calendar: Calendar = .current) -> Quest? {
+        let now = Date.now
+        let cutoff = calendar.date(byAdding: .day, value: -recentQuestDays, to: now) ?? now
+        return existingQuests
+            .filter { !$0.isFromLibrary && $0.date <= now && $0.date >= cutoff && !isDailyMission($0) }
+            .max(by: { $0.date < $1.date })
+    }
 
-        if daysRemaining <= 1 {
-            if let rehearsal = sameArea.first { return rehearsal }
-        } else if daysRemaining % 2 == 0 {
-            if !otherAreas.isEmpty { return otherAreas[index % otherAreas.count] }
-        } else if !sameArea.isEmpty {
-            return sameArea[index % sameArea.count]
+    /// True for quests this service made. Briefings saved before the flag existed have no flag:
+    /// a daily mission's notes are exactly its card goal, which a user-written quest almost never is.
+    static func isDailyMission(_ quest: Quest) -> Bool {
+        guard let brief = QuestBriefStore.load(for: quest.id) else { return false }
+        return brief.isDailyMission ?? (brief.goal == quest.notes)
+    }
+
+    /// The bank situation a custom quest practises, without AFM: its saved briefing's, else the
+    /// closest by words. Used by the instant fallback; the real run can ask AFM (`preparationAnchor`).
+    static func savedOrClosestTemplate(for quest: Quest) -> MissionTemplate {
+        QuestBriefStore.load(for: quest.id).flatMap { MissionBank.template(id: $0.templateID) }
+            ?? MissionBank.closestTemplate(title: quest.title, text: quest.notes, category: quest.category)
+    }
+
+    /// The bank situation behind a custom quest plus a one-line description of it.
+    /// If the quest has no briefing yet, one is written and saved now, so the quest screen,
+    /// its debrief and the daily missions all agree on what it is about.
+    private static func questAnchor(for quest: Quest) async -> (template: MissionTemplate, about: String) {
+        let questID = quest.id
+        let title = quest.title
+        if let saved = QuestBriefStore.load(for: questID), let template = MissionBank.template(id: saved.templateID) {
+            return (template, "\(title). Goal: \(saved.goal)")
         }
-        return templateForDay(dayOfYear)
+        let input = CustomQuestInput(title: title, notes: quest.notes, category: quest.category,
+                                     difficulty: Difficulty(intensity: quest.intensity), date: quest.date)
+        let (card, template) = await QuestCardService.customCard(input)
+        // The user may have opened the quest meanwhile; keep the briefing they already saw.
+        if let saved = QuestBriefStore.load(for: questID), let template = MissionBank.template(id: saved.templateID) {
+            return (template, "\(title). Goal: \(saved.goal)")
+        }
+        QuestBriefStore.save(SavedQuestBrief(card), for: questID)
+        return (template, "\(title). Goal: \(card.goal)")
     }
 
     // MARK: - Overview daily mission
@@ -169,33 +234,47 @@ enum DailyMissionService {
 
         // 3. Otherwise make a new one: prepare for an upcoming quest, or practise the weakest stat.
         let template: MissionTemplate
-        let practiceFor: String?
-        let dayNumber: Int
-        let totalDays: Int
-        let focusStat = lowestScoredStat(in: modelContext)
+        let difficulty: Difficulty
+        var category: QuestCategory?
+        var dayNumber = today
+        var totalDays = 1
+        let weakest = weakestStat(in: modelContext)
+        // Every mission practises the weakest skill; the real situation is added below if there is one.
+        var focus = MissionFocus(skill: weakest?.stat, skillScore: weakest?.score)
+        let scoreDifficulty = weakest.map { self.difficulty(forScore: $0.score) }
 
         if let upcoming = upcomingCustomQuest(from: existingQuests, calendar: calendar) {
             let daysRemaining = daysUntil(upcoming, calendar: calendar)
             totalDays = max(daysRemaining + 1, 3)
             dayNumber = max(1, totalDays - daysRemaining)
-            practiceFor = upcoming.title
-            template = preparationTemplate(for: upcoming, daysRemaining: daysRemaining, dayOfYear: today)
+            let anchor = await questAnchor(for: upcoming)
+            template = anchor.template
+            focus.realSituation = anchor.about
+            focus.isUpcoming = true
+            category = upcoming.category
+            difficulty = preparationDifficulty(quest: Difficulty(intensity: upcoming.intensity),
+                                               daysRemaining: daysRemaining)
+        } else if let recent = recentCustomQuest(from: existingQuests, calendar: calendar) {
+            let anchor = await questAnchor(for: recent)
+            template = anchor.template
+            focus.realSituation = anchor.about
+            category = recent.category
+            difficulty = scoreDifficulty ?? Difficulty(intensity: recent.intensity)
         } else {
-            totalDays = 1
-            dayNumber = today
-            practiceFor = nil
-            template = focusStat.map { templateForStat($0, dayOfYear: today) } ?? templateForDay(today)
+            template = weakest.map { templateForStat($0.stat, score: $0.score, dayOfYear: today) } ?? templateForDay(today)
+            difficulty = scoreDifficulty ?? template.difficulty
         }
 
-        // AFM may invent a fresh version; if not, the bank text is used as is.
+        // AFM writes the mission around `focus`; the bank text is shown only if every try fails.
         let card = await QuestCardService.freshDailyCard(
             from: template,
             recentTitles: existingQuests.prefix(10).map(\.title),
-            seed: "moko-daily-\(today)-\(focusStat?.rawValue ?? "standard")",
+            seed: "moko-daily-\(today)-\(weakest?.stat.rawValue ?? "standard")",
             dayNumber: dayNumber,
             totalDays: totalDays,
-            practiceFor: practiceFor,
-            focusStat: focusStat
+            category: category,
+            difficulty: difficulty,
+            focus: focus
         )
 
         let dailyQuest = makeQuest(from: card)
@@ -239,20 +318,24 @@ enum DailyMissionService {
                 .map(\.category)
         )
         let recentTitles = existingQuests.prefix(15).map(\.title)
+        let weakest = weakestStat(in: modelContext)
+        let difficulty = weakest.map { self.difficulty(forScore: $0.score) } ?? .easy
         let remaining = categoryRotation.filter { !todayCategories.contains($0) }
         guard !remaining.isEmpty else { return }
 
         for (offset, category) in remaining.enumerated() {
             let pool = MissionBank.all.filter { $0.category == category }
-            guard !pool.isEmpty else { continue }
             // A different offset per category, so each one gets a different bank mission.
-            let template = pool[(dayOfYear + offset + 1) % pool.count]
+            // The difficulty follows the user's weakest score, like the daily mission.
+            guard let template = pick(from: pool, near: difficulty, dayOfYear: dayOfYear + offset + 1) else { continue }
 
             let card = await QuestCardService.freshDailyCard(
                 from: template,
                 recentTitles: recentTitles,
                 seed: "moko-variety-\(dayOfYear)-\(category.rawValue)",
-                dayNumber: dayOfYear + offset + 1
+                dayNumber: dayOfYear + offset + 1,
+                difficulty: difficulty,
+                focus: MissionFocus(skill: weakest?.stat, skillScore: weakest?.score)
             )
             modelContext.insert(makeQuest(from: card))
         }
@@ -270,7 +353,9 @@ enum DailyMissionService {
             category: card.category,
             date: .now
         )
-        QuestBriefStore.save(SavedQuestBrief(card), for: quest.id)
+        var brief = SavedQuestBrief(card)
+        brief.isDailyMission = true
+        QuestBriefStore.save(brief, for: quest.id)
         return quest
     }
 
@@ -278,14 +363,14 @@ enum DailyMissionService {
 
     /// An instant (no AFM) mission from the bank, so the Overview is never empty while
     /// the real one is being made. NOT saved: it is a new, unsaved `Quest` on every call.
-    static func todayFallbackQuest(existingQuests: [Quest] = [], lowestStat: Stat? = nil) -> Quest {
+    static func todayFallbackQuest(existingQuests: [Quest] = [], lowestStat: (stat: Stat, score: Int)? = nil) -> Quest {
         let today = dayOfYear()
 
         let template: MissionTemplate
         if let upcoming = upcomingCustomQuest(from: existingQuests) {
-            template = preparationTemplate(for: upcoming, daysRemaining: daysUntil(upcoming), dayOfYear: today)
+            template = savedOrClosestTemplate(for: upcoming)
         } else if let lowestStat {
-            template = templateForStat(lowestStat, dayOfYear: today)
+            template = templateForStat(lowestStat.stat, score: lowestStat.score, dayOfYear: today)
         } else {
             template = templateForDay(today)
         }

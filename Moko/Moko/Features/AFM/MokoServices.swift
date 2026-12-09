@@ -158,26 +158,40 @@ enum QuestCardService {
 
     // MARK: internals
 
+    /// The bank situation that trains the same social move as the user's quest. AFM names the move
+    /// (a closed choice), Swift picks the situation; without AFM, the closest by words is used.
     private static func closestTemplate(title: String, notes: String, category: QuestCategory) async -> MissionTemplate {
-        // The whole bank, the user's own life area first: the closest BEHAVIOR may sit in another area
-        // ("Ask for a raise" → Ask for Help). The first option is the plain-Swift backup pick.
-        let own = MissionBank.ranked(title: title, text: notes, category: category)
-        let options = own + MissionBank.all.filter { t in !own.contains { $0.id == t.id } }
-        guard !options.isEmpty else { return MissionBank.all[0] }
-        let bestIndex = 0
-
-        let choice = try? await AFM.generate(
-            TemplateChoice.self,
-            instructions: QuestPrompts.matchInstructions,
-            prompt: QuestPrompts.matchPrompt(title: title, notes: notes, options: options),
+        if let choice = try? await AFM.generate(
+            SocialMoveChoice.self,
+            instructions: QuestPrompts.moveInstructions,
+            prompt: QuestPrompts.movePrompt(title: title, notes: notes),
             temperature: 0.1
-        )
-        if let choice {
-            // AFM counts from 1; clamp so a bad number can never crash the array lookup.
-            let index = min(max(choice.number - 1, 0), options.count - 1)
-            return options[index]
+        ), let template = MissionBank.template(for: choice.move, category: category) {
+            return template
         }
-        return options[bestIndex]
+        return MissionBank.closestTemplate(title: title, text: notes, category: category)
+    }
+
+    /// A goal speaks to the user, but it is often copied from their own words:
+    /// "Ask Dad to help fix my bike" → "Ask Dad to help fix your bike".
+    static func secondPerson(_ text: String) -> String {
+        let swaps = ["i'm": "you're", "i've": "you've", "i'll": "you'll", "i": "you", "me": "you",
+                     "my": "your", "mine": "yours", "myself": "yourself"]
+        var result = ""
+        var word = ""
+        func flush() {
+            if let swap = swaps[word.lowercased()] {
+                result += word.first?.isUppercase == true && result.isEmpty ? swap.prefix(1).uppercased() + swap.dropFirst() : swap
+            } else {
+                result += word
+            }
+            word = ""
+        }
+        for ch in text {
+            if ch.isLetter || ch == "'" || ch == "’" { word.append(ch == "’" ? "'" : ch) } else { flush(); result.append(ch) }
+        }
+        flush()
+        return result
     }
 
     /// Builds the card from the user's own words first (the fallback), then lets AFM fill in each
@@ -191,7 +205,7 @@ enum QuestCardService {
                              title: title.isEmpty ? t.title : title,
                              scene: seed.userNotes.isEmpty ? "A real moment coming up: \(title)." : seed.userNotes,
                              who: "You and the people involved.",
-                             goal: title.isEmpty ? t.goal : "\(title).")
+                             goal: title.isEmpty ? t.goal : secondPerson("\(title)."))
 
         guard let g = try? await AFM.generate(
             QuestCardText.self,
@@ -217,7 +231,7 @@ enum QuestCardService {
            v.filter({ ".!?".contains($0) }).count <= 1,
            !v.lowercased().contains(" then "),
            (4...25).contains(v.split(separator: " ").count) {
-            card.goal = v
+            card.goal = secondPerson(v)
         }
         return card
     }

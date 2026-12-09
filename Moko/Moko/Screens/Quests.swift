@@ -1151,6 +1151,11 @@ struct NewQuestScreen: View {
         let cleanNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
 
         if let quest {
+            // The saved briefing describes the old quest; drop it so the next one is written fresh.
+            if quest.title != trimmedTitle || quest.notes != cleanNotes
+                || quest.category != category || quest.intensity != intensity {
+                QuestBriefStore.remove(for: quest.id)
+            }
             // Editing: update the saved quest in place.
             quest.title = trimmedTitle
             quest.notes = cleanNotes

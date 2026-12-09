@@ -21,6 +21,9 @@ struct SavedQuestBrief: Codable, Equatable {
     var goal: String
     /// The Mission Bank situation the briefing came from, for the debrief's questions.
     var templateID: String
+    /// True for missions DailyMissionService made, so they are never mistaken for the user's own quest.
+    /// Optional so briefings saved before this field existed still load.
+    var isDailyMission: Bool? = nil
 }
 
 enum QuestBriefStore {
@@ -38,6 +41,11 @@ enum QuestBriefStore {
     static func load(for questID: UUID) -> SavedQuestBrief? {
         guard let data = UserDefaults.standard.data(forKey: key(for: questID)) else { return nil }
         return try? JSONDecoder().decode(SavedQuestBrief.self, from: data)
+    }
+
+    /// Forgets one quest's briefing, e.g. after the user edits what the quest is about.
+    static func remove(for questID: UUID) {
+        UserDefaults.standard.removeObject(forKey: key(for: questID))
     }
 
     /// Wipes every briefing — used when the signed-in account is deleted.
