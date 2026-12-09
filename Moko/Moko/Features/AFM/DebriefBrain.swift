@@ -179,9 +179,41 @@ enum DebriefBrain {
 
     // MARK: - Writing Moko's messages
 
-    /// A reaction to the last reply plus the next question about `target`. Plain Swift: the reaction
-    /// builds on how the model READ the reply (see DebriefReactions.swift), and the question is the
-    /// Mission Bank's vetted one, so this step needs no extra model call.
+    /// The Mission Bank's vetted question for `target`: the topic hint for the model, and the fallback.
+    static func bankQuestion(context: AFMDebriefContext, target: Stat, missionSkipped: Bool) -> String {
+        (missionSkipped ? DebriefPrompts.skippedProbes[target] : context.template.followUps[target])
+            ?? "What's one specific thing you did or noticed?"
+    }
+
+    /// The next question about `target`, written by the model from the mission and the user's replies.
+    /// Throws when the model can't help or its question fails the checks; callers use `bankQuestion`.
+    static func followUpQuestion(context: AFMDebriefContext, turns: [DebriefTurn], target: Stat,
+                                 observations: [String]) async throws -> String {
+        let example = bankQuestion(context: context, target: target, missionSkipped: false)
+        let reply = try await AFM.generate(
+            FollowUpQuestion.self,
+            instructions: DebriefPrompts.followUpQuestionInstructions,
+            prompt: DebriefPrompts.followUpQuestionPrompt(context, turns: turns, target: target, example: example,
+                                                          observations: observations),
+            temperature: 0.3
+        )
+        let question = clean(reply.question)
+        guard isUsableQuestion(question) else {
+            throw AFMError.generationFailed("Follow-up failed checks: \(question)")
+        }
+        // A question Moko already asked would feel like it wasn't listening. Short ones (the opener)
+        // share a word with almost anything, so only real questions are compared.
+        let asked = turns.map { contentWords(questionPart(of: $0.coach)) }
+        let words = contentWords(question)
+        if asked.contains(where: { $0.count >= 3 && Double($0.intersection(words).count) >= Double($0.count) * 0.5 }) {
+            throw AFMError.generationFailed("Follow-up repeats an earlier question: \(question)")
+        }
+        return question
+    }
+
+    /// A reaction to the last reply plus the next question about `target`. The reaction is plain Swift
+    /// built on how the model READ the reply (see DebriefReactions.swift). `question` is the model's
+    /// follow-up; nil means use the Mission Bank's vetted one.
     static func nextMessage(context: AFMDebriefContext,
                             lastAnswer: String,
                             lastFocus: Stat?,
@@ -189,9 +221,9 @@ enum DebriefBrain {
                             target: Stat,
                             missionSkipped: Bool,
                             skippedJustNow: Bool,
+                            question: String? = nil,
                             alreadySaid: String = "") -> String {
-        let question = (missionSkipped ? DebriefPrompts.skippedProbes[target] : context.template.followUps[target])
-            ?? "What's one specific thing you did or noticed?"
+        let question = question ?? bankQuestion(context: context, target: target, missionSkipped: missionSkipped)
         let reaction = reaction(focus: lastFocus, score: lastScore, missionSkipped: missionSkipped,
                                 skippedJustNow: skippedJustNow, seed: lastAnswer, alreadySaid: alreadySaid)
         return message(reaction: reaction, question: question, seed: lastAnswer + question,

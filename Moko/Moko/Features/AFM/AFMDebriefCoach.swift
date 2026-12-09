@@ -146,6 +146,20 @@ final class AFMDebriefCoach: DebriefCoaching {
         let last = grades.last { !$0.isOffTrack }
         let lastFocus = last?.focus?.stat
         let lastScore = last.flatMap { $0.parameterScores[lastFocus?.parameter ?? .courage] }
+        // FoundationModels writes the question from this quest and the user's answers;
+        // if it can't, `nil` makes nextMessage use the Mission Bank question instead.
+        // A skipped mission keeps the vetted "next time" questions: the model kept asking
+        // about the event that never happened.
+        var written: String?
+        if AFM.isAvailable, !missionSkipped {
+            do {
+                written = try await DebriefBrain.followUpQuestion(
+                    context: context.afmContext, turns: transcript, target: target,
+                    observations: observations)
+            } catch {
+                Logger.afm.warning("Debrief question fell back: \(error.localizedDescription, privacy: .public)")
+            }
+        }
         let message = DebriefBrain.nextMessage(
             context: context.afmContext,
             lastAnswer: transcript.last?.user ?? "",
@@ -155,6 +169,7 @@ final class AFMDebriefCoach: DebriefCoaching {
             missionSkipped: missionSkipped,
             // The story was just read as "didn't do it": react to that, not to a plan.
             skippedJustNow: missionSkipped && lastFocus == nil,
+            question: written,
             alreadySaid: transcript.map(\.coach).joined(separator: " ")
         )
         return DebriefQuestion(text: message, focus: target.parameter)

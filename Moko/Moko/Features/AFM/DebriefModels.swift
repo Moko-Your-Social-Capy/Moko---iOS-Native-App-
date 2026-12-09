@@ -120,6 +120,16 @@ struct RedirectReply {
     var question: String
 }
 
+/// Moko's next follow-up question, written from the mission and what the user just said.
+@Generable
+struct FollowUpQuestion {
+    // Generated first, so the question is anchored on something real the user said.
+    @Guide(description: "A short detail copied from the user's replies (a person, an action, a moment) that the next question builds on. Empty if they gave none.")
+    var detail: String
+    @Guide(description: "One question, max 22 words, ending with a question mark. It asks about the TARGET SKILL in this mission, builds on the detail, and is easy to answer with one concrete thing they did or noticed.")
+    var question: String
+}
+
 /// The heart of Moko's last message. Swift adds a send-off, so it never sounds canned or vague.
 @Generable
 struct ClosingReflection {

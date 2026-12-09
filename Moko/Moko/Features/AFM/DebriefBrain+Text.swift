@@ -76,15 +76,8 @@ extension DebriefBrain {
         // Angle brackets mean a template placeholder leaked ("<teammate>").
         if reaction.contains("?") || reaction.count > 170 || reaction.contains("<") { reaction = "" }
 
-        let lowered = question.lowercased()
-        let questionOK = question.hasSuffix("?")
-            && question.filter({ $0 == "?" }).count == 1
-            && (10...200).contains(question.count)
-            && !question.contains("<")
-            && !bannedQuestionPhrases.contains(where: lowered.contains)
-
         let finalQuestion: String
-        if questionOK {
+        if isUsableQuestion(question) {
             finalQuestion = question
         } else if let fallbackQuestion, !fallbackQuestion.isEmpty {
             finalQuestion = fallbackQuestion
@@ -94,6 +87,16 @@ extension DebriefBrain {
         // Every reaction ends like a sentence, so it never runs into the question.
         if !reaction.isEmpty, !".!—".contains(reaction.last ?? ".") { reaction += "." }
         return reaction.isEmpty ? finalQuestion : "\(reaction) \(finalQuestion)"
+    }
+
+    /// One real question: a single "?", a sane length, no leaked placeholder, no therapy wording.
+    static func isUsableQuestion(_ question: String) -> Bool {
+        let lowered = question.lowercased()
+        return question.hasSuffix("?")
+            && question.filter({ $0 == "?" }).count == 1
+            && (10...200).contains(question.count)
+            && !question.contains("<")
+            && !bannedQuestionPhrases.contains(where: lowered.contains)
     }
 
     /// Leads into a bank question the way people talk ("And did you…?") instead of a cold form
