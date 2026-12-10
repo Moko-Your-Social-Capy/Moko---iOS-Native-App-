@@ -23,91 +23,50 @@ enum ReplyKind {
     case didNotDoIt
     /// Asks Moko something, or asks what the question means.
     case questionForCoach
-    /// Talks about something unrelated to the mission.
+    /// Talks about something unrelated to the mission, or complains about the app.
     case offTopic
     /// Gibberish, a lone filler word, or too vague to understand.
     case unclear
 }
 
-/// The model's reading of the user's first reply (their story): Courage and Clarity.
+/// How one reply shows one skill. The quote and evidence come first, so the score is justified
+/// before it is written. Swift checks the quote is really in the reply (DebriefBrain.grounded).
 @Generable
-struct StoryReading {
-    @Guide(description: "Kind of reply. story = says what they did or what happened, even briefly, including a plain yes/no to a yes/no question. didNotDoIt = says the mission itself did not happen (skipped it, avoided it, chickened out). questionForCoach = asks the coach something. offTopic = unrelated to the mission. unclear = gibberish or impossible to understand.")
-    var kind: ReplyKind
-    @Guide(description: "Max 18 words, third person: what the user says they did or what happened. Empty if they said nothing about the mission.")
-    var whatHappened: String
-
-    @Guide(description: "True if the user's words so far answer QUESTION LIST item 'courage'.")
-    var answersCourageQuestion: Bool
-    @Guide(description: "True if the user's words so far answer QUESTION LIST item 'clarity'.")
-    var answersClarityQuestion: Bool
-    @Guide(description: "True if the user's words so far answer QUESTION LIST item 'presence'.")
-    var answersPresenceQuestion: Bool
-    @Guide(description: "True if the user's words so far answer QUESTION LIST item 'warmth'.")
-    var answersWarmthQuestion: Bool
-
-    @Guide(description: "Did the user say they moved toward the moment (started it, spoke up, went first) or held back?")
-    var courageEvidence: Evidence
-    @Guide(description: "Courage 0-100 from the anchors. 0 if evidence is missing.", .range(0...100))
-    var courage: Int
-
-    @Guide(description: "Did the user say how directly they got their point across (what they said, how many tries)?")
-    var clarityEvidence: Evidence
-    @Guide(description: "Clarity 0-100 from the anchors. 0 if evidence is missing.", .range(0...100))
-    var clarity: Int
-
-    @Guide(description: "How sure and settled the user sounds, 0-100. Hedging ('I guess', 'kind of', 'not sure') lowers it; plain, specific statements raise it.", .range(0...100))
-    var confidence: Int
-    @Guide(description: "One sentence spoken to the user, starting with 'You', max 22 words. If the skill showed: name the specific thing they did. If it was missing or weak: kindly name one small thing to try next time. Never praise something they did not do.")
-    var note: String
+struct SkillReading {
+    @Guide(description: "The user's own words from THIS reply that show this skill, copied exactly, max 12 words. Empty if this reply shows nothing about this skill.")
+    var quote: String
+    @Guide(description: "clear = the reply names a concrete action or detail for this skill; partial = only implied or vague; missing = nothing about this skill (most replies show only one or two skills).")
+    var evidence: Evidence
+    @Guide(description: "0-100 from this skill's anchor. 0 if evidence is missing.", .range(0...100))
+    var score: Int
 }
 
-/// The model's reading of a follow-up reply, for the one skill that question was about.
+/// The model's reading of one reply (the opening story or a follow-up), for ALL four skills,
+/// so every answer can add evidence for any skill, not just the one the question was about.
 @Generable
-struct FollowUpReading {
-    @Guide(description: "Kind of reply. story = says what they did or what happened, even briefly, including a plain yes/no to a yes/no question. didNotDoIt = says the mission itself did not happen (skipped it, avoided it, chickened out). questionForCoach = asks the coach something. offTopic = unrelated to the mission. unclear = gibberish or impossible to understand.")
+struct ReplyReading {
+    @Guide(description: "Kind of reply. story = says what they did or what happened, even briefly, including a plain yes/no to a yes/no question. didNotDoIt = says the mission itself did not happen (skipped it, avoided it, chickened out). questionForCoach = asks the coach something. offTopic = unrelated to the mission, including complaints about the app or the debrief. unclear = gibberish or impossible to understand.")
     var kind: ReplyKind
     @Guide(description: "Max 18 words, third person: what THIS reply says the user did or noticed (not earlier facts). Empty if nothing.")
     var whatHappened: String
 
-    @Guide(description: "True if the user's words so far answer QUESTION LIST item 'courage'.")
-    var answersCourageQuestion: Bool
-    @Guide(description: "True if the user's words so far answer QUESTION LIST item 'clarity'.")
-    var answersClarityQuestion: Bool
-    @Guide(description: "True if the user's words so far answer QUESTION LIST item 'presence'.")
-    var answersPresenceQuestion: Bool
-    @Guide(description: "True if the user's words so far answer QUESTION LIST item 'warmth'.")
-    var answersWarmthQuestion: Bool
+    @Guide(description: "COURAGE in this reply: did they move toward the moment (started it, spoke up, went first) or hold back?")
+    var courage: SkillReading
+    @Guide(description: "CLARITY in this reply: how directly they got their point across (their words, how many sentences or tries).")
+    var clarity: SkillReading
+    @Guide(description: "PRESENCE in this reply: what they noticed about the other person's reaction or words, or whether they were stuck in their own head.")
+    var presence: SkillReading
+    @Guide(description: "WARMTH in this reply: whether they showed interest in the other person, thanked them, or shared something of their own.")
+    var warmth: SkillReading
 
-    @Guide(description: "How clearly this reply shows the TARGET skill.")
-    var evidence: Evidence
-    @Guide(description: "TARGET skill score 0-100 from its anchor. 0 if evidence is missing.", .range(0...100))
-    var score: Int
-
-    @Guide(description: "A different skill this reply clearly shows, or none.")
-    var otherSkill: SkillChoice
-    @Guide(description: "Score 0-100 for that other skill from its anchor, or 0 for none.", .range(0...100))
-    var otherScore: Int
-
-    @Guide(description: "How sure and settled the user sounds, 0-100. Hedging lowers it; plain, specific statements raise it.", .range(0...100))
+    @Guide(description: "How sure and settled the user sounds, 0-100. Hedging ('I guess', 'kind of', 'not sure') lowers it; plain, specific statements raise it.", .range(0...100))
     var confidence: Int
-    @Guide(description: "One sentence spoken to the user, starting with 'You', max 22 words. If the skill showed: name the specific thing they did. If it was missing or weak: kindly name one small thing to try next time. Never praise something they did not do.")
+    @Guide(description: "One sentence spoken to the user, starting with 'You', max 22 words. Name the specific thing they did well, or kindly name one small thing to try next time. Never praise something they did not do.")
     var note: String
-}
 
-/// A skill picked by the model, or none. A closed list, so we never have to parse free text.
-@Generable
-enum SkillChoice {
-    case none, courage, clarity, presence, warmth
-
-    var stat: Stat? {
-        switch self {
-        case .none: return nil
-        case .courage: return .courage
-        case .clarity: return .clarity
-        case .presence: return .presence
-        case .warmth: return .warmth
-        }
+    /// The four readings keyed by skill, so Swift can loop over them.
+    var skills: [Stat: SkillReading] {
+        [.courage: courage, .clarity: clarity, .presence: presence, .warmth: warmth]
     }
 }
 

@@ -68,9 +68,6 @@ final class AFMDebriefCoach: DebriefCoaching {
     /// Short notes about what the user did, fed into later prompts and the Insights write-up.
     private var observations: [String] = []
 
-    /// Bank questions the user has already answered, so they are never asked.
-    private var answeredQuestions: Set<Stat> = []
-
     /// What the last reply was, so a redirect can respond to it.
     private var lastKind: ReplyKind = .story
 
@@ -90,6 +87,15 @@ final class AFMDebriefCoach: DebriefCoaching {
         }
 
         let question = transcript.last?.coach ?? ""
+        // The keyword fallback only supplies the bubble's confidence and note; its scores are
+        // guesses, so they never enter a real debrief. The skills stay unscored and get asked about.
+        func unscored() async -> DebriefGrade {
+            var grade = await fallbackCoach.grade(answer: answer, focus: focus, context: context, transcript: transcript)
+            grade.score = 0
+            grade.parameterScores = [:]
+            grade.parameterEvidence = [:]
+            return grade
+        }
         do {
             let reading = try await DebriefBrain.read(
                 answer: answer, question: question, focus: focus?.stat,
@@ -100,14 +106,15 @@ final class AFMDebriefCoach: DebriefCoaching {
                 return DebriefGrade(confidence: 0, score: 0, note: "", focus: focus, isOffTrack: true)
             }
             if focus == nil, reading.kind == .didNotDoIt { missionSkipped = true }
-            answeredQuestions.formUnion(reading.answered)
             if !reading.observation.isEmpty {
                 observations.append(reading.observation)
                 DynamicParameterAnalysisStore.shared.remember(reading.observation, skills: Array(reading.scores.keys))
             }
 
             var parameterScores: [DebriefParameter: Int] = [:]
+            var parameterEvidence: [DebriefParameter: Double] = [:]
             for (stat, value) in reading.scores { parameterScores[stat.parameter] = value }
+            for (stat, weight) in reading.evidence { parameterEvidence[stat.parameter] = weight }
             let note = reading.note.isEmpty ? "Thanks — that helps me picture it." : reading.note
             return DebriefGrade(
                 confidence: reading.confidence,
@@ -115,11 +122,12 @@ final class AFMDebriefCoach: DebriefCoaching {
                 score: focus.flatMap { parameterScores[$0] } ?? parameterScores.values.max() ?? 0,
                 note: note,
                 focus: focus,
-                parameterScores: parameterScores
+                parameterScores: parameterScores,
+                parameterEvidence: parameterEvidence
             )
         } catch {
-            Logger.afm.warning("Debrief read fell back: \(error.localizedDescription, privacy: .public)")
-            return await fallbackCoach.grade(answer: answer, focus: focus, context: context, transcript: transcript)
+            Logger.afm.warning("Debrief read failed, reply left unscored: \(error.localizedDescription, privacy: .public)")
+            return await unscored()
         }
     }
 
@@ -132,16 +140,12 @@ final class AFMDebriefCoach: DebriefCoaching {
         return await fallbackCoach.redirect(context: context, transcript: transcript)
     }
 
-    /// Follow-up 1...3: a reaction to the last reply, then a question about the skill Swift picks.
+    /// Follow-up 1...3: a reaction to the last reply, then a question about the skill with the
+    /// least evidence so far, i.e. the one the coach can't score yet.
     func question(number: Int, context: DebriefContext, transcript: [DebriefTurn],
                   grades: [DebriefGrade]) async -> DebriefQuestion {
-        var evidence: [Stat: [Int]] = [:]
-        for grade in grades where !grade.isOffTrack {
-            for (parameter, value) in grade.parameterScores { evidence[parameter.stat, default: []].append(value) }
-        }
-        let asked = grades.compactMap { $0.focus?.stat }
-        let target = DebriefBrain.nextFocus(asked: asked, evidence: evidence,
-                                            answered: missionSkipped ? [] : answeredQuestions)
+        let target = DebriefBrain.nextFocus(evidence: Self.evidence(in: grades),
+                                            asked: grades.compactMap { $0.focus?.stat })
         // The reaction builds on how the last reply was read: its skill and score.
         let last = grades.last { !$0.isOffTrack }
         let lastFocus = last?.focus?.stat
@@ -186,13 +190,28 @@ final class AFMDebriefCoach: DebriefCoaching {
         return await fallbackCoach.closing(for: context, transcript: transcript, grades: grades)
     }
 
-    /// Final 0–100 per skill, from the saved grades (so a resumed debrief scores the same).
-    func finalScores(from grades: [DebriefGrade], context: DebriefContext) -> [DebriefParameter: Int] {
-        let usable = grades.filter { !$0.isOffTrack }
-        let perTurn = usable.map { grade in
-            Dictionary(uniqueKeysWithValues: grade.parameterScores.map { ($0.key.stat, $0.value) })
+    /// How much evidence each skill has so far (clear = 1, partial = 0.5). Grades saved before
+    /// evidence was recorded count each score as clear.
+    static func evidence(in grades: [DebriefGrade]) -> [Stat: Double] {
+        var total: [Stat: Double] = [:]
+        for grade in grades where !grade.isOffTrack {
+            for parameter in grade.parameterScores.keys {
+                total[parameter.stat, default: 0] += grade.parameterEvidence[parameter] ?? 1
+            }
         }
-        let scores = DebriefBrain.finalScores(perTurn: perTurn, confidences: usable.map(\.confidence))
-        return Dictionary(uniqueKeysWithValues: scores.map { ($0.key.parameter, $0.value) })
+        return total
+    }
+
+    /// Final 0–100 per skill, from the saved grades (so a resumed debrief scores the same).
+    /// A skill with no evidence keeps the user's previous score; with no history either it shows
+    /// a neutral 50, which only happens before onboarding has saved a baseline (e.g. previews).
+    func finalScores(from grades: [DebriefGrade], context: DebriefContext) -> [DebriefParameter: Int] {
+        let perTurn = grades.filter { !$0.isOffTrack }.map { grade in
+            (scores: Dictionary(uniqueKeysWithValues: grade.parameterScores.map { ($0.key.stat, $0.value) }),
+             evidence: Dictionary(uniqueKeysWithValues: grade.parameterEvidence.map { ($0.key.stat, $0.value) }))
+        }
+        let previous = Dictionary(uniqueKeysWithValues: context.previousScores.map { ($0.key.stat, $0.value) })
+        let scores = DebriefBrain.finalScores(perTurn: perTurn, previous: previous)
+        return Dictionary(uniqueKeysWithValues: Stat.allCases.map { ($0.parameter, scores[$0] ?? 50) })
     }
 }

@@ -803,6 +803,8 @@ struct DebriefDraft: Codable {
         var parameterScores: [String: Int]
         /// Optional so drafts saved before this field existed still load.
         var isOffTrack: Bool?
+        /// Evidence weight per parameter. Optional so older drafts still load (scores count as clear).
+        var parameterEvidence: [String: Double]?
     }
 
     /// The conversation exactly as it was, including a trailing "FOLLOW-UP QUESTIONS" divider
@@ -827,6 +829,9 @@ extension DebriefDraft.Grade {
             uniqueKeysWithValues: grade.parameterScores.map { ($0.key.rawValue, $0.value) }
         )
         self.isOffTrack = grade.isOffTrack ? true : nil
+        self.parameterEvidence = Dictionary(
+            uniqueKeysWithValues: grade.parameterEvidence.map { ($0.key.rawValue, $0.value) }
+        )
     }
 
     var restored: DebriefGrade {
@@ -840,7 +845,12 @@ extension DebriefDraft.Grade {
                     DebriefParameter(rawValue: key).map { ($0, value) }
                 }
             ),
-            isOffTrack: isOffTrack ?? false
+            isOffTrack: isOffTrack ?? false,
+            parameterEvidence: Dictionary(
+                uniqueKeysWithValues: (parameterEvidence ?? [:]).compactMap { key, value in
+                    DebriefParameter(rawValue: key).map { ($0, value) }
+                }
+            )
         )
     }
 }

@@ -8,6 +8,11 @@
 //  Swift decides (never the model): which skill each question targets, whether a reply
 //  is usable, how scores combine. The model writes and reads the language.
 //
+//  Honest scoring: every reply is read for all four skills. Each skill collects evidence
+//  (clear = 1, partial = 0.5); the next question goes to the skill with the least evidence, and
+//  the final score is the evidence-weighted average, pulled toward the user's previous score
+//  only as much as the evidence is thin. No floors, no invented scores.
+//
 //  Every function throws when the model can't help; callers fall back to Mission Bank text.
 //
 
@@ -20,10 +25,10 @@ struct TurnReading: Sendable {
     var observation: String
     /// Only skills the reply actually showed. A skill with no evidence gets no score.
     var scores: [Stat: Int]
+    /// How much each score counts: 1 for clear evidence, 0.5 for partial.
+    var evidence: [Stat: Double] = [:]
     var confidence: Int
     var note: String
-    /// Mission Bank questions this reply already answers, so they are never asked again.
-    var answered: Set<Stat> = []
 
     /// True when the reply didn't answer the question (asked Moko something, off topic, unclear).
     var isOffTrack: Bool {
@@ -43,19 +48,22 @@ enum DebriefBrain {
     /// so Presence and Warmth come first.
     private static let tieOrder: [Stat] = [.presence, .warmth, .clarity, .courage]
 
-    /// The skill the next follow-up should ask about: one not asked yet, with the least evidence so far,
-    /// then the lowest score (the skill we are least sure about).
-    static func nextFocus(asked: [Stat], evidence: [Stat: [Int]], answered: Set<Stat> = []) -> Stat {
-        let fresh = tieOrder.filter { !asked.contains($0) }
-        // Prefer skills whose bank question is still open; never re-ask an answered one if avoidable.
-        let open = fresh.filter { !answered.contains($0) }
-        let pool = !open.isEmpty ? open : (fresh.isEmpty ? tieOrder : fresh)
-        func rank(_ stat: Stat) -> (Int, Int) {
-            let scores = evidence[stat] ?? []
-            return (scores.count, scores.isEmpty ? 0 : scores.reduce(0, +) / scores.count)
+    /// Evidence a skill needs before its score is trusted: one clear reply, or two vague ones.
+    static let scoredEvidence = 1.0
+
+    /// The skill the next follow-up should ask about. Skills that can't be scored yet come first;
+    /// among them the one asked about least (so one quiet skill isn't asked three times in a row),
+    /// then the one with the least evidence, then `tieOrder`. Once every skill is scored, the
+    /// least-evidenced one is asked to firm it up.
+    static func nextFocus(evidence: [Stat: Double], asked: [Stat]) -> Stat {
+        func rank(_ stat: Stat) -> (Int, Int, Double, Int) {
+            let amount = evidence[stat] ?? 0
+            let scored = amount >= scoredEvidence
+            // Times asked only matters while a skill is unscored; scored skills go by evidence alone.
+            return (scored ? 1 : 0, scored ? 0 : asked.filter { $0 == stat }.count, amount,
+                    tieOrder.firstIndex(of: stat) ?? 0)
         }
-        // `min(by:)` keeps the first of equal values, so `tieOrder` decides full ties.
-        return pool.min { rank($0) < rank($1) } ?? .presence
+        return tieOrder.min { rank($0) < rank($1) } ?? .presence
     }
 
     /// Replies we can tell are unusable without spending a model call.
@@ -77,7 +85,8 @@ enum DebriefBrain {
 
     // MARK: - Reading a reply
 
-    /// Reads the opening story (focus nil) or a follow-up reply (focus = the skill it targeted).
+    /// Reads the opening story (focus nil) or a follow-up reply (focus = the skill it targeted),
+    /// for all four skills.
     static func read(answer: String,
                      question: String,
                      focus: Stat?,
@@ -88,60 +97,78 @@ enum DebriefBrain {
             return TurnReading(kind: .unclear, observation: "", scores: [:], confidence: 0, note: "")
         }
 
-        guard let focus else {
-            let r = try await AFM.generate(
-                StoryReading.self,
-                instructions: DebriefPrompts.readingInstructions,
-                prompt: DebriefPrompts.storyPrompt(context, question: question, answer: answer),
-                temperature: 0.1
-            )
-            var scores: [Stat: Int] = [:]
-            scores[.courage] = weighted(r.courage, r.courageEvidence)
-            scores[.clarity] = weighted(r.clarity, r.clarityEvidence)
-            return TurnReading(kind: r.kind, observation: clean(r.whatHappened),
-                               scores: r.kind == .story || r.kind == .didNotDoIt ? scores : [:],
-                               confidence: clampConfidence(r.confidence),
-                               note: trimmedNote(clean(r.note), best: scores.values.max() ?? 0),
-                               answered: answeredSet(r.answersCourageQuestion, r.answersClarityQuestion,
-                                                     r.answersPresenceQuestion, r.answersWarmthQuestion))
-        }
-
+        let prompt = focus.map {
+            DebriefPrompts.followUpPrompt(context, stat: $0, question: question, answer: answer, earlier: earlier)
+        } ?? DebriefPrompts.storyPrompt(context, question: question, answer: answer)
         let r = try await AFM.generate(
-            FollowUpReading.self,
+            ReplyReading.self,
             instructions: DebriefPrompts.readingInstructions,
-            prompt: DebriefPrompts.followUpPrompt(context, stat: focus, question: question,
-                                                  answer: answer, earlier: earlier),
+            prompt: prompt,
             temperature: 0.1
         )
+
         var scores: [Stat: Int] = [:]
-        scores[focus] = weighted(r.score, r.evidence)
-        // Bank questions ask "did you…". A plain "no, I didn't" is an answer, so it scores low
-        // instead of counting as no evidence.
-        if scores[focus] == nil, r.kind == .story, startsWithNo(answer) {
-            scores[focus] = 25
+        var evidence: [Stat: Double] = [:]
+        for (stat, reading) in r.skills {
+            guard let weight = weight(of: reading.evidence),
+                  grounded(reading.quote, in: answer, stat: stat, focus: focus) else { continue }
+            scores[stat] = honest(reading.score, reading.evidence)
+            evidence[stat] = weight
         }
-        // The second skill only counts when the model gave it a real score.
-        if let other = r.otherSkill.stat, other != focus, r.otherScore > 0 {
-            scores[other] = weighted(r.otherScore, .partial)
+        // Follow-ups ask "did you…". A plain "no, I didn't" answers it, so it scores low
+        // instead of counting as no evidence, even when the model called it missing.
+        // The model sometimes labels "not really" as didNotDoIt, so both kinds count here.
+        if let focus, scores[focus] == nil, r.kind == .story || r.kind == .didNotDoIt, startsWithNo(answer) {
+            scores[focus] = 20
+            evidence[focus] = 1
+        }
+        // After a skipped mission the replies are plans, not behavior, so they can't score high.
+        if missionSkipped || (focus == nil && r.kind == .didNotDoIt) {
+            scores = scores.mapValues { min($0, 60) }
         }
         let usable = r.kind == .story || r.kind == .didNotDoIt
-        // After a skipped mission the replies are plans, not behavior, so they can't score high.
-        if missionSkipped { scores = scores.mapValues { min($0, 60) } }
-        return TurnReading(kind: r.kind == .didNotDoIt ? .story : r.kind, observation: clean(r.whatHappened),
+        return TurnReading(kind: focus != nil && r.kind == .didNotDoIt ? .story : r.kind,
+                           observation: clean(r.whatHappened),
                            scores: usable ? scores : [:],
+                           evidence: usable ? evidence : [:],
                            confidence: clampConfidence(r.confidence),
-                           note: trimmedNote(clean(r.note), best: scores.values.max() ?? 0),
-                           answered: usable ? answeredSet(r.answersCourageQuestion, r.answersClarityQuestion,
-                                                          r.answersPresenceQuestion, r.answersWarmthQuestion) : [])
+                           note: trimmedNote(clean(r.note), best: scores.values.max() ?? 0))
     }
 
-    /// Turns a raw score into a usable one: nothing for missing evidence, a cap for vague evidence.
-    private static func weighted(_ score: Int, _ evidence: Evidence) -> Int? {
+    /// True when the model's quote proves the evidence: its words are really in the reply, and a
+    /// Courage or Clarity quote is about the USER ("I said…"), not only the other person ("she
+    /// paused"). The skill the question asked about is exempt from the "I" rule, so short answers
+    /// like "one sentence" or "yes" still count for it.
+    static func grounded(_ quote: String, in answer: String, stat: Stat, focus: Stat?) -> Bool {
+        func words(_ text: String) -> [String] {
+            text.lowercased().replacingOccurrences(of: "’", with: "'")
+                .split(whereSeparator: { !$0.isLetter && !$0.isNumber && $0 != "'" }).map(String.init)
+        }
+        let quoted = words(quote)
+        guard !quoted.isEmpty else { return false }
+        let said = Set(words(answer))
+        // Speech-to-text and the model's copying both slip a little, so most (not all) words must match.
+        guard Double(quoted.filter(said.contains).count) >= Double(quoted.count) * 0.6 else { return false }
+        guard stat == .courage || stat == .clarity, stat != focus else { return true }
+        // Only "I"/"we" as the one acting: "me"/"my" also turn up in the other person's words ("finally you ask me").
+        let firstPerson: Set<String> = ["i", "i'm", "i'd", "i've", "i'll", "we", "we're", "we'd"]
+        return quoted.contains(where: firstPerson.contains)
+    }
+
+    /// How much one reading counts toward a skill's score; nil when there is no evidence.
+    static func weight(of evidence: Evidence) -> Double? {
         switch evidence {
         case .missing: return nil
-        case .partial: return score > 0 ? min(max(score, 30), 75) : nil
-        case .clear: return score > 0 ? min(max(score, 20), 100) : nil
+        case .partial: return 0.5
+        case .clear: return 1
         }
+    }
+
+    /// The model's score as given, except vague evidence can't claim top marks. No floors:
+    /// a reply that shows a skill went badly keeps its low score.
+    static func honest(_ score: Int, _ evidence: Evidence) -> Int {
+        let score = min(max(score, 0), 100)
+        return evidence == .partial ? min(score, 75) : score
     }
 
     /// True for replies that open with a plain "no" ("No.", "not really", "nope, I didn't…").
@@ -162,15 +189,6 @@ enum DebriefBrain {
         guard let cut = head.lastIndex(where: { ",;—.-".contains($0) }) else { return note }
         let kept = note[..<cut].trimmingCharacters(in: .whitespaces)
         return kept.count >= 12 ? kept + "." : note
-    }
-
-    private static func answeredSet(_ courage: Bool, _ clarity: Bool, _ presence: Bool, _ warmth: Bool) -> Set<Stat> {
-        var set: Set<Stat> = []
-        if courage { set.insert(.courage) }
-        if clarity { set.insert(.clarity) }
-        if presence { set.insert(.presence) }
-        if warmth { set.insert(.warmth) }
-        return set
     }
 
     private static func clampConfidence(_ value: Int) -> Int {
@@ -283,28 +301,38 @@ enum DebriefBrain {
 
     // MARK: - Final scores (plain Swift)
 
-    /// Average per skill over every reply that showed it. A skill nothing showed gets a cautious
-    /// estimate just under the others, so one quiet skill never reads as a failure.
-    static func finalScores(perTurn: [[Stat: Int]], confidences: [Int]) -> [Stat: Int] {
+    /// How much the user's previous score counts, in the same units as evidence (clear = 1).
+    /// One clear reply outweighs it 2:1; a single vague one only nudges it.
+    // shortcut: a fixed prior weight; tune against real debriefs if scores move too much or too little.
+    static let priorWeight = 0.5
+
+    /// Final 0–100 per skill: the evidence-weighted average of every reply that showed it,
+    /// blended with `previous` (the user's last Insights score) by how much evidence there is.
+    /// A skill nothing showed keeps its previous score: no evidence, no change.
+    /// With no evidence and no history the skill is left out; the caller decides what to show.
+    static func finalScores(perTurn: [(scores: [Stat: Int], evidence: [Stat: Double])],
+                            previous: [Stat: Int]) -> [Stat: Int] {
         var result: [Stat: Int] = [:]
         for stat in Stat.allCases {
-            let values = perTurn.compactMap { $0[stat] }
-            if !values.isEmpty {
-                result[stat] = values.reduce(0, +) / values.count
+            var weight = 0.0, total = 0.0
+            for turn in perTurn {
+                guard let score = turn.scores[stat] else { continue }
+                // Grades saved before evidence existed count as clear.
+                let w = turn.evidence[stat] ?? 1
+                weight += w
+                total += Double(score) * w
+            }
+            switch (weight > 0, previous[stat]) {
+            case (true, let prior?):
+                result[stat] = Int(((total + Double(prior) * priorWeight) / (weight + priorWeight)).rounded())
+            case (true, nil):
+                result[stat] = Int((total / weight).rounded())
+            case (false, let prior?):
+                result[stat] = prior
+            case (false, nil):
+                break
             }
         }
-        let shown = Array(result.values)
-        let fallback: Int
-        if !shown.isEmpty {
-            fallback = shown.reduce(0, +) / shown.count - 5
-        } else if !confidences.isEmpty {
-            fallback = confidences.reduce(0, +) / confidences.count - 10
-        } else {
-            fallback = 55
-        }
-        for stat in Stat.allCases where result[stat] == nil {
-            result[stat] = fallback
-        }
-        return result.mapValues { min(max($0, 40), 98) }
+        return result.mapValues { min(max($0, 0), 100) }
     }
 }

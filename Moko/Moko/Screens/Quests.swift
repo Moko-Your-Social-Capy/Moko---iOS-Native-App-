@@ -1257,6 +1257,8 @@ struct DebriefContext {
     var briefWho: String?
     var briefGoal: String?
     var briefTemplateID: String?
+    /// The user's latest Insights scores. A skill the debrief finds no evidence for keeps this score.
+    var previousScores: [DebriefParameter: Int] = [:]
 }
 
 /// A follow-up question and the parameter it is about.
@@ -1280,6 +1282,8 @@ struct DebriefGrade: Equatable {
     /// True when the reply didn't answer the question (unclear, off topic, a question back).
     /// It gets no confidence bar and no scores; the coach re-asks instead.
     var isOffTrack = false
+    /// How much each of those scores counts: 1 for clear evidence, 0.5 for partial.
+    var parameterEvidence: [DebriefParameter: Double] = [:]
 }
 
 /// Anything that can run a debrief. `AFMDebriefCoach` and `DummyDebriefCoach` both follow it.
@@ -2038,6 +2042,13 @@ struct QuestDebriefScreen: View {
             if let name = profiles.first?.username, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 let firstName = name.split(separator: " ").first.map(String.init) ?? name
                 session.context.userName = firstName
+            }
+            // SwiftData: the newest Insights entry, so a skill this debrief can't score keeps its last value.
+            var latest = FetchDescriptor<InsightsModel>(sortBy: [SortDescriptor(\.date, order: .reverse)])
+            latest.fetchLimit = 1
+            if let last = (try? modelContext.fetch(latest))?.first {
+                session.context.previousScores = [.courage: last.courage, .clarity: last.clarity,
+                                                  .presence: last.presence, .warmth: last.warmth]
             }
             syncReward()
             await session.start()
