@@ -11,6 +11,7 @@
 
 import SwiftUI
 import Auth
+import AuthenticationServices
 
 
 // ==========================================================================
@@ -392,14 +393,19 @@ struct FontDiagnosticView: View {
 // MARK: - OnboardingAuthView
 // ==========================================================================
 
-/// A temporary Apple-style control that lets prototype testers pass through account setup.
+/// Signs in with Apple and swaps Apple's answer for a Supabase session.
+/// Debug builds skip Apple so the simulator can finish onboarding without an Apple ID.
 struct MokoAppleSignInButton: View {
     var onStarted: () -> Void
     var onAuthenticated: (String) -> Void
     var onFailure: (String) -> Void
     var onCancelled: () -> Void
 
+    // Remembers the secret for the request on screen, so Supabase can check Apple's answer.
+    @State private var nonce = ""
+
     var body: some View {
+        #if DEBUG
         Button {
             onStarted()
             onAuthenticated("debug-apple-skip@moko.local")
@@ -416,6 +422,50 @@ struct MokoAppleSignInButton: View {
         }
         .buttonStyle(MokoPressStyle())
         .accessibilityLabel("Continue with Apple")
+        #else
+        // Apple's own button: it shows the Face ID sheet and hands back a signed token.
+        SignInWithAppleButton(.continue) { request in
+            do {
+                nonce = try AppleSignInNonce.generate()
+            } catch {
+                onFailure(error.localizedDescription)
+                return
+            }
+            onStarted()
+            request.requestedScopes = [.email]
+            // Apple only sees the hash; Supabase gets the raw value to prove they match.
+            request.nonce = AppleSignInNonce.hash(nonce)
+        } onCompletion: { result in
+            switch result {
+            case .success(let authorization):
+                guard
+                    let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
+                    let tokenData = credential.identityToken,
+                    let idToken = String(data: tokenData, encoding: .utf8)
+                else {
+                    onFailure("Apple did not return a sign-in token.")
+                    return
+                }
+                Task {
+                    do {
+                        let user = try await AuthService().signInWithApple(idToken: idToken, nonce: nonce)
+                        onAuthenticated(user.email ?? credential.email ?? "User")
+                    } catch {
+                        onFailure(error.localizedDescription)
+                    }
+                }
+            case .failure(let error):
+                if (error as? ASAuthorizationError)?.code == .canceled {
+                    onCancelled()
+                } else {
+                    onFailure(error.localizedDescription)
+                }
+            }
+        }
+        .signInWithAppleButtonStyle(.black)
+        .frame(height: 56)
+        .clipShape(Capsule())
+        #endif
     }
 
 }

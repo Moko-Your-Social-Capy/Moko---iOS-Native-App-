@@ -89,6 +89,9 @@ final class AuthService {
 
     /// Signs out on this phone. Data stays saved on the server.
     func signOut() async throws {
+        // Forget how the last account signed in, so the next one's method is shown, not this one's.
+        UserDefaults.standard.removeObject(forKey: "moko.signInMethod")
+        UserDefaults.standard.removeObject(forKey: "moko.signInEmail")
         try await supabase.auth.signOut()
     }
 

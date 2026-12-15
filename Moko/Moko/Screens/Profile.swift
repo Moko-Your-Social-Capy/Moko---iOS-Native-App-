@@ -303,7 +303,7 @@ struct ProfileOverView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(MokoColor.night)
                 Spacer()
-                Text("Peak \(Int(tallest).formatted()) XP")
+                Text("Peak \(Int(buckets.map(\.xp).max() ?? 0).formatted()) XP")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(MokoColor.nightMuted)
             }
@@ -1242,9 +1242,13 @@ struct ProfileOverViewAccountAndData: View {
             // `defer` runs at the very end, even if the lookup fails, so the spinner always stops.
             defer { isLoadingAccount = false }
             if let user = try? await AuthService().getCurrentUser() {
-                email = user.email ?? "Signed in"
-            } else {
-                email = profiles.first?.username ?? "On this device"
+                SignInMethod.remember(provider: user.appMetadata["provider"]?.stringValue, email: user.email)
+            }
+            let method = SignInMethod.current()
+            switch method {
+            case .unknown: email = "On this device"
+            case .email(let address): email = address ?? method.title
+            default: email = method.title
             }
         }
         .sheet(isPresented: $showEditProfile) {
@@ -2285,6 +2289,15 @@ enum SignInMethod {
         }
     }
 
+    /// Saves how the signed-in Supabase user logged in ("apple", "google" or "email"),
+    /// so the Account and Edit Profile rows can show it.
+    static func remember(provider: String?, email: String?) {
+        guard let provider, ["apple", "google", "email"].contains(provider) else { return }
+        let defaults = UserDefaults.standard
+        defaults.set(provider, forKey: "moko.signInMethod")
+        defaults.set(email, forKey: "moko.signInEmail")
+    }
+
     var title: String {
         switch self {
         case .apple:   return "Apple"
@@ -3175,6 +3188,7 @@ struct Achievement: Identifiable, Hashable {
         }
 
         let completedCount = completed.count
+        func isCustom(_ quest: Quest) -> Bool { !quest.isFromLibrary && !DailyMissionService.isDailyMission(quest) }
         let longest = profile?.longestStreak ?? 0
         let calmTitles = calmDowns.map(\.exerciseTitle)
         // Badge number → earned? The numbers match the order of `catalog` below (1 = first row).
@@ -3190,7 +3204,8 @@ struct Achievement: Identifiable, Hashable {
             // Quest-count badges: PDAM — 5/10/25/50/100 become much bigger numbers.
             11: completedCount >= 50, 12: completedCount >= 100, 13: completedCount >= 250,
             14: completedCount >= 500, 15: completedCount >= 1000,
-            16: quests.contains { $0.xp == nil }, 17: completed.contains { $0.xp == nil },
+            // Custom = written by the user: not from the Library and not an auto-made daily mission.
+            16: quests.contains(where: isCustom), 17: completed.contains(where: isCustom),
             18: completed.contains { $0.isFromLibrary }, 19: completed.contains { $0.intensity == .hard },
             20: fiveInWeek,
             21: !friendsFamily.isEmpty,
@@ -3460,7 +3475,7 @@ struct ProfileOverViewAchievementsList: View {
                 .frame(minHeight: 38)
             Text("\(item.unlocked ? "Earned" : "Locked") · \(item.tier.title)")
                 .mokoText(MokoFont.Typeface.badge)
-                .foregroundStyle(item.unlocked ? MokoColor.skyTint : MokoColor.nightMuted)
+                .foregroundStyle(item.unlocked ? MokoColor.sky : MokoColor.nightMuted)
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity, minHeight: 152)

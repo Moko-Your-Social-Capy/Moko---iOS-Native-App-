@@ -373,7 +373,7 @@ struct QuestsScreen: View {
                 }
 
                 cardButton(
-                    symbol: "checkmark",
+                    symbol: "arrow.right",
                     filled: true,
                     label: "Open quest",
                     isEnabled: !isDebriefed
@@ -1816,7 +1816,9 @@ final class DebriefSession {
     }
 
     /// Works out the final scores and shows the "Debrief Complete" panel.
-    private func finish() {
+    /// `save` is false when restoring: that draft is already stored, and writing it again from
+    /// the view's init made every redraw save to UserDefaults, which triggered another redraw.
+    private func finish(save: Bool = true) {
         let scores = coach.finalScores(from: grades, context: context)
 
         result = DebriefResult(scores: scores, xp: reward.xp, streak: reward.streak)
@@ -1825,7 +1827,7 @@ final class DebriefSession {
         withAnimation(.spring(response: 0.55, dampingFraction: 0.85)) {
             isComplete = true
         }
-        persist()
+        if save { persist() }
     }
 
     /// Stops every background job. Called when the screen goes away.
@@ -1874,7 +1876,7 @@ final class DebriefSession {
 
         if answers.count > DebriefSession.followUpCount {
             // Every answer was in before the debrief was left: show the scores.
-            finish()
+            finish(save: false)
         } else if let last = messages.last {
             switch last.kind {
             case .divider:

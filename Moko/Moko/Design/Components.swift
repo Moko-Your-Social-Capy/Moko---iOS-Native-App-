@@ -740,7 +740,7 @@ struct MokoLevelChip: View {
             Text("Level \(level)")
                 .font(.subheadline.weight(.semibold))
         }
-        .foregroundStyle(MokoColor.skyTint)
+        .foregroundStyle(MokoColor.night)
         .padding(.horizontal, Metric.levelChipInset)
         .frame(minHeight: Metric.levelChipHeight)
         .background(MokoColor.skyTint, in: Capsule())

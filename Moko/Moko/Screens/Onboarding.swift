@@ -2715,6 +2715,25 @@ struct OnboardingEmailSignUpView: View {
     @State private var isAwaitingEmailConfirmation = false
     // This tells the user when a field or account request needs fixing.
     @State private var errorMessage: String?
+    // This stops a second Apple or Google sign-in while one is running.
+    @State private var isAuthenticating = false
+
+    private let googleAuth = GoogleAuthService()
+
+    @MainActor
+    private func signInWithGoogle() async {
+        isAuthenticating = true
+        errorMessage = nil
+        defer { isAuthenticating = false }
+
+        do {
+            try await googleAuth.signIn()
+            let user = try await AuthService().getCurrentUser()
+            onContinue(user.email ?? "User")
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -2725,24 +2744,25 @@ struct OnboardingEmailSignUpView: View {
                         .foregroundStyle(MokoColor.night)
 
                     VStack(spacing: 10) {
-                        // Prototype bypass: no real Apple ID request yet.
-                        // The button hands back a placeholder email so onboarding
-                        // can finish without a working account.
                         MokoAppleSignInButton(
-                            onStarted: {},
-                            onAuthenticated: { placeholderEmail in
-                                onContinue(placeholderEmail)
+                            onStarted: {
+                                isAuthenticating = true
+                                errorMessage = nil
+                            },
+                            onAuthenticated: { email in
+                                isAuthenticating = false
+                                onContinue(email)
                             },
                             onFailure: { message in
+                                isAuthenticating = false
                                 errorMessage = message
                             },
-                            onCancelled: {}
+                            onCancelled: { isAuthenticating = false }
                         )
+                        .disabled(isAuthenticating)
 
-                        // Prototype bypass: skip Google OAuth and continue with a
-                        // placeholder email until the real flow is wired up.
                         Button {
-                            onContinue("debug-google-skip@moko.local")
+                            Task { await signInWithGoogle() }
                         } label: {
                             HStack(spacing: 0) {
                                 Image("google_logo")
@@ -2762,6 +2782,7 @@ struct OnboardingEmailSignUpView: View {
                             .background(MokoColor.skyTint, in: Capsule())
                         }
                         .buttonStyle(MokoPressStyle())
+                        .disabled(isAuthenticating)
 
                         HStack(spacing: 16) {
                             Rectangle()
