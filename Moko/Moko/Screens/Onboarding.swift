@@ -195,9 +195,11 @@ struct OnboardingFlowContainer: View {
             }
 
         case .createAccount:
-            OnboardingEmailSignUpView { email in
-                onComplete(userName, userAge, draft.answers, email)
-            }
+            OnboardingEmailSignUpView(
+                onContinue: { email in onComplete(userName, userAge, draft.answers, email) },
+                // An empty email means "no account yet"; Account & Data offers it later.
+                onSkip: { onComplete(userName, userAge, draft.answers, "") }
+            )
             .onboardingNavigationBar()
 
         case .microphonePermission:
@@ -1209,279 +1211,17 @@ struct OnboardingHowItWorksView: View {
 
 // MARK: - Social proof
 
-/// One placeholder quote card.
-struct OnboardingSocialProofView: View {
-    var onContinue: () -> Void = {}
-
-    var body: some View {
-        VStack(spacing: 24) {
-            Text("Kind words")
-                .font(MokoFont.headlineLG)
-                .fontWeight(.bold)
-                .foregroundStyle(MokoColor.night)
-                .multilineTextAlignment(.center)
-
-            // One quote card, the placeholder.
-            Text("“Add a real community quote here.”")
-                .font(MokoFont.headlineLG)
-                .foregroundStyle(MokoColor.night)
-                .multilineTextAlignment(.center)
-                .lineSpacing(4)
-                .padding(24)
-                .background(MokoColor.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-
-            MokoPrimaryButton(title: "Next") { onContinue() }
-        }
-        .padding(24)
-    }
-}
 
 // MARK: - Save progress
 
-/// The account step: Apple, Google or email.
-struct OnboardingSavePlanView: View {
-    var onAuthenticated: (String) -> Void = { _ in }
-    var onSignUpWithEmail: () -> Void = {}
-    var onLogIn: () -> Void = {}
-
-    // This stops another provider sign-in while one is already running.
-    @State private var isAuthenticating = false
-    // This shows provider errors without advancing past account creation.
-    @State private var errorMessage: String?
-
-    private let auth = AuthService()
-    private let googleAuth = GoogleAuthService()
-
-    var body: some View {
-        GeometryReader { geometry in
-            let heroHeight = geometry.size.height * 0.4
-
-            VStack(spacing: 0) {
-                ZStack(alignment: .top) {
-                    MokoColor.sky
-                        .ignoresSafeArea(edges: .top)
-
-                    VStack(spacing: 0) {
-                        Spacer(minLength: 0)
-
-                        MokoMascot(mood: .cheer, size: 192)
-                            // The key gives the picture the same cue as Stitch's save-plan screen.
-                            .overlay(alignment: .bottomTrailing) {
-                                Image(systemName: "key.fill")
-                                    .font(.system(size: 20, weight: .semibold))
-                                    .foregroundStyle(MokoColor.night)
-                                    .frame(width: 44, height: 44)
-                                    .background(MokoColor.sunshine, in: Circle())
-                                    .overlay {
-                                        Circle().strokeBorder(MokoColor.night, lineWidth: 2)
-                                    }
-                                    .rotationEffect(.degrees(12))
-                                    .offset(x: -8, y: -24)
-                            }
-                            .padding(.bottom, -20)
-                            .accessibilityLabel("Moko waving with a key")
-                    }
-                    .frame(height: heroHeight)
-                }
-                .frame(height: heroHeight)
-                // This wave joins the blue hero to the white form.
-                .overlay(alignment: .bottom) {
-                    MokoWaveBand(color: MokoColor.sky, height: 56)
-                        .frame(height: 56)
-                }
-
-                VStack(spacing: 0) {
-                    VStack(spacing: 4) {
-                        HStack(alignment: .firstTextBaseline, spacing: 0) {
-                            Text("Keep your ")
-                                .font(MokoFont.headlineMD)
-                                .foregroundStyle(MokoColor.night)
-                            MokoHandwrittenRevealText(text: "progress", size: 34, color: MokoColor.tangerineEdge)
-                        }
-                        .accessibilityElement(children: .combine)
-
-                        Text("Create an account to keep your progress.")
-                            .font(.custom("DM Sans", size: 14))
-                            .foregroundStyle(MokoColor.night.opacity(0.7))
-                            .multilineTextAlignment(.center)
-                    }
-                    .multilineTextAlignment(.center)
-
-                    Spacer(minLength: 16)
-
-                    VStack(spacing: 8) {
-                        appleButton
-                        googleButton
-                        orRow
-                        emailButton
-                        if let errorMessage {
-                            Text(errorMessage)
-                                .font(.custom("DM Sans", size: 14))
-                                .foregroundStyle(MokoColor.error)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .multilineTextAlignment(.center)
-                        }
-                    }
-
-                    Spacer(minLength: 12)
-
-                    Button(action: onLogIn) {
-                        HStack(spacing: 4) {
-                            Text("Already have an account?")
-                                .foregroundStyle(MokoColor.night.opacity(0.7))
-                            Text("Log in")
-                                .fontWeight(.bold)
-                                .foregroundStyle(MokoColor.night)
-                        }
-                        .font(.custom("DM Sans", size: 14))
-                        .frame(minHeight: 32)
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-                .padding(.bottom, 8)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(MokoColor.surface)
-            }
-            .background(MokoColor.surface.ignoresSafeArea())
-        }
-    }
-
-    private var appleButton: some View {
-        MokoAppleSignInButton(
-            onStarted: {
-                isAuthenticating = true
-                errorMessage = nil
-            },
-            onAuthenticated: { email in
-                isAuthenticating = false
-                onAuthenticated(email)
-            },
-            onFailure: { message in
-                isAuthenticating = false
-                errorMessage = message
-            },
-            onCancelled: {
-                isAuthenticating = false
-            }
-        )
-        .disabled(isAuthenticating)
-    }
-
-    private var googleButton: some View {
-        Button {
-            Task { await signInWithGoogle() }
-        } label: {
-            HStack(spacing: 0) {
-                Image("google_logo")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 20, height: 20)
-                Text("Continue with Google")
-                    .font(.custom("DM Sans", size: 16).weight(.bold))
-                    .foregroundStyle(MokoColor.night)
-                    .frame(maxWidth: .infinity)
-                Color.clear
-                    .frame(width: 20, height: 20)
-            }
-            .padding(.horizontal, 24)
-            .frame(maxWidth: .infinity)
-            .frame(height: 56)
-            .background(MokoColor.surface, in: Capsule())
-            .overlay {
-                Capsule().strokeBorder(MokoColor.night, lineWidth: 2)
-            }
-        }
-        .buttonStyle(MokoPressStyle())
-        .disabled(isAuthenticating)
-    }
-
-    private var orRow: some View {
-        HStack(spacing: 16) {
-            Rectangle()
-                .fill(MokoColor.skyTint)
-                .frame(height: 1)
-            Text("or")
-                .font(.custom("DM Sans", size: 12).weight(.medium))
-                .foregroundStyle(MokoColor.night.opacity(0.7))
-            Rectangle()
-                .fill(MokoColor.skyTint)
-                .frame(height: 1)
-        }
-        .padding(.vertical, 4)
-        .accessibilityElement(children: .combine)
-    }
-
-    private var emailButton: some View {
-        Button(action: onSignUpWithEmail) {
-            Text("Sign up with email")
-                .font(.custom("DM Sans", size: 16).weight(.bold))
-                .foregroundStyle(MokoColor.night)
-                .frame(maxWidth: .infinity)
-                .frame(height: 56)
-                .background(MokoColor.skyTint, in: Capsule())
-        }
-        .buttonStyle(MokoPressStyle())
-        .disabled(isAuthenticating)
-    }
-
-    @MainActor
-    private func signInWithGoogle() async {
-        isAuthenticating = true
-        errorMessage = nil
-        defer { isAuthenticating = false }
-
-        do {
-            try await googleAuth.signIn()
-            let user = try await auth.getCurrentUser()
-            onAuthenticated(user.email ?? "")
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-}
-
-/// The back button and progress bar shared by the account screens.
-struct OnboardingProgressHeader: View {
-    let progress: CGFloat
-    let buttonFill: Color
-    let trackFill: Color
-    let onBack: () -> Void
-
-    var body: some View {
-        HStack(spacing: 16) {
-            Button(action: onBack) {
-                Image(systemName: "arrow.left")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(MokoColor.night)
-                    .frame(width: 40, height: 40)
-                    .background(buttonFill, in: Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Go back")
-
-            GeometryReader { geometry in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(trackFill)
-                    Capsule()
-                        .fill(MokoColor.tangerine)
-                        .frame(width: geometry.size.width * progress)
-                }
-            }
-            .frame(height: 8)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Onboarding progress")
-            .accessibilityValue("\(Int(progress * 100)) percent")
-        }
-    }
-}
 
 // MARK: - Email sign-up
 
 /// The email sign-up form, with an error state.
 struct OnboardingEmailSignUpView: View {
     var onContinue: (String) -> Void = { _ in }
+    /// Shown as "Skip for now" when set. The account is optional: progress is saved on the phone either way.
+    var onSkip: (() -> Void)? = nil
 
     // This is the email that will own the new account.
     @State private var email = ""
@@ -1519,9 +1259,15 @@ struct OnboardingEmailSignUpView: View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 24) {
-                    Text("Create your account")
-                        .font(.custom("Fredoka", size: 30).weight(.bold))
-                        .foregroundStyle(MokoColor.night)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Save your progress")
+                            .font(.custom("Fredoka", size: 30).weight(.bold))
+                            .foregroundStyle(MokoColor.night)
+                        Text("Optional. An account lets you sign back in later. Your progress stays on this iPhone either way.")
+                            .font(MokoFont.bodyMD)
+                            .foregroundStyle(MokoColor.nightMuted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
 
                     VStack(spacing: 10) {
                         MokoAppleSignInButton(
@@ -1667,7 +1413,17 @@ struct OnboardingEmailSignUpView: View {
                 ) {
                     Task { await submitAccount() }
                 }
-                .padding(.bottom, 8)
+                .padding(.bottom, onSkip == nil ? 8 : 0)
+
+                if let onSkip {
+                    Button("Skip for now", action: onSkip)
+                        .font(MokoFont.bodyBold)
+                        .foregroundStyle(MokoColor.nightMuted)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .buttonStyle(.plain)
+                        .disabled(isCreatingAccount || isAuthenticating)
+                        .padding(.bottom, 8)
+                }
             }
             .padding(.horizontal, 20)
             .padding(.top, 32)

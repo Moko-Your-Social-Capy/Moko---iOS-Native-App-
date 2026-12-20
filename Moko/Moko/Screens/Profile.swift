@@ -621,20 +621,24 @@ struct SettingsAccountSection: View {
                 Label("Account & Data", systemImage: "person.crop.circle")
             }
 
-            Button(role: .destructive) {
-                showSignOut = true
-            } label: {
-                Label("Sign Out", systemImage: "rectangle.portrait.and.arrow.right")
-                    .labelStyle(MokoSettingsLabelStyle(isDestructive: true))
-            }
-            .alert("Sign out of Moko?", isPresented: $showSignOut) {
-                Button("Cancel", role: .cancel) {}
-                Button("Sign Out", role: .destructive) {
-                    Task { try? await AuthService().signOut() }
-                    endSession?(.signOut)
+            // Signing out without an account would lock the user out of their own
+            // progress, so it only shows when there is an account to sign out of.
+            if AuthService().hasSavedAccount {
+                Button(role: .destructive) {
+                    showSignOut = true
+                } label: {
+                    Label("Sign Out", systemImage: "rectangle.portrait.and.arrow.right")
+                        .labelStyle(MokoSettingsLabelStyle(isDestructive: true))
                 }
-            } message: {
-                Text("Your progress will stay on this device.")
+                .alert("Sign out of Moko?", isPresented: $showSignOut) {
+                    Button("Cancel", role: .cancel) {}
+                    Button("Sign Out", role: .destructive) {
+                        Task { try? await AuthService().signOut() }
+                        endSession?(.signOut)
+                    }
+                } message: {
+                    Text("Your progress will stay on this device.")
+                }
             }
 
             NavigationLink {
@@ -1151,6 +1155,10 @@ struct ProfileOverViewAccountAndData: View {
     @State private var showSignOut = false
     // Opens the Edit Profile sheet.
     @State private var showEditProfile = false
+    // False for someone who skipped the account step; they see "Create an account" instead of "Sign Out".
+    @State private var hasAccount = AuthService().hasSavedAccount
+    // Pushes the account screen for someone who skipped it during onboarding.
+    @State private var showCreateAccount = false
 
     /// All of the user's data as pretty JSON text, ready to share.
     private var exportJSON: String {
@@ -1195,6 +1203,13 @@ struct ProfileOverViewAccountAndData: View {
                         Text(email)
                     }
                 }
+                if !hasAccount {
+                    Button {
+                        showCreateAccount = true
+                    } label: {
+                        Label("Create an account", systemImage: "person.badge.plus")
+                    }
+                }
                 Button {
                     showEditProfile = true
                 } label: {
@@ -1212,9 +1227,11 @@ struct ProfileOverViewAccountAndData: View {
             }
             .listRowBackground(MokoColor.surface)
             Section {
-                Button(role: .destructive) { showSignOut = true } label: {
-                    Label("Sign Out", systemImage: "rectangle.portrait.and.arrow.right")
-                        .labelStyle(MokoSettingsLabelStyle(isDestructive: true))
+                if hasAccount {
+                    Button(role: .destructive) { showSignOut = true } label: {
+                        Label("Sign Out", systemImage: "rectangle.portrait.and.arrow.right")
+                            .labelStyle(MokoSettingsLabelStyle(isDestructive: true))
+                    }
                 }
                 NavigationLink {
                     ProfileOverViewDeleteAccountConfirm()
@@ -1253,6 +1270,20 @@ struct ProfileOverViewAccountAndData: View {
         }
         .sheet(isPresented: $showEditProfile) {
             ProfileOverViewEditProfile()
+        }
+        // The same account screen onboarding uses, without "Skip for now".
+        .navigationDestination(isPresented: $showCreateAccount) {
+            OnboardingEmailSignUpView { address in
+                hasAccount = true
+                email = address
+                showCreateAccount = false
+                // Save which provider was used, so this row shows Apple / Google / the email.
+                Task {
+                    if let user = try? await AuthService().getCurrentUser() {
+                        SignInMethod.remember(provider: user.appMetadata["provider"]?.stringValue, email: user.email)
+                    }
+                }
+            }
         }
         .alert("Sign out of Moko?", isPresented: $showSignOut) {
             Button("Cancel", role: .cancel) {}
@@ -2232,7 +2263,10 @@ struct ProfileOverViewDeleteFinalConfirmation: View {
 
         do {
             // 1. Server first. If this throws we jump to `catch` and keep the local data.
-            try await AuthService().deleteAccount()
+            // Someone who never made an account has nothing on the server to delete.
+            if AuthService().hasSavedAccount {
+                try await AuthService().deleteAccount()
+            }
 
             // 2. Remove every kind of SwiftData record from the phone.
             try modelContext.delete(model: Quest.self)

@@ -95,6 +95,12 @@ final class AuthService {
         try await supabase.auth.signOut()
     }
 
+    /// True when a sign-in is saved on this phone. Reads local storage only, so it
+    /// works offline. Someone who skipped the account step has none.
+    var hasSavedAccount: Bool {
+        supabase.auth.currentSession != nil
+    }
+
     /// The signed-in user. Throws if nobody is signed in.
     func getCurrentUser() async throws -> User {
         try await supabase.auth.session.user
