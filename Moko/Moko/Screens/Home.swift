@@ -699,6 +699,8 @@ struct OverviewScaffold<MissionCard: View, Footer: View>: View {
             .buttonStyle(.plain)
             .accessibilityHint("Opens your profile progress")
         }
+        // Lets both cards stretch to the taller one, so they line up.
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     /// A compact radar card with the same scores as the full Insights screen.
@@ -713,7 +715,7 @@ struct OverviewScaffold<MissionCard: View, Footer: View>: View {
                 .accessibilityHidden(true)
         }
         .padding(16)
-        .frame(maxWidth: .infinity, minHeight: 178, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: 178, maxHeight: .infinity, alignment: .topLeading)
         .mokoCard(fill: MokoColor.surface, radius: 24)
     }
 
@@ -748,7 +750,7 @@ struct OverviewScaffold<MissionCard: View, Footer: View>: View {
                 .frame(height: 28)
         }
         .padding(16)
-        .frame(maxWidth: .infinity, minHeight: 178, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: 178, maxHeight: .infinity, alignment: .topLeading)
         .mokoCard(fill: MokoColor.surface, radius: 24)
     }
 
@@ -783,43 +785,22 @@ struct OverviewScaffold<MissionCard: View, Footer: View>: View {
         quests.filter { $0.ownerID == CurrentUser.localID && $0.isCompleted }.count
     }
 
-    /// A simple line through the last seven days of completed practice.
+    /// Seven small bars, one per day, oldest on the left. Empty days stay as pale stubs.
     private var progressSparkline: some View {
         let values = weeklyActivityValues
+        let peak = max(values.max() ?? 1, 1)
 
-        return GeometryReader { geo in
-            let peak = max(values.max() ?? 1, 1)
-            let stepX = values.count > 1 ? geo.size.width / CGFloat(values.count - 1) : 0
-            let usableHeight = max(1, geo.size.height - 8)
-
-            // Points from oldest (left) to today (right).
-            let points = values.enumerated().map { index, value in
-                CGPoint(
-                    x: CGFloat(index) * stepX,
-                    y: geo.size.height - (CGFloat(value / peak) * usableHeight) - 4
-                )
-            }
-
-            Path { path in
-                guard let first = points.first else { return }
-                path.move(to: first)
-                for point in points.dropFirst() {
-                    path.addLine(to: point)
-                }
-            }
-            .stroke(
-                MokoColor.night,
-                style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round)
-            )
-
-            // A warm dot marks today at the end of the line.
-            if let last = points.last {
-                Circle()
-                    .fill(MokoColor.tangerine)
-                    .frame(width: 7, height: 7)
-                    .position(last)
+        return HStack(alignment: .bottom, spacing: 5) {
+            ForEach(values.indices, id: \.self) { index in
+                let value = values[index]
+                let isToday = index == values.count - 1
+                Capsule()
+                    .fill(value == 0 ? MokoColor.skyTint : (isToday ? MokoColor.tangerine : MokoColor.sky))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: max(6, 28 * CGFloat(value / peak)))
             }
         }
+        .frame(maxHeight: .infinity, alignment: .bottom)
         .accessibilityHidden(true)
     }
 
@@ -1370,7 +1351,6 @@ struct InsightsView: View {
 
 
     private var accent: Color { MokoColor.sky }
-    private var soft: Color { MokoColor.skyTint }
     private var titleColor: Color { MokoColor.night }
     private var bodyColor: Color { MokoColor.night }
     private var mutedColor: Color { MokoColor.night.opacity(0.7) }
@@ -1553,7 +1533,7 @@ struct InsightsView: View {
                     .foregroundStyle(bodyColor)
                 Text("\(Int(scores.overall.rounded()))")
                     .mokoText(MokoFont.Typeface.numeral)
-                    .foregroundStyle(overallColor)
+                    .foregroundStyle(titleColor)
                     .contentTransition(.numericText())
             }
 
@@ -1564,11 +1544,6 @@ struct InsightsView: View {
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
         .mokoCard()
-    }
-
-    /// Red below 40, yellow below 70, green from 70 up.
-    private var overallColor: Color {
-        colorForScore(scores.overall)
     }
 
     /// The sentence next to the overall score. Explains where the number comes from.
@@ -1602,21 +1577,21 @@ struct InsightsView: View {
             // Header: name + score + band badge
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
-                    // Color-coded title based on parameter
+                    // Dark text stays readable; the score colour lives in the badge behind it.
                     Text(parameter.name)
                         .mokoText(MokoFont.Typeface.section)
-                        .foregroundStyle(parameterColor)
+                        .foregroundStyle(titleColor)
                     Text(parameter.bandTitle)
                         .mokoText(MokoFont.Typeface.caption)
-                        .foregroundStyle(scoreColor)
+                        .foregroundStyle(titleColor)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
-                        .background(soft, in: Capsule())
+                        .background(scoreColor.opacity(0.35), in: Capsule())
                 }
                 Spacer()
                 Text("\(Int(parameter.score.rounded()))")
                     .mokoText(MokoFont.Typeface.numeral)
-                    .foregroundStyle(scoreColor)
+                    .foregroundStyle(titleColor)
             }
 
             // Progress bar with parameter-specific color
@@ -1634,7 +1609,7 @@ struct InsightsView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Label("Analysis", systemImage: "brain.head.profile")
                     .mokoText(MokoFont.Typeface.caption)
-                    .foregroundStyle(parameterColor)
+                    .foregroundStyle(mutedColor)
                 Text(parameter.analysis)
                     .mokoText(MokoFont.Typeface.body)
                     .foregroundStyle(bodyColor)
