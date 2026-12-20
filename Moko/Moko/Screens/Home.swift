@@ -457,11 +457,11 @@ struct OverviewScaffold<MissionCard: View, Footer: View>: View {
                         if isLoading {
                             loadingPlaceholder
                         } else {
-                            missionSection
+                            missionSection.mokoScrollEffect()
                             secondaryLinks
-                            patternsSection
-                            calmDownSection
-                            quoteSection
+                            patternsSection.mokoScrollEffect()
+                            calmDownSection.mokoScrollEffect()
+                            quoteSection.mokoScrollEffect()
                         }
                     }
                     .padding(.horizontal, MokoLayout.Space.page)
@@ -1483,8 +1483,8 @@ struct InsightsView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 28)
                     } else {
-                        radar
-                        overallCard
+                        radar.mokoScrollEffect()
+                        overallCard.mokoScrollEffect()
 
                         // Keep your existing Social Pulse heading and parameter cards here.
                     }
@@ -1496,6 +1496,7 @@ struct InsightsView: View {
 
                     ForEach(parameters.enumerated(), id: \.element.id) { index, parameter in
                         parameterCard(parameter)
+                            .mokoScrollEffect()
                             .mokoReveal(index: index)
                     }
                 }

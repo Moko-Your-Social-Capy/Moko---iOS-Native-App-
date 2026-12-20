@@ -2525,11 +2525,7 @@ struct ImageryGuideListView: View {
                         }
                         .buttonStyle(ImageryGuidePressStyle())
                         // Cards shrink and fade a little as they scroll off the edge.
-                        .scrollTransition(.interactive, axis: .vertical) { content, phase in
-                            content
-                                .scaleEffect(phase.isIdentity ? 1 : 0.97)
-                                .opacity(phase.isIdentity ? 1 : 0.85)
-                        }
+                        .mokoScrollEffect()
                         .accessibilityLabel(accessibilityLabel(for: guide))
                         .accessibilityHint(screen?.listAccessibilityHint ?? "")
                     }

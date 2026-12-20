@@ -2447,7 +2447,31 @@ struct RevealModifier: ViewModifier {
     }
 }
 
+/// Cards ease in as they scroll onto the screen and ease out as they leave,
+/// so scrolling feels soft instead of flat. Off when Reduce Motion is on.
+struct MokoScrollEffect: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        // .scrollTransition reads where the card sits in the scroll view and
+        // blends from "at the edge" (phase not identity) to "fully on screen".
+        let reduceMotion = reduceMotion
+        return content.scrollTransition(.interactive, axis: .vertical) { view, phase in
+            let still = reduceMotion || phase.isIdentity
+            return view
+                .scaleEffect(still ? 1 : 0.92)
+                .opacity(still ? 1 : 0.4)
+                .offset(y: still ? 0 : phase.value * 14)
+        }
+    }
+}
+
 extension View {
+    /// Soft scale-and-fade as the view scrolls in and out. Use on cards in a ScrollView.
+    func mokoScrollEffect() -> some View {
+        modifier(MokoScrollEffect())
+    }
+
     /// Apply staggered entrance reveal to a view.
     /// - Parameter index: Order in the sequence (0, 1, 2, ...). Each adds 0.08s delay.
     func mokoReveal(index: Int = 0) -> some View {
