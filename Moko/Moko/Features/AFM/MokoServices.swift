@@ -1,111 +1,12 @@
 // MokoServices.swift
 // Glue between the app and AFM:
-//   1) Onboarding: deterministic scoring (the AFM insight copy lives in MokoAFM/ReflectionView)
-//   2) Quest cards (custom + daily) – AFM writes title/scene/who/goal, app owns difficulty + category image
-//   (The debrief lives in DebriefBrain.swift, DebriefPrompts.swift and AFMDebriefCoach.swift.)
+//   Quest cards (custom + daily) – AFM writes title/scene/who/goal, app owns difficulty + category image
+//   (All scoring lives in Scoring.swift; debrief language lives in DebriefBrain.swift and DebriefPrompts.swift.)
 
 import Foundation
 
-// MARK: 1) ONBOARDING
-
-/// One onboarding answer, ready for scoring.
-struct OnboardingScoredAnswer: Codable, Equatable, Sendable {
-    let questionID: Int   // 1...8
-    let yes: Bool         // every question is phrased so that "yes" = the harder behavior
-}
-
-/// The four social stats, each 0–100.
-struct StatScores: Codable, Equatable, Sendable {
-    var courage = 0, clarity = 0, presence = 0, warmth = 0
-
-    /// Lets code read or write a stat by name, e.g. `scores[.warmth] = 70`.
-    subscript(_ stat: Stat) -> Int {
-        get {
-            switch stat {
-            case .courage: return courage
-            case .clarity: return clarity
-            case .presence: return presence
-            case .warmth: return warmth
-            }
-        }
-        set {
-            switch stat {
-            case .courage: courage = newValue
-            case .clarity: clarity = newValue
-            case .presence: presence = newValue
-            case .warmth: warmth = newValue
-            }
-        }
-    }
-
-    init(courage: Int = 0, clarity: Int = 0, presence: Int = 0, warmth: Int = 0) {
-        self.courage = courage
-        self.clarity = clarity
-        self.presence = presence
-        self.warmth = warmth
-    }
-
-    func makeInsightsModel(date: Date = .now) -> InsightsModel {
-        InsightsModel(courage: courage, clarity: clarity, presence: presence, warmth: warmth, date: date)
-    }
-}
-
-/// Which "band" a score falls into: 70+ strength, 50–69 steady, below 50 growth.
-enum Band {
-    case strength, steady, growth
-    init(score: Int) { self = score >= 70 ? .strength : (score >= 50 ? .steady : .growth) }
-}
-
-/// Turns the 8 yes/no onboarding answers into starting stat scores. No AI involved.
-enum OnboardingScoring {
-    /// Which stat a question affects, and how much (1.0 = main stat, 0.4 = side stat).
-    struct Tag { let stat: Stat; let weight: Double }
-
-    /// From "Moko — Onboarding Item Tagging". Primary = 1.0, secondary = 0.4.
-    /// Q8 is only a tentative Presence item in the doc, so it counts 0.6 there until validated/reworded.
-    static let tags: [Int: [Tag]] = [
-        1: [.init(stat: .warmth, weight: 1),   .init(stat: .courage, weight: 0.4)],
-        2: [.init(stat: .warmth, weight: 1),   .init(stat: .courage, weight: 0.4)],
-        3: [.init(stat: .courage, weight: 1),  .init(stat: .clarity, weight: 0.4)],
-        4: [.init(stat: .courage, weight: 1)],
-        5: [.init(stat: .clarity, weight: 1),  .init(stat: .courage, weight: 0.4)],
-        6: [.init(stat: .clarity, weight: 1),  .init(stat: .courage, weight: 0.4)],
-        7: [.init(stat: .presence, weight: 1), .init(stat: .clarity, weight: 0.4)],
-        8: [.init(stat: .presence, weight: 0.6), .init(stat: .courage, weight: 0.4), .init(stat: .clarity, weight: 0.4)],
-    ]
-
-    /// Baseline range: a self-report should never land on a hard 0 or 100.
-    static let minScore = 25.0, maxScore = 90.0
-
-    /// For each stat: add up the weight of every question tagged with it (`possible`),
-    /// and the weight of the ones answered "yes" (`lost`). More "yes" → lower score,
-    /// always inside `minScore...maxScore`.
-    static func scores(from answers: [OnboardingScoredAnswer]) -> StatScores {
-        let yes = Set(answers.filter { $0.yes }.map { $0.questionID })
-        var result = StatScores()
-        for stat in Stat.allCases {
-            var possible = 0.0, lost = 0.0
-            for (q, ts) in tags {
-                for t in ts where t.stat == stat {
-                    possible += t.weight
-                    if yes.contains(q) { lost += t.weight }
-                }
-            }
-            let ratio = possible > 0 ? lost / possible : 0
-            result[stat] = Int((maxScore - ratio * (maxScore - minScore)).rounded())
-        }
-        return result
-    }
-
-    /// Convenience overload accepting the app's existing `[Int: OnboardingAnswer]` map.
-    static func scores(from answers: [Int: OnboardingAnswer]) -> StatScores {
-        let list = answers.map { OnboardingScoredAnswer(questionID: $0.key, yes: $0.value == .yes) }
-        return scores(from: list)
-    }
-}
-
 // ═══════════════════════════════════════════════════════════════
-// MARK: 2) QUEST CARDS
+// MARK: QUEST CARDS
 // ═══════════════════════════════════════════════════════════════
 
 /// What the user typed when creating a custom quest.

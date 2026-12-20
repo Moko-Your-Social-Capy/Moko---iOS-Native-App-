@@ -14,53 +14,75 @@ import FoundationModels
 
 // MARK: - What the model fills in
 
-/// What kind of reply the user sent. Decides whether we score it or gently re-ask.
+/// What kind of reply the user sent. Decides whether we assess it, clarify, or respect a refusal.
 @Generable
 enum ReplyKind {
-    /// Says what they did or what happened in the mission, even briefly.
+    /// Says what they did, tried, or what happened in the mission, even briefly.
     case story
-    /// Says they skipped it, avoided it, or it didn't happen.
+    /// Says they skipped it, avoided it, backed out, or it didn't happen.
     case didNotDoIt
+    /// Ambiguous reply where we cannot tell what happened (e.g. "Nothing.").
+    case needsClarification
     /// Asks Moko something, or asks what the question means.
     case questionForCoach
     /// Talks about something unrelated to the mission, or complains about the app.
     case offTopic
-    /// Gibberish, a lone filler word, or too vague to understand.
+    /// Understandable reply that has no assessable behavioural info (e.g. "I don't know").
+    case insufficientEvidence
+    /// User declines to answer (e.g. "I don't want to answer").
+    case refusal
+    /// Gibberish, a lone filler word, or impossible to understand.
     case unclear
+
+    /// Maps the model's enum case into the unified scoring classification.
+    var classification: ReplyClassification {
+        switch self {
+        case .story: return .substantive
+        case .didNotDoIt: return .didNotDoIt
+        case .needsClarification: return .needsClarification
+        case .questionForCoach: return .questionForCoach
+        case .offTopic: return .offTopic
+        case .insufficientEvidence: return .insufficientEvidence
+        case .refusal: return .refusal
+        case .unclear: return .gibberish
+        }
+    }
 }
 
 /// How one reply shows one skill. The quote and evidence come first, so the score is justified
-/// before it is written. Swift checks the quote is really in the reply (DebriefBrain.grounded).
+/// before it is written. Swift validates the quote, rationale, range, and partial cap in Scoring.swift.
 @Generable
 struct SkillReading {
-    @Guide(description: "The user's own words from THIS reply that show this skill, copied exactly, max 12 words. Empty if this reply shows nothing about this skill.")
+    @Guide(description: "The user's own words from THIS reply that show this skill, copied exactly, max 12 words. Empty if evidence is missing.")
     var quote: String
     @Guide(description: "clear = the reply names a concrete action or detail for this skill; partial = only implied or vague; missing = nothing about this skill (most replies show only one or two skills).")
     var evidence: Evidence
-    @Guide(description: "0-100 from this skill's anchor. 0 if evidence is missing.", .range(0...100))
-    var score: Int
+    @Guide(description: "Integer 0-100 from this skill's anchor. Must be null when evidence is missing.")
+    var rawScore: Int?
+    @Guide(description: "Concise reason (max 15 words) explicitly linked to the quote. Empty if evidence is missing.")
+    var rationale: String
 }
 
 /// The model's reading of one reply (the opening story or a follow-up), for ALL four skills,
 /// so every answer can add evidence for any skill, not just the one the question was about.
 @Generable
 struct ReplyReading {
-    @Guide(description: "Kind of reply. story = says what they did or what happened, even briefly, including a plain yes/no to a yes/no question. didNotDoIt = says the mission itself did not happen (skipped it, avoided it, chickened out). questionForCoach = asks the coach something. offTopic = unrelated to the mission, including complaints about the app or the debrief. unclear = gibberish or impossible to understand.")
+    @Guide(description: "Kind of reply. story = describes what they did, tried, or what happened. didNotDoIt = mission itself did not happen (avoided, backed out, no opportunity, or safety choice). needsClarification = ambiguous (e.g. 'Nothing'). questionForCoach = asks the coach something. offTopic = unrelated to the mission or app complaints. insufficientEvidence = understandable but no behavioural info ('I don't know', 'can't remember'). refusal = user does not want to answer. unclear = gibberish or impossible to understand.")
     var kind: ReplyKind
-    @Guide(description: "Max 18 words, third person: what THIS reply says the user did or noticed (not earlier facts). Empty if nothing.")
+    @Guide(description: "Max 18 words, neutral third person: what THIS reply says the user did or noticed (not earlier facts). Empty if nothing.")
     var whatHappened: String
 
-    @Guide(description: "COURAGE in this reply: did they move toward the moment (started it, spoke up, went first) or hold back?")
+    @Guide(description: "COURAGE in this reply: did they move toward the moment when opportunity and choice were present, or hold back? External barriers or safety choices are not automatically low Courage.")
     var courage: SkillReading
     @Guide(description: "CLARITY in this reply: how directly they got their point across (their words, how many sentences or tries).")
     var clarity: SkillReading
     @Guide(description: "PRESENCE in this reply: what they noticed about the other person's reaction or words, or whether they were stuck in their own head.")
     var presence: SkillReading
-    @Guide(description: "WARMTH in this reply: whether they showed interest in the other person, thanked them, or shared something of their own.")
+    @Guide(description: "WARMTH in this reply: whether they showed consideration or interest in the other person, or made it mutual.")
     var warmth: SkillReading
 
-    @Guide(description: "How sure and settled the user sounds, 0-100. Hedging ('I guess', 'kind of', 'not sure') lowers it; plain, specific statements raise it.", .range(0...100))
-    var confidence: Int
+    @Guide(description: "Internal calibration 0-100: how directly this reply addressed the coach's question.", .range(0...100))
+    var relevanceConfidence: Int
     @Guide(description: "One sentence spoken to the user, starting with 'You', max 22 words. Name the specific thing they did well, or kindly name one small thing to try next time. Never praise something they did not do.")
     var note: String
 

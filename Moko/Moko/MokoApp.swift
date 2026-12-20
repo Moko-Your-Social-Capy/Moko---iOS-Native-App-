@@ -26,7 +26,8 @@ struct MokoApp: App {
             CalmDownModel.self,
             Quest.self,
             ActivityRecord.self,
-            InsightsModel.self
+            InsightsModel.self,
+            DebriefStatObservation.self
         ])
     }
 

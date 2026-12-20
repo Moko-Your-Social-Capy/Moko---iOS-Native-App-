@@ -302,9 +302,12 @@ struct AppRootView: View {
             ))
         }
 
-        // The first Insights record: plain-Swift scores from the answers (see OnboardingScoring).
+        // The first Insights record: plain-Swift baseline scores from onboarding (kept separate from modelDebrief).
         let baselineScores = OnboardingScoring.scores(from: results)
         modelContext.insert(baselineScores.makeInsightsModel(date: .now))
+        for observation in baselineScores.makeBaselineObservations(date: .now) {
+            modelContext.insert(observation)
+        }
 
         // This saves a balanced three-strength, three-growth reflection summary.
         _ = try? OnboardingReflectionService.generateAndSave(from: results)
@@ -328,7 +331,7 @@ struct AppRootView: View {
     AppRootView()
         .modelContainer(
             for: [OnboardingState.self, OnboardingQuestion.self, OnboardingResponse.self,
-                  Profile.self, Quest.self, InsightsModel.self, CalmDownModel.self],
+                  Profile.self, Quest.self, InsightsModel.self, DebriefStatObservation.self, CalmDownModel.self],
             inMemory: true
         )
 }

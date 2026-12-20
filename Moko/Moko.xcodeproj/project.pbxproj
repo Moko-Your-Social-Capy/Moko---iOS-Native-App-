@@ -550,12 +550,12 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = MokoLiveActivity/MokoLiveActivity.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 6A9JD4ZQX5;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				CODE_SIGN_ENTITLEMENTS = MokoLiveActivity/MokoLiveActivity.entitlements;
 				INFOPLIST_FILE = MokoLiveActivity/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Moko Live Activity";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
@@ -582,12 +582,12 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = MokoLiveActivity/MokoLiveActivity.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 6A9JD4ZQX5;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				CODE_SIGN_ENTITLEMENTS = MokoLiveActivity/MokoLiveActivity.entitlements;
 				INFOPLIST_FILE = MokoLiveActivity/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Moko Live Activity";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.5;

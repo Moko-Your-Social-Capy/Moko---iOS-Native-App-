@@ -56,6 +56,7 @@ struct ProfileOverView: View {
     @Query private var calmDowns: [CalmDownModel]
     @Query private var quests: [Quest]
     @Query private var insights: [InsightsModel]
+    @Query private var observations: [DebriefStatObservation]
     @Query private var onboardingStates: [OnboardingState]
     @Query private var activityRecords: [ActivityRecord]
 
@@ -106,7 +107,8 @@ struct ProfileOverView: View {
             onboardingCompleted: onboardingStates.contains(where: \.isCompleted),
             quests: localQuests,
             calmDowns: calmDowns,
-            insights: insights
+            insights: insights,
+            observations: observations
         )
     }
 
@@ -2272,6 +2274,7 @@ struct ProfileOverViewDeleteFinalConfirmation: View {
             try modelContext.delete(model: Quest.self)
             try modelContext.delete(model: CalmDownModel.self)
             try modelContext.delete(model: InsightsModel.self)
+            try modelContext.delete(model: DebriefStatObservation.self)
             try modelContext.delete(model: Profile.self)
             try modelContext.delete(model: OnboardingResponse.self)
             try modelContext.delete(model: OnboardingQuestion.self)
@@ -3154,7 +3157,7 @@ struct Achievement: Identifiable, Hashable {
 
     /// Builds all 60 badges and works out which ones are earned.
     /// It only reads data that is already saved, so it is safe to call from `body`.
-    static func all(profile: Profile?, onboardingCompleted: Bool, quests: [Quest], calmDowns: [CalmDownModel], insights: [InsightsModel], now: Date = .now, calendar: Calendar = .current) -> [Achievement] {
+    static func all(profile: Profile?, onboardingCompleted: Bool, quests: [Quest], calmDowns: [CalmDownModel], insights: [InsightsModel], observations: [DebriefStatObservation] = [], now: Date = .now, calendar: Calendar = .current) -> [Achievement] {
         // Finished quests, oldest first.
         let completed = quests.filter(\.isCompleted).sorted { ($0.completedAt ?? $0.date) < ($1.completedAt ?? $1.date) }
         func activityDate(_ quest: Quest) -> Date { quest.completedAt ?? quest.date }
@@ -3163,11 +3166,15 @@ struct Achievement: Identifiable, Hashable {
         let family = completed.filter { $0.category == .family }
         let work = completed.filter { $0.category == .work }
         let dating = completed.filter { $0.category == .dating }
-        // The best score ever reached in each skill.
-        let courage = insights.map(\.courage).max() ?? 0
-        let clarity = insights.map(\.clarity).max() ?? 0
-        let presence = insights.map(\.presence).max() ?? 0
-        let warmth = insights.map(\.warmth).max() ?? 0
+        // Only validated model-debrief observations count toward skill badges (Spec §18).
+        let modelObs = observations.filter { $0.source == .modelDebrief && $0.applicable }
+        func peakScore(for stat: Stat) -> Int {
+            modelObs.filter { $0.skill == stat }.map(\.score).max() ?? 0
+        }
+        let courage = peakScore(for: .courage)
+        let clarity = peakScore(for: .clarity)
+        let presence = peakScore(for: .presence)
+        let warmth = peakScore(for: .warmth)
         let calmMinutes = calmDowns.reduce(0.0) { $0 + $1.exerciseTime } / 60
         let restUsed = hasRestDay(completed, calendar: calendar)
         let returned = hasReturnAfterBreak(completed, calendar: calendar)
@@ -3187,21 +3194,22 @@ struct Achievement: Identifiable, Hashable {
             score >= (tier == .one ? 60 : tier == .two ? 75 : 90)
         }
         func hasWeeklySteadiness() -> Bool {
-            let recent = insights.filter {
+            let recent = modelObs.filter {
                 guard let age = calendar.dateComponents([.day], from: calendar.startOfDay(for: $0.date), to: calendar.startOfDay(for: now)).day else { return false }
                 return (0..<7).contains(age)
             }
             guard Set(recent.map { calendar.startOfDay(for: $0.date) }).count == 7 else { return false }
-            let dimensions = [recent.map(\.courage), recent.map(\.clarity), recent.map(\.presence), recent.map(\.warmth)]
-            return dimensions.allSatisfy { scores in
-                guard let low = scores.min(), let high = scores.max() else { return false }
+            return Stat.allCases.allSatisfy { stat in
+                let scores = recent.filter { $0.skill == stat }.map(\.score)
+                guard let low = scores.min(), let high = scores.max(), !scores.isEmpty else { return false }
                 return high - low <= 1
             }
         }
-        // Skill scores in date order: one list each for courage, clarity, presence, warmth.
-        let chronological = insights.sorted { $0.date < $1.date }
-        let skillSeries = [chronological.map(\.courage), chronological.map(\.clarity),
-                           chronological.map(\.presence), chronological.map(\.warmth)]
+        // Skill scores in date order from modelDebrief observations only.
+        let chronological = modelObs.sorted { $0.date < $1.date }
+        let skillSeries = Stat.allCases.map { stat in
+            chronological.filter { $0.skill == stat }.map(\.score)
+        }
         // True if a score ever beat its earlier best.
         func madePersonalBest() -> Bool {
             skillSeries.contains { values in
@@ -3456,12 +3464,13 @@ struct ProfileOverViewAchievementsList: View {
     @Query private var quests: [Quest]
     @Query private var calmDowns: [CalmDownModel]
     @Query private var insights: [InsightsModel]
+    @Query private var observations: [DebriefStatObservation]
     @Query private var onboardingStates: [OnboardingState]
 
     // Only quests that belong to the person on this phone.
     private var localQuests: [Quest] { quests.filter { $0.ownerID == CurrentUser.localID } }
     private var achievements: [Achievement] {
-        Achievement.all(profile: profiles.first, onboardingCompleted: onboardingStates.contains(where: \.isCompleted), quests: localQuests, calmDowns: calmDowns, insights: insights)
+        Achievement.all(profile: profiles.first, onboardingCompleted: onboardingStates.contains(where: \.isCompleted), quests: localQuests, calmDowns: calmDowns, insights: insights, observations: observations)
     }
     private var unlockedCount: Int { achievements.filter(\.unlocked).count }
     private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]

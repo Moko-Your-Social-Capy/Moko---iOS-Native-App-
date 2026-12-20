@@ -250,7 +250,7 @@ enum MokoDatabase {
     private static func make(inMemory: Bool) -> ModelContainer {
         let configuration = ModelConfiguration(isStoredInMemoryOnly: inMemory)
         do {
-            return try ModelContainer(for: Quest.self, ActivityRecord.self, configurations: configuration)
+            return try ModelContainer(for: Quest.self, ActivityRecord.self, DebriefStatObservation.self, configurations: configuration)
         } catch {
             // Without a database the app can't work at all, so stopping here is intended.
             fatalError("Could not create the database: \(error)")
@@ -397,8 +397,28 @@ enum QuestProgress {
 
         guard !quest.debriefRecorded else { return reward }
 
-        // Insights stores a debrief only when every stat has real evidence. Partial
-        // score distributions remain available in the calibration store; no baseline is invented.
+        let debriefID = UUID()
+        for obs in result.observations {
+            context.insert(
+                DebriefStatObservation(
+                    debriefID: debriefID,
+                    questID: quest.id,
+                    date: date,
+                    skill: obs.skill,
+                    score: obs.score,
+                    evidenceLevel: obs.evidence,
+                    evidenceWeight: obs.turnWeight,
+                    relevanceConfidence: obs.relevanceConfidence,
+                    quote: obs.quote,
+                    source: .modelDebrief,
+                    scoringVersion: ScoringConfig.version,
+                    missionType: quest.category.rawValue,
+                    applicable: true
+                )
+            )
+        }
+
+        // InsightsModel is only written as a complete 4-skill snapshot when all 4 stats have real evidence.
         if let courage = result.scores[.courage], let clarity = result.scores[.clarity],
            let presence = result.scores[.presence], let warmth = result.scores[.warmth] {
             context.insert(
@@ -660,8 +680,7 @@ final class OnboardingState: Identifiable {
 
 
 struct OverviewData {
-    /// Same scores the Insights screen opens on: today's average, or the all-time
-    /// average when there is no debrief today (all zero only before any debrief).
+    /// Today's average scores (all zero if there is no debrief today).
     let insights: InsightsScores
     /// Minutes spent on calm down exercises today
     let calmDownMinutes: Int
@@ -669,11 +688,25 @@ struct OverviewData {
     let calmDownBars: [Double]
 
     init(insights records: [InsightsModel],
+         observations: [DebriefStatObservation] = [],
          calmDowns: [CalmDownModel],
          now: Date = .now,
          calendar: Calendar = .current) {
-        let todaysInsights = records.filter { calendar.isDate($0.date, inSameDayAs: now) }
-        insights = InsightsScores(records: todaysInsights.isEmpty ? records : todaysInsights)
+        let todaysObs = observations.filter {
+            $0.source == .modelDebrief && $0.applicable && calendar.isDate($0.date, inSameDayAs: now)
+        }
+        if !todaysObs.isEmpty {
+            let scores = DebriefScoring.historicalScores(observations: todaysObs, allowedSources: [.modelDebrief])
+            insights = InsightsScores(
+                clarity: scores[.clarity] ?? 0,
+                courage: scores[.courage] ?? 0,
+                presence: scores[.presence] ?? 0,
+                warmth: scores[.warmth] ?? 0
+            )
+        } else {
+            let todaysInsights = records.filter { calendar.isDate($0.date, inSameDayAs: now) }
+            insights = InsightsScores(records: todaysInsights)
+        }
 
         let todaysCalmDowns = calmDowns.filter { calendar.isDate($0.date, inSameDayAs: now) }
         let todaysSeconds = todaysCalmDowns.reduce(0) { $0 + $1.exerciseTime }
@@ -797,15 +830,18 @@ struct DebriefDraft: Codable {
     }
 
     struct Grade: Codable {
-        var confidence: Int
-        var score: Int
+        var confidence: Int?
+        var score: Int?
         var note: String
         var focus: String?
         var parameterScores: [String: Int]
         /// Optional so drafts saved before this field existed still load.
         var isOffTrack: Bool?
-        /// Evidence weight per parameter. Optional so older drafts still load (scores count as clear).
+        /// Evidence weight per parameter. Optional so older drafts still load.
         var parameterEvidence: [String: Double]?
+        var parameterQuotes: [String: String]?
+        var parameterEvidenceLevels: [String: String]?
+        var relevanceConfidence: Int?
     }
 
     /// The conversation exactly as it was, including a trailing "FOLLOW-UP QUESTIONS" divider
@@ -822,7 +858,7 @@ struct DebriefDraft: Codable {
 // MARK: - Converting to and from the live types
 extension DebriefDraft.Grade {
     init(_ grade: DebriefGrade) {
-        self.confidence = grade.confidence
+        self.confidence = nil
         self.score = grade.score
         self.note = grade.note
         self.focus = grade.focus?.rawValue
@@ -833,11 +869,17 @@ extension DebriefDraft.Grade {
         self.parameterEvidence = Dictionary(
             uniqueKeysWithValues: grade.parameterEvidence.map { ($0.key.rawValue, $0.value) }
         )
+        self.parameterQuotes = Dictionary(
+            uniqueKeysWithValues: grade.parameterQuotes.map { ($0.key.rawValue, $0.value) }
+        )
+        self.parameterEvidenceLevels = Dictionary(
+            uniqueKeysWithValues: grade.parameterEvidenceLevels.map { ($0.key.rawValue, $0.value) }
+        )
+        self.relevanceConfidence = grade.relevanceConfidence
     }
 
     var restored: DebriefGrade {
         DebriefGrade(
-            confidence: confidence,
             score: score,
             note: note,
             focus: focus.flatMap(DebriefParameter.init(rawValue:)),
@@ -851,7 +893,18 @@ extension DebriefDraft.Grade {
                 uniqueKeysWithValues: (parameterEvidence ?? [:]).compactMap { key, value in
                     DebriefParameter(rawValue: key).map { ($0, value) }
                 }
-            )
+            ),
+            parameterQuotes: Dictionary(
+                uniqueKeysWithValues: (parameterQuotes ?? [:]).compactMap { key, value in
+                    DebriefParameter(rawValue: key).map { ($0, value) }
+                }
+            ),
+            parameterEvidenceLevels: Dictionary(
+                uniqueKeysWithValues: (parameterEvidenceLevels ?? [:]).compactMap { key, value in
+                    DebriefParameter(rawValue: key).map { ($0, value) }
+                }
+            ),
+            relevanceConfidence: relevanceConfidence
         )
     }
 }
