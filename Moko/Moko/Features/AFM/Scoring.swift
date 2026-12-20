@@ -14,6 +14,10 @@
 
 import Foundation
 import SwiftData
+#if canImport(UIKit)
+// UIKit is used solely for UITextChecker (Apple's on-device dictionary), which has no SwiftUI equivalent.
+import UIKit
+#endif
 
 // MARK: - Scoring configuration & provenance
 
@@ -221,17 +225,19 @@ enum DebriefScoring {
             return .gibberish
         }
 
-        // Keyboard mash: all letters from one row, 5+ letters without vowels, or 3+ identical letters.
-        let rows = ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
-        let compact = String(letters.lowercased())
-        if compact.count >= 4, rows.contains(where: { row in compact.allSatisfy(row.contains) }) {
-            return .gibberish
-        }
-        if compact.count >= 5, !compact.contains(where: { "aeiouy".contains($0) }) {
-            return .gibberish
-        }
-        if compact.count >= 3, Set(compact).count == 1 {
-            return .gibberish
+        // Check each word individually for gibberish regardless of position in the message.
+        let greetings: Set<String> = ["hi", "hey", "hello", "yo", "ok", "okay", "um", "uh"]
+        let rawWords = trimmed.split(whereSeparator: { !$0.isLetter && $0 != "'" }).map(String.init)
+        let gibberishWords = rawWords.filter { isGibberishWord($0) }
+        if !gibberishWords.isEmpty {
+            let nonGreetingWords = rawWords.filter { !greetings.contains($0.lowercased()) }
+            if nonGreetingWords.isEmpty || gibberishWords.count * 2 >= nonGreetingWords.count {
+                return .gibberish
+            }
+            // Even in a longer sentence, any unrecognisable non-word with no dictionary match is gibberish.
+            if gibberishWords.contains(where: { hasNoDictionaryMatch($0) }) {
+                return .gibberish
+            }
         }
 
         // Refusal phrases: respect the user's choice without scoring.
@@ -262,6 +268,80 @@ enum DebriefScoring {
         }
 
         return nil
+    }
+
+    /// Detects a single gibberish word (keyboard row mash, no vowels, repeated letter, or 5+ consecutive consonants).
+    private static func isGibberishWord(_ word: String) -> Bool {
+        let letters = word.filter(\.isLetter)
+        guard letters.count >= 3 else { return false }
+        let compact = String(letters.lowercased())
+        let rows = ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
+        if compact.count >= 4, rows.contains(where: { row in compact.allSatisfy(row.contains) }) {
+            return true
+        }
+        if compact.count >= 5, !compact.contains(where: { "aeiouy".contains($0) }) {
+            return true
+        }
+        if compact.count >= 3, Set(compact).count == 1 {
+            return true
+        }
+        // 3+ consecutive identical letters (e.g. "Aaaaaaaaaaaaahhugigig") or 5+ consecutive consonants.
+        let vowels: Set<Character> = ["a", "e", "i", "o", "u", "y"]
+        var consonantRun = 0
+        var vowelCount = 0
+        var repeatRun = 1
+        var previousChar: Character?
+        for ch in compact {
+            if ch == previousChar {
+                repeatRun += 1
+                if repeatRun >= 3 { return true }
+            } else {
+                repeatRun = 1
+                previousChar = ch
+            }
+            if vowels.contains(ch) {
+                vowelCount += 1
+                consonantRun = 0
+            } else {
+                consonantRun += 1
+                if consonantRun >= 5 { return true }
+            }
+        }
+        if compact.count >= 7, Double(vowelCount) / Double(compact.count) < 0.22 {
+            return true
+        }
+        // Any word of 4+ letters that is not in the on-device English dictionary and isn't a short capitalized name.
+        let isCapitalizedName = word.first?.isUppercase == true && compact.count <= 10
+        if compact.count >= 4, !isCapitalizedName, isMisspelledInDictionary(word) {
+            return true
+        }
+        return false
+    }
+
+    /// True when the on-device English dictionary does not recognise `word`.
+    private static func isMisspelledInDictionary(_ word: String) -> Bool {
+        #if canImport(UIKit)
+        let checker = UITextChecker()
+        let range = NSRange(location: 0, length: word.utf16.count)
+        let misspelled = checker.rangeOfMisspelledWord(in: word, range: range, startingAt: 0, wrap: false, language: "en")
+        return misspelled.location != NSNotFound
+        #else
+        return false
+        #endif
+    }
+
+    /// True when a misspelled word has no close English dictionary suggestions (pure gibberish rather than a minor typo).
+    private static func hasNoDictionaryMatch(_ word: String) -> Bool {
+        #if canImport(UIKit)
+        let checker = UITextChecker()
+        let range = NSRange(location: 0, length: word.utf16.count)
+        let misspelled = checker.rangeOfMisspelledWord(in: word, range: range, startingAt: 0, wrap: false, language: "en")
+        guard misspelled.location != NSNotFound else { return false }
+        let guesses = checker.guesses(forWordRange: misspelled, in: word, language: "en") ?? []
+        return guesses.isEmpty
+        #else
+        return false
+        #endif
     }
 
     // MARK: Weights & relevance factor (Spec §7.1, §8)

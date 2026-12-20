@@ -1,24 +1,178 @@
 //
-//  DebriefPrompts.swift
+//  DebriefModelsAndPrompts.swift
 //  Moko
 //
-//  Everything the on-device model sees during a debrief: the shapes we ask it to fill
-//  (`@Generable` structs) and the words we send (`DebriefPrompts`).
+//  Purpose: Defines all @Generable debrief/insights schemas and prompt builders for on-device AFM.
+//  Contents:
+//    - ReplyKind, SkillReading, ReplyReading, RedirectReply, FollowUpQuestion, ClosingReflection,
+//      ParametersAnalysisReport, AFMDebriefContext, and DebriefTurn
+//    - DebriefPrompts (reading, follow-up, redirect, closing, and Insights report instructions/prompts)
 //
-//  How a debrief turn works (the logic lives in DebriefBrain.swift):
-//    1. READ the user's reply: what kind of reply is it, what did they do, which skills show.
-//    2. REPLY: react to what they just said, then ask the next question (or re-ask it if they
-//       were confused or off topic).
-//  The model always sees the conversation so far, so it can refer back to what was said.
-//
-//  Tuning tips (tested against the real model with the Mac harness, see CHANGELOG):
-//  • Keep instructions short. The on-device model follows 5 clear rules better than 15.
-//  • Examples get copied word for word, so every example uses a DIFFERENT mission.
-//  • Properties are generated in order, so "what kind of reply" and evidence come before scores.
+//  Properties in @Generable structs are generated in declaration order, so classification,
+//  evidence, and quotes come before the scores they justify.
 //
 
 import Foundation
 import FoundationModels
+
+// MARK: - What the model fills in
+
+/// What kind of reply the user sent. Decides whether we assess it, clarify, or respect a refusal.
+@Generable
+enum ReplyKind {
+    /// Says what they did, tried, or what happened in the mission, even briefly.
+    case story
+    /// Says they skipped it, avoided it, backed out, or it didn't happen.
+    case didNotDoIt
+    /// Ambiguous reply where we cannot tell what happened (e.g. "Nothing.").
+    case needsClarification
+    /// Asks Moko something, or asks what the question means.
+    case questionForCoach
+    /// Talks about something unrelated to the mission, or complains about the app.
+    case offTopic
+    /// Understandable reply that has no assessable behavioural info (e.g. "I don't know").#imageLiteral(resourceName: "Screenshot 2026-12-21 at 2.23.58 AM.png")
+    case insufficientEvidence
+    /// User declines to answer (e.g. "I don't want to answer").
+    case refusal
+    /// Gibberish, a lone filler word, or impossible to understand.
+    case unclear
+
+    /// Maps the model's enum case into the unified scoring classification.
+    var classification: ReplyClassification {
+        switch self {
+        case .story: return .substantive
+        case .didNotDoIt: return .didNotDoIt
+        case .needsClarification: return .needsClarification
+        case .questionForCoach: return .questionForCoach
+        case .offTopic: return .offTopic
+        case .insufficientEvidence: return .insufficientEvidence
+        case .refusal: return .refusal
+        case .unclear: return .gibberish
+        }
+    }
+}
+
+/// How one reply shows one skill. The quote and evidence come first, so the score is justified
+/// before it is written. Swift validates the quote, rationale, range, and partial cap in Scoring.swift.
+@Generable
+struct SkillReading {
+    @Guide(description: "The user's own words from THIS reply that show this skill, copied exactly, max 12 words. Empty if evidence is missing.")
+    var quote: String
+    @Guide(description: "clear = the reply names a concrete action or detail for this skill; partial = only implied or vague; missing = nothing about this skill (most replies show only one or two skills).")
+    var evidence: Evidence
+    @Guide(description: "Integer 0-100 from this skill's anchor. Must be null when evidence is missing.")
+    var rawScore: Int?
+    @Guide(description: "Concise reason (max 15 words) explicitly linked to the quote. Empty if evidence is missing.")
+    var rationale: String
+}
+
+/// The model's reading of one reply (the opening story or a follow-up), for ALL four skills,
+/// so every answer can add evidence for any skill, not just the one the question was about.
+@Generable
+struct ReplyReading {
+    @Guide(description: "Kind of reply. story = describes what they did, tried, or what happened. didNotDoIt = mission itself did not happen (avoided, backed out, no opportunity, or safety choice). needsClarification = ambiguous (e.g. 'Nothing'). questionForCoach = asks the coach something. offTopic = unrelated to the mission or app complaints. insufficientEvidence = understandable but no behavioural info ('I don't know', 'can't remember'). refusal = user does not want to answer. unclear = gibberish or impossible to understand.")
+    var kind: ReplyKind
+    @Guide(description: "Max 18 words, neutral third person: what THIS reply says the user did or noticed (not earlier facts). Empty if nothing.")
+    var whatHappened: String
+
+    @Guide(description: "COURAGE in this reply: did they move toward the moment when opportunity and choice were present, or hold back? External barriers or safety choices are not automatically low Courage.")
+    var courage: SkillReading
+    @Guide(description: "CLARITY in this reply: how directly they got their point across (their words, how many sentences or tries).")
+    var clarity: SkillReading
+    @Guide(description: "PRESENCE in this reply: what they noticed about the other person's reaction or words, or whether they were stuck in their own head.")
+    var presence: SkillReading
+    @Guide(description: "WARMTH in this reply: whether they showed consideration or interest in the other person, or made it mutual.")
+    var warmth: SkillReading
+
+    @Guide(description: "Internal calibration 0-100: how directly this reply addressed the coach's question.", .range(0...100))
+    var relevanceConfidence: Int
+    @Guide(description: "One sentence spoken to the user, starting with 'You', max 22 words. Name the specific thing they did well, or kindly name one small thing to try next time. Never praise something they did not do.")
+    var note: String
+
+    /// The four readings keyed by skill, so Swift can loop over them.
+    var skills: [Stat: SkillReading] {
+        [.courage: courage, .clarity: clarity, .presence: presence, .warmth: warmth]
+    }
+}
+
+/// Moko's reply when the user's message missed the question: respond, then re-ask.
+@Generable
+struct RedirectReply {
+    @Guide(description: "One short, kind sentence, max 20 words, responding to what the user actually said.")
+    var reaction: String
+    @Guide(description: "The last question asked again in simpler, different words, max 20 words, ending with a question mark.")
+    var question: String
+}
+
+/// Moko's next follow-up question, written from the mission and what the user just said.
+@Generable
+struct FollowUpQuestion {
+    // Generated first, so the question is anchored on something real the user said.
+    @Guide(description: "A short detail copied from the user's replies (a person, an action, a moment) that the next question builds on. Empty if they gave none.")
+    var detail: String
+    @Guide(description: "One question, max 22 words, ending with a question mark. It asks about the TARGET SKILL in this mission, builds on the detail, and is easy to answer with one concrete thing they did or noticed.")
+    var question: String
+}
+
+/// The heart of Moko's last message. Swift adds a send-off, so it never sounds canned or vague.
+@Generable
+struct ClosingReflection {
+    @Guide(description: "One sentence starting with 'You', max 28 words: one or two concrete things the user did or noticed in the mission, in your own words. No question, no advice.")
+    var reflection: String
+}
+
+/// The Insights screen's four short write-ups.
+@Generable
+struct ParametersAnalysisReport {
+    @Guide(description: "Courage (moving toward social moments): 1-2 sentences, max 35 words, second person.")
+    var courageAnalysis: String
+    @Guide(description: "Clarity (saying it directly): 1-2 sentences, max 35 words, second person.")
+    var clarityAnalysis: String
+    @Guide(description: "Presence (attention on the other person): 1-2 sentences, max 35 words, second person.")
+    var presenceAnalysis: String
+    @Guide(description: "Warmth (genuine, two-way connection): 1-2 sentences, max 35 words, second person.")
+    var warmthAnalysis: String
+}
+
+// MARK: - What the prompts know about the mission
+
+/// Everything the debrief prompts need to know about the mission being talked about.
+struct AFMDebriefContext: Sendable {
+    let title: String
+    let scene: String
+    let who: String
+    let goal: String
+    /// The Mission Bank situation: supplies one vetted probe question per skill.
+    let template: MissionTemplate
+    /// User's first name for the greeting. Empty = no name.
+    let userName: String
+
+    init(title: String, scene: String = "", who: String = "", goal: String = "",
+         template: MissionTemplate? = nil, userName: String = "") {
+        self.title = title
+        self.scene = scene
+        self.who = who
+        self.goal = goal
+        self.template = template ?? MissionBank.all[0]
+        self.userName = userName
+    }
+
+    /// The mission in a few labelled lines, shared by every prompt.
+    var brief: String {
+        var lines = ["MISSION: \(title.sanitizedForPrompt(limit: 120))"]
+        if !scene.isEmpty { lines.append("SCENE: \(scene.sanitizedForPrompt(limit: 300))") }
+        if !who.isEmpty { lines.append("WHO: \(who.sanitizedForPrompt(limit: 100))") }
+        if !goal.isEmpty { lines.append("GOAL: \(goal.sanitizedForPrompt(limit: 300))") }
+        return lines.joined(separator: "\n")
+    }
+}
+
+/// One exchange in the chat: what Moko asked and what the user answered.
+struct DebriefTurn: Sendable, Equatable {
+    var coach: String
+    var user: String
+}
+
 
 // MARK: - Prompts
 
@@ -59,7 +213,7 @@ enum DebriefPrompts {
     static let readingInstructions = """
     You read one reply in a chat between a coach and a user of a social-confidence app. The user tried a small real-life social mission and is telling the coach what happened. Replies often come from speech-to-text, so ignore missing punctuation and small transcription errors.
 
-    1. Classify the reply: story, didNotDoIt, needsClarification, questionForCoach, offTopic, insufficientEvidence ("I don't know", "can't remember"), refusal ("I don't want to answer"), or unclear.
+    1. Classify the reply: story, didNotDoIt, needsClarification, questionForCoach, offTopic, insufficientEvidence ("I don't know", "can't remember"), refusal ("I don't want to answer"), or unclear. If ANY part of the reply is gibberish, random letters, keyboard mash, or nonsensical words (even after "hi"/"hello"), classify as unclear with all skills missing.
     2. Read ALL FOUR skills independently. A skill has evidence ONLY if THIS reply says what the user did or noticed for it. ALREADY KNOWN is context, never evidence. Most replies show one or two skills: missing is the normal answer for the rest (rawScore = null when missing).
        - COURAGE and CLARITY need the user's own action or words. Nervousness alone is NOT low Courage; external barriers ("they weren't there") or safety choices are NOT low Courage.
        - PRESENCE is what the user reports noticing about the other person's reaction or words, or being stuck in their own head.
@@ -108,8 +262,11 @@ enum DebriefPrompts {
 
 
     You are debriefing a small real-life social mission the user just tried. Write the next question.
-    - Build on what the user just said: name the person, place or moment from their words (use "he", "your dad", "Priya", not "they" or "the person").
-    - Ask about ASK ABOUT, inside THIS mission. The EXAMPLE QUESTION shows the topic; rewrite it to fit what they said.
+    - Ground every question directly in WHAT THE USER JUST SAID in the debrief (their words, the person they spoke to, the moment they described) AND the purpose of the TARGET SKILL. Never ask generic or unrelated questions.
+    - Name the person, place or moment from their words (use "he", "your dad", "Priya", not "they" or "the person").
+    - Never use the user's own name as if it were the other person's name.
+    - Ask about ASK ABOUT, inside THIS mission. The EXAMPLE QUESTION shows the topic; adapt it to what the user actually told you.
+    - Never ask passive questions like "did you wait quietly?".
     - Ask for a part they LEFT OUT. If the chat already says it (they noticed a sigh, named a time), don't ask about it again.
     - Never invent details they did not mention.
     - One concrete, closed question about what they did or noticed. Never ask how they felt or why.
@@ -130,6 +287,9 @@ enum DebriefPrompts {
     static func followUpQuestionPrompt(_ c: AFMDebriefContext, turns: [DebriefTurn], target: Stat,
                                        example: String, observations: [String]) -> String {
         var parts = [c.brief]
+        if !c.userName.isEmpty {
+            parts.append("USER'S OWN NAME (this is the user, NOT the other person): \(c.userName.sanitizedForPrompt(limit: 40))")
+        }
         if !observations.isEmpty {
             parts.append("ALREADY KNOWN: " + observations.joined(separator: " "))
         }
@@ -187,11 +347,11 @@ enum DebriefPrompts {
     static let closingInstructions = persona + """
 
 
-    The debrief is over. Write ONE sentence (max 28 words) that starts with "You" and reflects back one or two concrete things the user did or noticed in the mission, in your own words.
+    The debrief is over. Write ONE warm, conversational sentence (max 28 words) that starts with "You" and reflects back one or two concrete things the user shared, in your own words — like a thoughtful friend wrapping up a chat.
     - Only use things listed in WHAT THE USER DID or said in the chat. Don't exaggerate.
     - Pick what went right or took nerve, even if small (they spoke up at all, they noticed a reaction). Don't list what went wrong.
-    - If the mission didn't happen, kindly name one thing they did notice or plan instead.
-    - No question, no advice, no vague praise.
+    - If the mission didn't happen or they didn't share much, kindly acknowledge them for checking in and taking a moment to reflect.
+    - No question, no advice, no vague praise, no stiff summary tone.
 
     Example for a different mission: "You asked your neighbor straight out and even caught the smile when he said yes."
     """

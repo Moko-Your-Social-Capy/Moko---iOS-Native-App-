@@ -1668,13 +1668,27 @@ final class DebriefSession {
                                                context: self.context, transcript: self.chatTurns)
             guard !Task.isCancelled else { return }
 
-            if grade.isOffTrack && !self.redirectedThisQuestion {
-                // Not a real answer: show it without a score and ask the same question again.
+            let prefilter = DebriefScoring.prefilterClassification(text)
+            let isGibberish = prefilter == .gibberish
+            let openingLacksStory = self.questionNumber == 0 && (grade.isOffTrack || prefilter == .insufficientEvidence)
+            let mustStayOnQuestion = grade.isOffTrack || isGibberish || openingLacksStory
+
+            if mustStayOnQuestion {
+                // Never advance past an unanswered/gibberish/off-track reply; ask for a proper response.
+                var offTrackGrade = grade
+                offTrackGrade.isOffTrack = true
+                let alreadyRedirected = self.redirectedThisQuestion
                 self.redirectedThisQuestion = true
-                self.show(grade, on: messageID)
+                self.show(offTrackGrade, on: messageID)
                 self.isGrading = false
                 self.isCoachTyping = true
-                let reply = await self.coach.redirect(context: self.context, transcript: self.chatTurns)
+                let reply: String
+                if alreadyRedirected {
+                    let question = self.chatTurns.last.map { DebriefBrain.questionPart(of: $0.coach) } ?? "What happened?"
+                    reply = "I didn't quite catch a real answer there — could you share what actually happened? \(question)"
+                } else {
+                    reply = await self.coach.redirect(context: self.context, transcript: self.chatTurns)
+                }
                 guard !Task.isCancelled else { return }
                 self.isCoachTyping = false
                 self.append(.ai(reply))

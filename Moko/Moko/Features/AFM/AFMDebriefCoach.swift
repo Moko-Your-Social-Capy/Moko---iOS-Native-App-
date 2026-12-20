@@ -2,9 +2,10 @@
 //  AFMDebriefCoach.swift
 //  Moko
 //
-//  The AI debrief coach. It plugs into `QuestDebriefScreen(coach:)` through the same
-//  `DebriefCoaching` protocol as `DummyDebriefCoach`, and hands the thinking to
-//  `DebriefBrain` (plain Stat types, testable on its own).
+//  Purpose: Connects the debrief UI (`DebriefCoaching` protocol) to `DebriefBrain` and `Scoring.swift`.
+//  Contents:
+//    - Stat <-> DebriefParameter and DebriefContext -> AFMDebriefContext bridges
+//    - AFMDebriefCoach: greeting, fail-closed grading, redirect, follow-up selection, closing, and finalScores
 //
 //  Every method tries AFM first. If AFM is unavailable or its text fails a check,
 //  the method falls back to Mission Bank text, so the debrief always continues.
@@ -84,6 +85,9 @@ final class AFMDebriefCoach: DebriefCoaching {
     func grade(answer: String, focus: DebriefParameter?, context: DebriefContext,
                transcript: [DebriefTurn]) async -> DebriefGrade {
         guard AFM.isAvailable else {
+            if let quick = DebriefScoring.prefilterClassification(answer), quick.shouldRedirect {
+                return DebriefGrade(score: nil, note: "", focus: focus, isOffTrack: true)
+            }
             return DebriefGrade(
                 score: nil,
                 note: "Thanks for sharing that — let's keep going.",

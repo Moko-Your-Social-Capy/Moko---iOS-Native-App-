@@ -2,9 +2,10 @@
 //  DailyMissionService.swift
 //  Moko
 //
-//  Makes sure the Overview always has today's mission (never "No Active Quest").
-//  Missions come from the Mission Bank; AFM may freshen the wording
-//  (`QuestCardService.freshDailyCard` in MokoMissionInvention.swift).
+//  Purpose: Ensures the Overview always has today's mission and seeds daily category variety.
+//  Contents:
+//    - DailyMissionService: weakest-stat targeting (via Scoring.swift), preparation difficulty ramp,
+//      custom-quest anchoring, and daily mission creation/seeding using MissionCardService.swift.
 //
 //  How today's mission is chosen (AFM writes it; see MokoMissionInvention.swift):
 //    • Real situation: the user's upcoming custom quest (the mission is a stepping stone toward it,
