@@ -708,7 +708,12 @@ struct OverviewScaffold<MissionCard: View, Footer: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             miniCardHeader(title: "Insights", symbol: "scope")
 
-            MokoRadarChart(scores: data.insights)
+            // The Insights screen's own radar, shrunk and without labels, so both match.
+            InsightsAxisRadar(courage: data.insights.courage,
+                              warmth: data.insights.warmth,
+                              clarity: data.insights.clarity,
+                              presence: data.insights.presence,
+                              showsLabels: false)
                 .frame(maxWidth: .infinity)
                 .frame(height: 104)
                 .padding(.top, 8)
@@ -1715,20 +1720,24 @@ private struct InsightsPreviewScreen: View {
 /// Scores are 0–100 and are clamped, so the shape never leaves the outer ring.
 /// The four names sit outside the chart at the end of their axis, and the radius
 /// is worked out from the available size so nothing is clipped on any device.
-private struct InsightsAxisRadar: View {
+struct InsightsAxisRadar: View {
     let courage: Double
     let warmth: Double
     let clarity: Double
     let presence: Double
+    /// Off for the small Overview card: no names, scores or ring numbers, so the chart fills the space.
+    var showsLabels = true
     
     @Environment(\.colorScheme) private var colorScheme
     
     private var isDarkMode: Bool { colorScheme == .dark }
 
-    private let levels: [Double] = [25, 50, 75, 100]
-    private let sideLabelWidth: CGFloat = 66
-    private let endLabelHeight: CGFloat = 44
-    private let labelGap: CGFloat = 8
+    // Rings every 20 so nearby scores (72 vs 80) land visibly apart instead of all hugging 75.
+    private let levels: [Double] = [20, 40, 60, 80, 100]
+    private var sideLabelWidth: CGFloat { showsLabels ? 66 : 0 }
+    private var endLabelHeight: CGFloat { showsLabels ? 44 : 0 }
+    private var labelGap: CGFloat { showsLabels ? 8 : 4 }
+    private var dotSize: CGFloat { showsLabels ? 8 : 5 }
 
     private var grid: Color {
         isDarkMode ? MokoColor.tangerineEdge.opacity(0.2) : MokoColor.tangerine.opacity(0.25)
@@ -1750,11 +1759,11 @@ private struct InsightsAxisRadar: View {
     var body: some View {
         GeometryReader { geo in
             let center = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
-            let radius = max(30, min(geo.size.width / 2 - sideLabelWidth - labelGap,
+            let radius = max(showsLabels ? 30 : 10, min(geo.size.width / 2 - sideLabelWidth - labelGap,
                                      geo.size.height / 2 - endLabelHeight - labelGap))
 
             ZStack {
-                // Rings: 25 / 50 / 75 dashed, 100 solid
+                // Rings: 20 / 40 / 60 / 80 dashed, 100 solid
                 ForEach(levels, id: \.self) { level in
                     InsightsRadarShape(fractions: Array(repeating: level / 100, count: 4))
                         .stroke(grid, style: StrokeStyle(lineWidth: 1,
@@ -1773,11 +1782,12 @@ private struct InsightsAxisRadar: View {
                 .stroke(grid, lineWidth: 1)
 
                 // Level numbers beside the upper half of the vertical axis
-                ForEach(levels, id: \.self) { level in
+                ForEach(showsLabels ? levels : [], id: \.self) { level in
                     Text("\(Int(level))")
                         .font(.system(size: 9, weight: .medium))
                         .foregroundStyle(MokoColor.nightMuted.opacity(0.75))
-                        .position(x: center.x + 12, y: center.y - radius * level / 100 + 7)
+                        // Centred on its ring's height, so each number marks exactly where that value sits.
+                        .position(x: center.x + 12, y: center.y - radius * level / 100)
                 }
 
                 // Value polygon
@@ -1795,23 +1805,25 @@ private struct InsightsAxisRadar: View {
                 ForEach(0..<4, id: \.self) { index in
                     Circle()
                         .fill(strokeColor)
-                        .frame(width: 8, height: 8)
+                        .frame(width: dotSize, height: dotSize)
                         .position(dot(index, center, radius))
                 }
 
-                // Names + scores outside the chart, at the end of each axis
-                endLabel("Courage", courage)
-                    .position(x: center.x,
-                              y: center.y - radius - labelGap - endLabelHeight / 2)
-                endLabel("Clarity", clarity)
-                    .position(x: center.x,
-                              y: center.y + radius + labelGap + endLabelHeight / 2)
-                sideLabel("Presence", presence, alignment: .trailing)
-                    .position(x: center.x - radius - labelGap - sideLabelWidth / 2,
-                              y: center.y)
-                sideLabel("Warmth", warmth, alignment: .leading)
-                    .position(x: center.x + radius + labelGap + sideLabelWidth / 2,
-                              y: center.y)
+                if showsLabels {
+                    // Names + scores outside the chart, at the end of each axis
+                    endLabel("Courage", courage)
+                        .position(x: center.x,
+                                  y: center.y - radius - labelGap - endLabelHeight / 2)
+                    endLabel("Clarity", clarity)
+                        .position(x: center.x,
+                                  y: center.y + radius + labelGap + endLabelHeight / 2)
+                    sideLabel("Presence", presence, alignment: .trailing)
+                        .position(x: center.x - radius - labelGap - sideLabelWidth / 2,
+                                  y: center.y)
+                    sideLabel("Warmth", warmth, alignment: .leading)
+                        .position(x: center.x + radius + labelGap + sideLabelWidth / 2,
+                                  y: center.y)
+                }
             }
         }
         // Smooth, subtle polygon update when the range (Day / Week / Month / Year) changes.

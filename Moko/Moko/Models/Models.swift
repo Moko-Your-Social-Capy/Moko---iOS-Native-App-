@@ -660,7 +660,8 @@ final class OnboardingState: Identifiable {
 
 
 struct OverviewData {
-    /// Today's average scores (all zero if there is no debrief today).
+    /// Same scores the Insights screen opens on: today's average, or the all-time
+    /// average when there is no debrief today (all zero only before any debrief).
     let insights: InsightsScores
     /// Minutes spent on calm down exercises today
     let calmDownMinutes: Int
@@ -672,7 +673,7 @@ struct OverviewData {
          now: Date = .now,
          calendar: Calendar = .current) {
         let todaysInsights = records.filter { calendar.isDate($0.date, inSameDayAs: now) }
-        insights = InsightsScores(records: todaysInsights)
+        insights = InsightsScores(records: todaysInsights.isEmpty ? records : todaysInsights)
 
         let todaysCalmDowns = calmDowns.filter { calendar.isDate($0.date, inSameDayAs: now) }
         let todaysSeconds = todaysCalmDowns.reduce(0) { $0 + $1.exerciseTime }
