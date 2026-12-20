@@ -1038,7 +1038,7 @@ struct OnboardingScreeningResultView: View {
         ScrollView {
             VStack(spacing: 20) {
              
-                Text("Your strengths and areas to grow")
+                Text("Your snapshot")
                     .font(MokoFont.headlineLG)
                     .foregroundStyle(MokoColor.night)
                     .multilineTextAlignment(.center)
@@ -2458,14 +2458,16 @@ struct SwipeQuestionCard: View {
     private var answerButtons: some View {
         HStack(spacing: 12) {
             Button(action: onNo) {
-                Text("THAT'S NOT ME")
+                // The symbol says yes or no at a glance, even before reading the words.
+                Label("THAT'S NOT ME", systemImage: "xmark")
                     .font(.system(size: 12, weight: .heavy))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                     .foregroundStyle(MokoColor.night)
                     .frame(maxWidth: .infinity)
                     .frame(height: 52)
-                    .background(MokoColor.sky, in: Capsule())
+                    // White for "not me", dark for "me": both stand out on every bright card colour.
+                    .background(MokoColor.surface, in: Capsule())
                     .overlay {
                         Capsule().strokeBorder(MokoColor.night, lineWidth: 1.5)
                     }
@@ -2475,14 +2477,15 @@ struct SwipeQuestionCard: View {
             .accessibilityLabel("That's not me")
 
             Button(action: onYes) {
-                Text("THAT'S ME")
+                // The symbol says yes or no at a glance, even before reading the words.
+                Label("THAT'S ME", systemImage: "checkmark")
                     .font(.system(size: 12, weight: .heavy))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                    .foregroundStyle(MokoColor.night)
+                    .foregroundStyle(MokoColor.surface)
                     .frame(maxWidth: .infinity)
                     .frame(height: 52)
-                    .background(MokoColor.sunshine, in: Capsule())
+                    .background(MokoColor.night, in: Capsule())
                     .overlay {
                         Capsule().strokeBorder(MokoColor.night, lineWidth: 1.5)
                     }
@@ -2772,7 +2775,10 @@ enum OnboardingReflectionError: Error, LocalizedError, Equatable {
 enum OnboardingReflectionService {
     /// Total number of onboarding reflection questions.
     static let questionCount = 8
-    static let currentVersion = 4
+    // Bumped from 4 so saved two-per-side summaries rebuild with three per side.
+    static let currentVersion = 5
+    /// How many strengths and how many areas to grow the summary shows.
+    static let itemsPerSide = 3
 
     /// Storage key in UserDefaults. Survives app launches without requiring database migration.
     private static let storageKey = "moko.onboarding.reflectionResult"
@@ -2865,7 +2871,7 @@ enum OnboardingReflectionService {
         }
 
         // Preferred picks first, then the other side as a backup. This keeps the
-        // summary balanced (always two strengths and two growth areas) even when
+        // summary balanced (always three strengths and three growth areas) even when
         // someone answers all Yes or all No.
         let strengthOrder = candidates.filter { !$0.isStruggle }.sorted(by: byScoreDescending)
             + candidates.filter(\.isStruggle).sorted(by: byScoreDescending)
@@ -2875,14 +2881,14 @@ enum OnboardingReflectionService {
         // Take two different categories for each side, never repeating one.
         var usedIDs: Set<String> = []
         var strengthIDs: [String] = []
-        for candidate in strengthOrder where strengthIDs.count < 2 {
+        for candidate in strengthOrder where strengthIDs.count < itemsPerSide {
             guard !usedIDs.contains(candidate.strengthID) else { continue }
             usedIDs.insert(candidate.strengthID)
             strengthIDs.append(candidate.strengthID)
         }
 
         var developmentIDs: [String] = []
-        for candidate in growthOrder where developmentIDs.count < 2 {
+        for candidate in growthOrder where developmentIDs.count < itemsPerSide {
             guard !usedIDs.contains(candidate.growthID) else { continue }
             usedIDs.insert(candidate.growthID)
             developmentIDs.append(candidate.growthID)
@@ -2919,10 +2925,10 @@ enum OnboardingReflectionService {
             logger.error("Saved onboarding reflection results could not be decoded.")
             return nil
         }
-        // Rebuild an old or empty summary so each section always has two cards.
+        // Rebuild an old or empty summary so each section always has `itemsPerSide` cards.
         let needsMigration = savedResult.version < currentVersion
-            || savedResult.strengthCategoryIDs.count != 2
-            || savedResult.developmentCategoryIDs.count != 2
+            || savedResult.strengthCategoryIDs.count != itemsPerSide
+            || savedResult.developmentCategoryIDs.count != itemsPerSide
         guard needsMigration else { return savedResult }
 
         let answers = savedResult.answers.mapValues { $0 ? OnboardingAnswer.yes : .no }

@@ -306,7 +306,7 @@ struct AppRootView: View {
         let baselineScores = OnboardingScoring.scores(from: results)
         modelContext.insert(baselineScores.makeInsightsModel(date: .now))
 
-        // This saves a balanced two-strength, two-growth reflection summary.
+        // This saves a balanced three-strength, three-growth reflection summary.
         _ = try? OnboardingReflectionService.generateAndSave(from: results)
 
         if let state = onboardingStates.first {

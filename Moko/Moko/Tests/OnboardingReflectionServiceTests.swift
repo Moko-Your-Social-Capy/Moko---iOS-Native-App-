@@ -43,8 +43,8 @@ struct OnboardingReflectionServiceTests {
             fatalError("testBalancedTraitSummary failed to calculate")
         }
 
-        assert(result.strengthCategoryIDs.count == 2, "The summary needs two strengths")
-        assert(result.developmentCategoryIDs.count == 2, "The summary needs two focus areas")
+        assert(result.strengthCategoryIDs.count == OnboardingReflectionService.itemsPerSide, "The summary needs three strengths")
+        assert(result.developmentCategoryIDs.count == OnboardingReflectionService.itemsPerSide, "The summary needs three focus areas")
         assert(Set(result.strengthCategoryIDs).isDisjoint(with: result.developmentCategoryIDs), "A trait cannot be both a strength and focus area")
     }
 
@@ -65,8 +65,8 @@ struct OnboardingReflectionServiceTests {
             fatalError("testVersionOneMigration did not load a saved result")
         }
         assert(migrated.version == OnboardingReflectionService.currentVersion, "The old result was not migrated")
-        assert(migrated.strengthCategoryIDs.count == 2, "Migration needs two strengths")
-        assert(migrated.developmentCategoryIDs.count == 2, "Migration needs two focus areas")
+        assert(migrated.strengthCategoryIDs.count == OnboardingReflectionService.itemsPerSide, "Migration needs three strengths")
+        assert(migrated.developmentCategoryIDs.count == OnboardingReflectionService.itemsPerSide, "Migration needs three focus areas")
     }
 
     // 1. All Yes
