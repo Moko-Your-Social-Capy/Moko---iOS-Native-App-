@@ -3263,6 +3263,7 @@ struct Achievement: Identifiable, Hashable {
             52: calmTitles.contains { $0.localizedCaseInsensitiveContains("grounding") },
             53: calmTitles.contains { $0.localizedCaseInsensitiveContains("mirror") },
             54: calmDowns.contains { calm in completed.contains { activityDate($0) >= calm.date && activityDate($0).timeIntervalSince(calm.date) <= 30 * 60 } },
+            // Keep these numbers in step with the badge text in `catalog` (55, 56 and 20).
             55: calmDowns.count >= 25, 56: calmMinutes >= 300,
             57: false, 58: madePersonalBest(), 59: hasWeeklySteadiness(), 60: cameBackUp()
         ]
@@ -3289,7 +3290,7 @@ struct Achievement: Identifiable, Hashable {
             ("Event Day", "Finish a custom quest.", "flag.fill", "flag", .quest, .one),
             ("From the Library", "Complete a scenario from Explore.", "safari", "leaf.fill", .quest, .one),
             ("The Harder One", "Complete a top-difficulty quest.", "stairs", "stairs.fill", .quest, .one),
-            ("Quest Week", "Complete fifty quests in one calendar week.", "circle.grid.2x2.fill", "leaf.fill", .quest, .two),
+            ("Quest Week", "Complete five quests in one calendar week.", "circle.grid.2x2.fill", "leaf.fill", .quest, .two),
             ("Opened Up", "Finish a quest with friends or family.", "circle.circle", "person.2.fill", .quest, .one),
             ("Told a Friend", "Share something honest in a friend quest.", "bubble.left", "bubble.left.fill", .quest, .one),
             ("Joined a Group", "Take part in a group quest.", "person.3", "person.3.fill", .quest, .one),
@@ -3324,8 +3325,8 @@ struct Achievement: Identifiable, Hashable {
             ("Grounded", "Finish a 5-4-3-2-1 session.", "circle.grid.3x3", "circle.grid.3x3.fill", .calm, .one),
             ("Mirror Moment", "Finish a mirror session.", "mirror", "mirror.fill", .calm, .one),
             ("Calm Before", "Finish a calm session within thirty minutes before a quest.", "water.waves", "drop.fill", .calm, .two),
-            ("Ten Calm Sessions", "Finish ten calm sessions.", "water.waves", "drop.fill", .calm, .two),
-            ("Hundred Calm Minutes", "Spend one hundred minutes in calm sessions.", "hourglass", "hourglass.bottomhalf.fill", .calm, .three),
+            ("Twenty-Five Calm Sessions", "Finish twenty-five calm sessions.", "water.waves", "drop.fill", .calm, .two),
+            ("Three Hundred Calm Minutes", "Spend three hundred minutes in calm sessions.", "hourglass", "hourglass.bottomhalf.fill", .calm, .three),
             ("First Insight", "View the first written insight. Written insight tracking is not connected yet.", "lightbulb", "lightbulb.fill", .skill, .one),
             ("Personal Best", "Beat a previous score in any skill.", "arrow.up.right", "arrow.up.right.circle.fill", .skill, .one),
             ("Steady Week", "Keep all four skill scores within one point for seven days.", "equal", "equal.fill", .skill, .two),
