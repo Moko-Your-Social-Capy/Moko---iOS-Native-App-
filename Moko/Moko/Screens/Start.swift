@@ -151,7 +151,7 @@ private struct SplashCanvas: View {
 
             // The name and tagline fade in a moment after the head.
             VStack(spacing: 8) {
-                Text("moko")
+                Text("Moko")
                     .font(MokoFont.headlineLG)
                     .tracking(-1)
                 Text("Small daily steps for shy moments.")
