@@ -59,7 +59,7 @@ enum RelaxSession: String, CaseIterable, Identifiable {
     /// Small symbol shown in the round icon badge on each tile.
     var symbol: String {
         switch self {
-        case .boxBreathing: return "wind"
+        case .boxBreathing: return "square.dashed"
         case .grounding:    return "hand.raised"
         case .imagery:      return "cloud.sun"
         case .mirror:       return "face.smiling"
@@ -101,7 +101,7 @@ enum RelaxSession: String, CaseIterable, Identifiable {
     }
 }
 
-/// Which bottom sheet is open. `Identifiable` lets us use `.sheet(item:)`.
+/// Which full-screen page is open. `Identifiable` lets us use `.fullScreenCover(item:)`.
 private enum ActiveRelaxSheet: Identifiable {
     case breathing
     case session(RelaxSession)
@@ -110,27 +110,6 @@ private enum ActiveRelaxSheet: Identifiable {
         switch self {
         case .breathing: return "breathing"
         case .session(let session): return "session-\(session.id)"
-        }
-    }
-}
-
-/// One choice on the Relax home grid. The timer stands beside the guided sessions.
-private enum RelaxTile: Identifiable, CaseIterable {
-    case breathing
-    case session(RelaxSession)
-
-    // The order the cards appear in: Breathing, Grounding, Mirror, Imagery.
-    static let allCases: [RelaxTile] = [
-        .breathing,
-        .session(.grounding),
-        .session(.mirror),
-        .session(.imagery)
-    ]
-
-    var id: String {
-        switch self {
-        case .breathing: return "breathing"
-        case .session(let session): return session.id
         }
     }
 }
@@ -197,13 +176,15 @@ struct RelaxScreen: View {
                     if isLoading {
                         skeletonContent
                     } else {
-                        // The featured box-breathing card, then the four choices.
-                        boxBreathingHero
+                        // The featured breathing timer card, then the four guided sessions.
+                        breathingHero
+                            .mokoScrollEffect()
                             .padding(.horizontal, MokoLayout.Space.page)
 
                         LazyVGrid(columns: gridColumns, spacing: MokoLayout.Space.gapCard) {
-                            ForEach(RelaxTile.allCases) { tile in
-                                tileCard(tile)
+                            ForEach(RelaxSession.allCases) { session in
+                                tileCard(session)
+                                    .mokoScrollEffect()
                             }
                         }
                         .padding(.horizontal, MokoLayout.Space.page)
@@ -218,15 +199,12 @@ struct RelaxScreen: View {
             // Same header style as the Overview, Quests and Quest Library tabs.
             .navigationTitle("Relax")
             .toolbar(.hidden, for: .navigationBar)
-            // Opens whenever `activeSheet` is set. `onDismiss` runs after it has fully closed.
-            .sheet(item: $activeSheet, onDismiss: pushPendingScreen) { sheet in
-                Group {
-                    switch sheet {
-                    case .breathing:
-                        breathingSheet
-                            // Breathing sheet is compact – just the timer picker + steps.
-                            .presentationDetents([.fraction(0.52)])
-                    case .session(let session):
+            // Opens a full-screen page whenever `activeSheet` is set. `onDismiss` runs after it has fully closed.
+            .fullScreenCover(item: $activeSheet, onDismiss: pushPendingScreen) { sheet in
+                switch sheet {
+                case .breathing:
+                    breathingSheet
+                case .session(let session):
                         RelaxSessionSheet(
                             session: session,
                             boxBreathingCycles: $boxBreathingCycles,
@@ -235,12 +213,7 @@ struct RelaxScreen: View {
                                 activeSheet = nil
                             }
                         )
-                        // Session sheets have a large banner image, so they need more room.
-                        .presentationDetents([.fraction(0.80)])
-                    }
                 }
-                .presentationDragIndicator(.visible)
-                .presentationCornerRadius(28)
             }
             // Tells the stack which screen to build for each `RelaxRoute`.
             .navigationDestination(for: RelaxRoute.self) { route in
@@ -446,10 +419,10 @@ struct RelaxScreen: View {
         .accessibilityHidden(true)
     }
 
-    // MARK: - Featured box breathing card
+    // MARK: - Featured breathing card
 
     /// The big dark card at the top: icon, breathing rings, title and a Start button.
-    private var boxBreathingHero: some View {
+    private var breathingHero: some View {
         VStack(spacing: 0) {
             HStack {
                 iconBadge(symbol: "wind",
@@ -473,19 +446,19 @@ struct RelaxScreen: View {
             .padding(.top, 4)
             .accessibilityHidden(true)
 
-            Text("Box breathing")
+            Text("Breathing")
                 .mokoText(MokoFont.Typeface.title2)
                 .foregroundStyle(MokoColor.surface)
                 .padding(.top, 14)
 
-            Text("4 · 4 · 4 · 4")
+            Text("1–60 min timer")
                 .mokoText(MokoFont.Typeface.caption)
                 .foregroundStyle(MokoColor.surface.opacity(0.72))
                 .padding(.top, 4)
 
-            // Opens the info sheet where the number of cycles is picked.
+            // Opens the breathing page where the minutes are picked.
             Button {
-                activeSheet = .session(.boxBreathing)
+                activeSheet = .breathing
             } label: {
                 Text("Start")
                     .mokoText(MokoFont.Typeface.button)
@@ -513,25 +486,23 @@ struct RelaxScreen: View {
     // MARK: - Choice tiles
 
     /// One square tile: round symbol badge, title and a short hint.
-    private func tileCard(_ tile: RelaxTile) -> some View {
-        let info = tileInfo(tile)
-
-        return Button {
-            activeSheet = info.sheet
+    private func tileCard(_ session: RelaxSession) -> some View {
+        Button {
+            activeSheet = .session(session)
         } label: {
             VStack(alignment: .leading, spacing: 0) {
-                iconBadge(symbol: info.symbol,
+                iconBadge(symbol: session.symbol,
                           tint: ink,
                           ring: ink.opacity(0.22))
 
                 Spacer(minLength: 20)
 
-                Text(info.title)
+                Text(session.title)
                     .mokoText(MokoFont.Typeface.cardTitle)
                     .foregroundStyle(ink)
                     .fixedSize(horizontal: false, vertical: true)
 
-                Text(info.hint)
+                Text(session.quickHint)
                     .mokoText(MokoFont.Typeface.caption)
                     .foregroundStyle(bodyText)
                     .padding(.top, 3)
@@ -539,29 +510,11 @@ struct RelaxScreen: View {
             }
             .padding(18)
             .frame(maxWidth: .infinity, minHeight: 168, alignment: .topLeading)
-            .background(info.tint, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .background(sessionTileTint(session), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         }
         .buttonStyle(MokoPressStyle())
-        .accessibilityLabel("\(info.title), \(info.hint)")
-    }
-
-    /// The text, colour and sheet for one tile.
-    private func tileInfo(_ tile: RelaxTile) -> (title: String, hint: String, symbol: String, tint: Color, sheet: ActiveRelaxSheet) {
-        switch tile {
-        case .breathing:
-            return ("Breathing",
-                    "1–60 min timer",
-                    "timer",
-                    MokoColor.tangerine.opacity(0.13),
-                    .breathing)
-        case .session(let session):
-            return (session.title,
-                    session.quickHint,
-                    session.symbol,
-                    sessionTileTint(session),
-                    .session(session))
-        }
+        .accessibilityLabel("\(session.title), \(session.quickHint)")
     }
 
     /// A pale theme colour per session, so each tile has its own gentle identity.
@@ -671,6 +624,21 @@ struct RelaxDetailSheet<Extra: View>: View {
         // Not a ScrollView — the content fits the compact sheet, so we fill it evenly.
         VStack(spacing: 0) {
 
+            // Full-screen pages cannot be swiped away, so this cross closes it.
+            HStack {
+                Spacer()
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(MokoColor.night)
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Close")
+            }
+            .padding(.horizontal, MokoLayout.Space.page)
+
             // ── Title + subtitle ─────────────────────────────────────────────
             VStack(spacing: 6) {
                 Text(title)
@@ -683,7 +651,7 @@ struct RelaxDetailSheet<Extra: View>: View {
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, MokoLayout.Space.page)
             }
-            .padding(.top, 24)
+            .padding(.top, 8)
 
             Spacer()
 
@@ -4328,7 +4296,7 @@ struct CameraTimerScreen: View {
         }
         // A very soft tap when Moko nudges, so it is felt without being loud.
         .sensoryFeedback(.impact(weight: .light), trigger: voice.nudgeCount)
-        .sheet(isPresented: $isEditingAffirmations) {
+        .fullScreenCover(isPresented: $isEditingAffirmations) {
             MirrorAffirmationsSheet(store: affirmationStore)
         }
     }
@@ -4998,7 +4966,7 @@ struct MirrorTimerScreen: View {
         .onDisappear {
             voice.stop()
         }
-        .sheet(isPresented: $isEditingAffirmations) {
+        .fullScreenCover(isPresented: $isEditingAffirmations) {
             MirrorAffirmationsSheet(store: affirmationStore)
         }
     }
