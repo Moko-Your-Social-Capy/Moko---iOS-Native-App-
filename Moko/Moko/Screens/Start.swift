@@ -360,35 +360,6 @@ struct OnboardingIntroView: View {
 }
 
 
-struct FontDiagnosticView: View {
-    @State private var testMessage = "Waiting for button tap..."
-    var body: some View {
-        VStack(spacing: 20) {
-            Text("SF Pro Rounded Test")
-                .font(.custom("Montserrat", size: 36))
-
-            Text(testMessage)
-            Button("Test Button") {
-                    testMessage = "BUTTON WORKS!"
-                    print("BUTTON PRESSED")
-                }
-
-            Button("Print Fredoka Font Names") {
-                print("🔥 BUTTON ACTION EXECUTED")
-                for family in UIFont.familyNames.sorted() {
-                    print("FAMILY:", family)
-                    print("POSTSCRIPT:", UIFont.fontNames(forFamilyName: family))
-                }
-            }
-        }
-        .padding()
-    }
-}
-
-#Preview{
-    FontDiagnosticView()
-}
-
 // ==========================================================================
 // MARK: - OnboardingAuthView
 // ==========================================================================
@@ -774,18 +745,6 @@ struct OnboardingAuthView: View {
 }
 
 // ==========================================================================
-// MARK: - MokoAuthBackdrop
 // ==========================================================================
 
 
-struct MokoAuthBackdrop: View {
-    var body: some View {
-        MokoColor.surface
-            .ignoresSafeArea()
-            .accessibilityHidden(true)
-    }
-}
-
-#Preview {
-    MokoAuthBackdrop()
-}
