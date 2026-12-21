@@ -18,6 +18,11 @@ enum MokoColor {
     static let tangerine     = Color(hex: 0xFF8A3D)
     static let tangerineEdge = Color(hex: 0xE07226)
 
+    // Medium-dark Insights parameter colours that sit comfortably on white cards.
+    static let insightCourage  = Color(hex: 0xD9651B) // Orange
+    static let insightPresence = Color(hex: 0x2E7D5B) // Green
+    static let insightWarmth   = Color(hex: 0x2B6CB0) // Blue
+    static let insightClarity  = Color(hex: 0x6B46C1) // Purple
 }
 
 enum MokoCardTheme: String, CaseIterable, Sendable {

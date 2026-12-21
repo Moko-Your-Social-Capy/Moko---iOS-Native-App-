@@ -275,12 +275,24 @@ enum QuestStyle {
         MokoColor.sky
     }
 
-    static func categoryColor(for _: QuestCategory) -> Color {
-        return MokoColor.night
+    static func categoryColor(for category: QuestCategory) -> Color {
+        switch category {
+        case .work:    return Color(hex: 0x2B6CB0) // Blue
+        case .dating:  return Color(hex: 0xB83280) // Pink-magenta (not red)
+        case .friends: return Color(hex: 0x2B7A54) // Green
+        case .family:  return Color(hex: 0x0F766E) // Teal
+        case .others:  return Color(hex: 0x6B46C1) // Purple
+        }
     }
 
-    static func categoryTint(for _: QuestCategory) -> Color {
-        MokoColor.skyTint
+    static func categoryTint(for category: QuestCategory) -> Color {
+        switch category {
+        case .work:    return Color(hex: 0xE8F1FA)
+        case .dating:  return Color(hex: 0xF9EBF3)
+        case .friends: return Color(hex: 0xE6F4EC)
+        case .family:  return Color(hex: 0xE6F6F5)
+        case .others:  return Color(hex: 0xF1ECFA)
+        }
     }
 }
 

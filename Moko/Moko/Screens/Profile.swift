@@ -3647,8 +3647,6 @@ private struct BadgeUnlockAnimation: View {
 
 
 struct StreakCalendarView: View {
-    // The day the user tapped.
-    @State private var selectedDate: Date = Date()
     // SwiftData rows — the single source of truth for streak data.
     @Query private var activityRecords: [ActivityRecord]
 
@@ -3659,13 +3657,12 @@ struct StreakCalendarView: View {
     @State private var showingMonthPicker = false
 
     private let calendar = Calendar.current
-    private let columns = Array(repeating: GridItem(.flexible()), count: 7)
 
     var body: some View {
         VStack(spacing: 16) {
             monthHeader
             weekdayHeaders
-            calendarGrid
+            weekRows
         }
         .padding(16)
         .background(
@@ -3674,7 +3671,7 @@ struct StreakCalendarView: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: MokoLayout.Radius.card, style: .continuous)
-                .stroke(MokoColor.skyTint, lineWidth: 1)
+                .stroke(MokoColor.night.opacity(0.08), lineWidth: 1)
         )
         .sheet(isPresented: $showingMonthPicker) {
             monthPickerSheet
@@ -3687,11 +3684,12 @@ struct StreakCalendarView: View {
         HStack {
             Button(action: previousMonth) {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 16, weight: .bold))
                     .frame(width: 36, height: 36)
-                    .foregroundStyle(MokoColor.tangerine)
+                    .foregroundStyle(MokoColor.night)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Previous month")
 
             Spacer()
 
@@ -3706,11 +3704,12 @@ struct StreakCalendarView: View {
 
             Button(action: nextMonth) {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 16, weight: .bold))
                     .frame(width: 36, height: 36)
-                    .foregroundStyle(MokoColor.tangerine)
+                    .foregroundStyle(MokoColor.night)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Next month")
         }
     }
 
@@ -3718,34 +3717,99 @@ struct StreakCalendarView: View {
 
     private var weekdayHeaders: some View {
         HStack(spacing: 0) {
-            ForEach(calendar.shortWeekdaySymbols, id: \.self) { symbol in
-                Text(symbol)
+            ForEach(Array(calendar.shortWeekdaySymbols.enumerated()), id: \.offset) { _, symbol in
+                Text(String(symbol.prefix(2)))
                     .mokoText(MokoFont.Typeface.caption)
-                    .foregroundStyle(MokoColor.nightMuted.opacity(0.75))
+                    .fontWeight(.semibold)
+                    .foregroundStyle(MokoColor.nightMuted)
                     .frame(maxWidth: .infinity)
             }
         }
     }
 
-    // MARK: - Calendar Grid
+    // MARK: - Week Rows with Connected Streak Pills
 
-    private var calendarGrid: some View {
-        LazyVGrid(columns: columns, spacing: 8) {
-            ForEach(Array(daysInMonth().enumerated()), id: \.offset) { _, date in
-                if let date = date {
-                    CalendarDayView(
-                        date: date,
-                        isSelected: calendar.isDate(date, inSameDayAs: selectedDate),
-                        isActive: activeDates.contains(where: { calendar.isDate($0, inSameDayAs: date) }),
-                        isToday: calendar.isDateInToday(date),
-                        isInCurrentMonth: calendar.isDate(date, equalTo: currentMonth, toGranularity: .month)
-                    )
-                    .onTapGesture { selectedDate = date }
-                } else {
-                    Color.clear.frame(height: 40)
+    private var weekRows: some View {
+        let weeks = weeksInMonth()
+
+        return VStack(spacing: 10) {
+            ForEach(Array(weeks.enumerated()), id: \.offset) { _, week in
+                weekRowView(week: week)
+            }
+        }
+    }
+
+    private func weekRowView(week: [Date]) -> some View {
+        let runs = activeRuns(in: week)
+
+        return GeometryReader { geo in
+            let cellWidth = geo.size.width / 7
+
+            ZStack(alignment: .leading) {
+                // Continuous warm capsule behind each run of active days in this week.
+                ForEach(runs, id: \.lowerBound) { run in
+                    let count = CGFloat(run.count)
+                    let width = count * cellWidth - 6
+                    let offsetX = CGFloat(run.lowerBound) * cellWidth + 3
+
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: [MokoColor.tangerine, MokoColor.tangerineEdge],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .frame(width: max(36, width), height: 38)
+                        .offset(x: offsetX)
+                }
+
+                // Day numbers drawn above the streak pills.
+                HStack(spacing: 0) {
+                    ForEach(Array(week.enumerated()), id: \.offset) { _, date in
+                        let inMonth = calendar.isDate(date, equalTo: currentMonth, toGranularity: .month)
+                        let active = inMonth && isActive(date)
+                        let today = calendar.isDateInToday(date)
+
+                        CalendarDayView(
+                            date: date,
+                            isSelected: false,
+                            isActive: active,
+                            isToday: today,
+                            isInCurrentMonth: inMonth
+                        )
+                        .frame(maxWidth: .infinity)
+                    }
                 }
             }
         }
+        .frame(height: 40)
+    }
+
+    /// Finds contiguous column index ranges of active days inside the current month.
+    private func activeRuns(in week: [Date]) -> [Range<Int>] {
+        var runs: [Range<Int>] = []
+        var runStart: Int?
+
+        for (index, date) in week.enumerated() {
+            let inMonth = calendar.isDate(date, equalTo: currentMonth, toGranularity: .month)
+            let active = inMonth && isActive(date)
+
+            if active {
+                if runStart == nil { runStart = index }
+            } else if let start = runStart {
+                runs.append(start..<index)
+                runStart = nil
+            }
+        }
+        if let start = runStart {
+            runs.append(start..<week.count)
+        }
+        return runs
+    }
+
+    private func isActive(_ date: Date) -> Bool {
+        activeDates.contains(where: { calendar.isDate($0, inSameDayAs: date) })
     }
 
     // MARK: - Month Picker Sheet
@@ -3784,20 +3848,27 @@ struct StreakCalendarView: View {
 
     // MARK: - Helper Methods
 
-    private func daysInMonth() -> [Date?] {
+    private func weeksInMonth() -> [[Date]] {
         guard let monthInterval = calendar.dateInterval(of: .month, for: currentMonth),
-              let monthFirstWeek = calendar.dateInterval(of: .weekOfMonth, for: monthInterval.start) else {
+              let firstWeek = calendar.dateInterval(of: .weekOfMonth, for: monthInterval.start) else {
             return []
         }
 
-        var days: [Date?] = []
-        let totalDays = 42 // 6 weeks × 7 days
-        for offset in 0..<totalDays {
-            if let date = calendar.date(byAdding: .day, value: offset, to: monthFirstWeek.start) {
-                days.append(date)
+        var weeks: [[Date]] = []
+        var weekStart = firstWeek.start
+
+        while weekStart < monthInterval.end {
+            var week: [Date] = []
+            for dayOffset in 0..<7 {
+                if let date = calendar.date(byAdding: .day, value: dayOffset, to: weekStart) {
+                    week.append(date)
+                }
             }
+            weeks.append(week)
+            guard let nextWeek = calendar.date(byAdding: .day, value: 7, to: weekStart) else { break }
+            weekStart = nextWeek
         }
-        return days
+        return weeks
     }
 
     private func startOfMonth(for date: Date) -> Date {
@@ -3835,38 +3906,40 @@ struct CalendarDayView: View {
     private let calendar = Calendar.current
 
     var body: some View {
-        VStack(spacing: 4) {
-            Text("\(calendar.component(.day, from: date))")
-                .mokoText(isToday ? MokoFont.Typeface.button : MokoFont.Typeface.body)
-                .foregroundStyle(dayTextColor)
-                .frame(width: 34, height: 34)
-                .background(dayBackground)
-                .clipShape(Circle())
+        Group {
+            if isInCurrentMonth {
+                Text("\(calendar.component(.day, from: date))")
+                    .mokoText(isActive || isToday ? MokoFont.Typeface.button : MokoFont.Typeface.body)
+                    .fontWeight(isActive || isToday ? .bold : .medium)
+                    .foregroundStyle(dayTextColor)
+                    .frame(width: 34, height: 34)
+                    .background(dayBackground)
+            } else {
+                Color.clear
+                    .frame(width: 34, height: 34)
+            }
         }
-        .frame(height: 42)
-        .opacity(isInCurrentMonth ? 1 : 0.25)
+        .frame(height: 38)
         .accessibilityLabel(accessibilityLabel)
     }
 
     private var dayTextColor: Color {
-        if isSelected { return MokoColor.night }
-        if isToday { return MokoColor.tangerine }
-        if isActive { return MokoColor.night }
-        return MokoColor.nightMuted.opacity(0.75)
+        if isActive { return MokoColor.surface }
+        if isToday { return MokoColor.tangerineEdge }
+        return MokoColor.nightMuted
     }
 
     private var dayBackground: some View {
         Group {
-            if isSelected {
-                Circle().fill(MokoColor.tangerine)
-            } else if isToday {
+            if isToday && !isActive {
                 Circle()
                     .stroke(MokoColor.tangerine, lineWidth: 2)
-                    .background(Circle().fill(MokoColor.surface))
-            } else if isActive {
-                Circle().fill(MokoColor.tangerine.opacity(0.18))
+                    .background(Circle().fill(MokoColor.tangerine.opacity(0.12)))
+            } else if isToday && isActive {
+                Circle()
+                    .stroke(MokoColor.surface.opacity(0.85), lineWidth: 2)
             } else {
-                Circle().fill(Color.clear)
+                Color.clear
             }
         }
     }
@@ -3893,7 +3966,7 @@ struct StreakDetailView: View {
     // SwiftData rows — the single source of truth for streak data.
     @Query private var activityRecords: [ActivityRecord]
 
-    private let milestones = [7, 14, 21, 30, 60, 90, 180, 365]
+    private let allMilestones = [7, 14, 30, 60, 90, 180, 365]
     // Closes this page; it always opens as a full-screen page.
     @Environment(\.dismiss) private var dismiss
 
@@ -3904,17 +3977,31 @@ struct StreakDetailView: View {
 
     private var currentStreak: Int { stats.currentStreak }
 
+    /// Shows 4 goal checkpoints: one completed milestone (when available) plus upcoming goals.
+    private var goalMilestones: [Int] {
+        if let firstUpcomingIndex = allMilestones.firstIndex(where: { $0 > currentStreak }) {
+            let start = max(0, firstUpcomingIndex - 1)
+            let end = min(allMilestones.count, start + 4)
+            return Array(allMilestones[start..<end])
+        }
+        return Array(allMilestones.suffix(4))
+    }
+
+    private var targetGoal: Int {
+        goalMilestones.last ?? 30
+    }
+
     var body: some View {
         ScrollView {
-            VStack(spacing: 20) {
-                streakCountSection
-                milestonesSection
+            VStack(alignment: .leading, spacing: 24) {
+                streakHeroSection
                 calendarSection
+                streakGoalSection
             }
             .padding(.horizontal, MokoLayout.Space.page)
-            .padding(.vertical, 20)
+            .padding(.vertical, 16)
         }
-        .background(MokoBackdrop())
+        .background(MokoColor.skyTint.ignoresSafeArea())
         .navigationTitle("Streak")
         .navigationBarTitleDisplayMode(.inline)
         // Full-screen pages cannot be swiped away, so give them a close cross.
@@ -3925,120 +4012,138 @@ struct StreakDetailView: View {
         }
     }
 
-    // MARK: - 1) Streak count
+    // MARK: - 1) Current Streak Hero
 
-    private var streakCountSection: some View {
-        VStack(spacing: 10) {
-            // Flame uses centralized Lottie asset (loops appropriately, respects Reduce Motion).
+    private var streakHeroSection: some View {
+        HStack(alignment: .center, spacing: 16) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(currentStreak)")
+                    .font(.system(size: 56, weight: .bold, design: .rounded))
+                    .foregroundStyle(MokoColor.tangerineEdge)
+                    .monospacedDigit()
+
+                Text(currentStreak == 1 ? "day streak!" : "day streak!")
+                    .mokoText(MokoFont.Typeface.title2)
+                    .foregroundStyle(MokoColor.night)
+
+                if currentStreak == 0 {
+                    Text("Complete a quest today to begin.")
+                        .mokoText(MokoFont.Typeface.caption)
+                        .foregroundStyle(MokoColor.nightMuted)
+                        .padding(.top, 2)
+                }
+            }
+
+            Spacer(minLength: 8)
+
+            // Flame uses centralized Lottie asset (respects Reduce Motion).
             MokoLottieView(animation: .streakFlame)
-                .frame(width: 72, height: 72)
+                .frame(width: 96, height: 96)
                 .accessibilityHidden(true)
-
-            Text("\(currentStreak)")
-                .font(.system(size: 56, weight: .bold, design: .rounded))
-                .foregroundStyle(MokoColor.night)
-                .monospacedDigit()
-
-            Text(currentStreak == 1 ? "day streak" : "days streak")
-                .mokoText(MokoFont.Typeface.body)
-                .foregroundStyle(MokoColor.nightMuted)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 24)
-        .mokoCard(fill: MokoColor.surface)
+        .padding(.vertical, 8)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(currentStreak) day streak")
     }
 
-    // MARK: - 2) Streak milestones
-
-    private var milestonesSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Milestones")
-                .mokoText(MokoFont.Typeface.cardTitle)
-                .foregroundStyle(MokoColor.night)
-
-            VStack(spacing: 10) {
-                ForEach(milestones, id: \.self) { milestone in
-                    milestoneRow(milestone: milestone)
-                }
-            }
-        }
-        .padding(16)
-        .mokoCard(fill: MokoColor.surface)
-    }
-
-    private func milestoneRow(milestone: Int) -> some View {
-        let isCompleted = currentStreak >= milestone
-        let nextMilestone = milestones.first(where: { $0 > currentStreak })
-        let isCurrent = nextMilestone == milestone
-
-        return HStack(spacing: 12) {
-            ZStack {
-                Circle()
-                    .fill(isCompleted ? MokoColor.tangerine : MokoColor.skyTint)
-                    .frame(width: 28, height: 28)
-                if isCompleted {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(MokoColor.night)
-                } else {
-                    Circle()
-                        .stroke(isCurrent ? MokoColor.tangerine : MokoColor.skyTint, lineWidth: 2)
-                        .frame(width: 28, height: 28)
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(milestone) days")
-                    .mokoText(MokoFont.Typeface.body)
-                    .foregroundStyle(isCompleted || isCurrent ? MokoColor.night : MokoColor.nightMuted.opacity(0.75))
-                Text(statusText(for: milestone, isCompleted: isCompleted, isCurrent: isCurrent))
-                    .mokoText(MokoFont.Typeface.caption)
-                    .foregroundStyle(isCurrent ? MokoColor.tangerine : MokoColor.nightMuted)
-            }
-
-            Spacer()
-
-            // Simple height marker so milestones read as "heights".
-            RoundedRectangle(cornerRadius: 3, style: .continuous)
-                .fill(isCompleted ? MokoColor.tangerine : (isCurrent ? MokoColor.sunshine : MokoColor.skyTint))
-                .frame(width: 6, height: milestoneHeight(for: milestone))
-        }
-        .padding(.vertical, 4)
-        .accessibilityElement(children: .combine)
-    }
-
-    private func statusText(for milestone: Int, isCompleted: Bool, isCurrent: Bool) -> String {
-        if isCompleted { return "Completed" }
-        if isCurrent { return "\(max(0, milestone - currentStreak)) days to go" }
-        return "Upcoming"
-    }
-
-    private func milestoneHeight(for milestone: Int) -> CGFloat {
-        switch milestone {
-        case 7: return 14
-        case 14: return 18
-        case 21: return 22
-        case 30: return 26
-        case 60: return 30
-        case 90: return 34
-        case 180: return 38
-        default: return 42
-        }
-    }
-
-    // MARK: - 3) Calendar
+    // MARK: - 2) Streak Calendar
 
     private var calendarSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Calendar")
-                .mokoText(MokoFont.Typeface.cardTitle)
+            Text("Streak Calendar")
+                .mokoText(MokoFont.Typeface.title2)
                 .foregroundStyle(MokoColor.night)
 
-            // Monthly calendar with completed days, today, missed/active distinction, and month navigation.
             StreakCalendarView()
         }
+    }
+
+    // MARK: - 3) Streak Goal
+
+    private var streakGoalSection: some View {
+        let milestones = goalMilestones
+        let target = max(targetGoal, 1)
+        let progress = min(max(Double(currentStreak) / Double(target), 0), 1)
+
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("Streak Goal")
+                .mokoText(MokoFont.Typeface.title2)
+                .foregroundStyle(MokoColor.night)
+
+            VStack(alignment: .leading, spacing: 16) {
+                // Horizontal progress track with milestone badges.
+                ZStack(alignment: .leading) {
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule()
+                                .fill(MokoColor.skyTint)
+                                .frame(height: 12)
+
+                            Capsule()
+                                .fill(
+                                    LinearGradient(
+                                        colors: [MokoColor.tangerine, MokoColor.tangerineEdge],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                                .frame(width: max(0, geo.size.width * progress), height: 12)
+                        }
+                        .frame(maxHeight: .infinity, alignment: .center)
+                    }
+                    .frame(height: 40)
+
+                    HStack {
+                        ForEach(Array(milestones.enumerated()), id: \.element) { index, milestone in
+                            if index > 0 { Spacer() }
+                            goalBadge(milestone: milestone, isCompleted: currentStreak >= milestone)
+                        }
+                    }
+                }
+
+                Text("\(currentStreak) / \(targetGoal) DAYS")
+                    .mokoText(MokoFont.Typeface.caption)
+                    .fontWeight(.bold)
+                    .foregroundStyle(MokoColor.nightMuted)
+                    .monospacedDigit()
+            }
+            .padding(18)
+            .background(
+                RoundedRectangle(cornerRadius: MokoLayout.Radius.card, style: .continuous)
+                    .fill(MokoColor.surface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: MokoLayout.Radius.card, style: .continuous)
+                    .stroke(MokoColor.night.opacity(0.08), lineWidth: 1)
+            )
+        }
+    }
+
+    private func goalBadge(milestone: Int, isCompleted: Bool) -> some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(isCompleted ? MokoColor.tangerine : MokoColor.surface)
+                .frame(width: 40, height: 38)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(
+                            isCompleted ? MokoColor.tangerineEdge : MokoColor.tangerine.opacity(0.65),
+                            lineWidth: 2
+                        )
+                )
+
+            if isCompleted {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(MokoColor.surface)
+            } else {
+                Text("\(milestone)")
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .foregroundStyle(MokoColor.night)
+                    .monospacedDigit()
+            }
+        }
+        .accessibilityLabel("\(milestone) day goal, \(isCompleted ? "completed" : "upcoming")")
     }
 }
 
