@@ -1017,6 +1017,8 @@ struct OnboardingScreeningResultView: View {
     // The parent hands over the finished summary, so this screen never depends
     // on ViewState arriving in the same frame as the navigation push.
     private let providedResult: OnboardingReflectionResult?
+    // Tracks which strength / growth cards are expanded to show their detail text.
+    @State private var expandedIDs: Set<String> = []
 
     init(
         answers: [Int: OnboardingAnswer],
@@ -1105,20 +1107,59 @@ struct OnboardingScreeningResultView: View {
                 ForEach(identifiers, id: \.self) { identifier in
                     // Unknown ids still show a readable row instead of a blank gap.
                     let item = ReflectionItem.item(for: identifier)
-                    HStack(spacing: 12) {
-                        Image(systemName: item?.icon ?? "sparkles")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(MokoColor.night)
-                            .frame(width: 38, height: 38)
-                            .background(tint, in: Circle())
+                    let titleText = item?.title ?? identifier.replacingOccurrences(of: "_", with: " ").capitalized
+                    let detailText = item?.detail.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                    let isExpanded = expandedIDs.contains(identifier)
 
-                        Text(item?.title ?? identifier.replacingOccurrences(of: "_", with: " ").capitalized)
-                            .font(MokoFont.bodyMD)
-                            .foregroundStyle(MokoColor.night)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Button {
+                            guard !detailText.isEmpty else { return }
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                                if isExpanded {
+                                    expandedIDs.remove(identifier)
+                                } else {
+                                    expandedIDs.insert(identifier)
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: item?.icon ?? "sparkles")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(MokoColor.night)
+                                    .frame(width: 38, height: 38)
+                                    .background(tint, in: Circle())
 
-                        Spacer(minLength: 0)
+                                Text(titleText)
+                                    .font(MokoFont.bodyMD)
+                                    .foregroundStyle(MokoColor.night)
+                                    .multilineTextAlignment(.leading)
+
+                                Spacer(minLength: 8)
+
+                                if !detailText.isEmpty {
+                                    Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(MokoColor.nightMuted)
+                                        .accessibilityHidden(true)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(titleText)
+                        .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
+                        .accessibilityHint(detailText.isEmpty ? "" : (isExpanded ? "Hides details" : "Shows details"))
+
+                        if isExpanded && !detailText.isEmpty {
+                            Text(detailText)
+                                .font(MokoFont.bodyMD)
+                                .foregroundStyle(MokoColor.nightMuted)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .transition(.opacity.combined(with: .move(edge: .top)))
+                        }
                     }
                     .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .background(MokoColor.skyTint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
             }
