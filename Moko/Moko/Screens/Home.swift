@@ -252,8 +252,6 @@ struct Overview: View {
                     } label: {
                         HStack(spacing: 10) {
                             Text("Start today's quest")
-                            Image(systemName: "arrow.right")
-                                .font(.system(size: 16, weight: .bold))
                         }
                         .mokoText(MokoFont.Typeface.button)
                         .foregroundStyle(MokoColor.night)
@@ -427,6 +425,8 @@ struct OverviewScaffold<MissionCard: View, Footer: View>: View {
     @State private var openInsights: Bool = false       // set by the sheet's Continue button
     @State private var showInsights: Bool = false       // pushes InsightsView
     @State private var showProfile: Bool = false        // profile sheet
+    // Opens the Streak Calendar & Goal full-screen view when tapping the streak pill.
+    @State private var showStreakDetail: Bool = false
     // This opens the custom quest form from the Overview header.
     @State private var showNewQuest = false
     // Keeps the full saved-quest list reachable without another tab.
@@ -460,7 +460,7 @@ struct OverviewScaffold<MissionCard: View, Footer: View>: View {
                             missionSection.mokoScrollEffect()
                             secondaryLinks
                             patternsSection.mokoScrollEffect()
-                            calmDownSection.mokoScrollEffect()
+                            progressSection.mokoScrollEffect()
                             quoteSection.mokoScrollEffect()
                         }
                     }
@@ -519,6 +519,12 @@ struct OverviewScaffold<MissionCard: View, Footer: View>: View {
             }
             .fullScreenCover(isPresented: $showQuestList) {
                 QuestsScreen()
+            }
+            // Opens the streak calendar and goal sheet when the top streak pill is tapped.
+            .fullScreenCover(isPresented: $showStreakDetail) {
+                NavigationStack {
+                    StreakDetailView()
+                }
             }
         }
     }
@@ -600,22 +606,27 @@ struct OverviewScaffold<MissionCard: View, Footer: View>: View {
         }
     }
 
-    /// A warm pill that shows the current streak.
+    /// A warm pill that shows the current streak and opens the streak calendar.
     private var streakPill: some View {
-        HStack(spacing: 7) {
-            Image(systemName: "flame.fill")
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(MokoColor.tangerine)
+        Button {
+            showStreakDetail = true
+        } label: {
+            HStack(spacing: 7) {
+                Image(systemName: "flame.fill")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(MokoColor.tangerine)
 
-            Text(streakText)
-                .mokoText(MokoFont.Typeface.caption)
-                .foregroundStyle(MokoColor.night)
+                Text(streakText)
+                    .mokoText(MokoFont.Typeface.caption)
+                    .foregroundStyle(MokoColor.night)
+            }
+            .padding(.horizontal, 16)
+            .frame(height: 42)
+            .background(MokoColor.sunshineTint, in: Capsule())
         }
-        .padding(.horizontal, 16)
-        .frame(height: 42)
-        .background(MokoColor.sunshineTint, in: Capsule())
-        .accessibilityElement(children: .combine)
+        .buttonStyle(MokoPressStyle())
         .accessibilityLabel(streakText)
+        .accessibilityHint("Opens your streak calendar and goal")
     }
 
     private var streakText: String {
@@ -679,7 +690,7 @@ struct OverviewScaffold<MissionCard: View, Footer: View>: View {
         .accessibilityHint("Opens your quest list")
     }
 
-    // MARK: - Patterns (Insights + Progress)
+    // MARK: - Patterns (Insights + Calm down)
 
     private var patternsSection: some View {
         HStack(alignment: .top, spacing: MokoLayout.Space.gapCard) {
@@ -691,13 +702,13 @@ struct OverviewScaffold<MissionCard: View, Footer: View>: View {
             .buttonStyle(.plain)
             .accessibilityHint("Explains your radar chart")
 
-            Button {
-                showProfile = true
+            NavigationLink {
+                SummaryView()
             } label: {
-                progressMiniCard
+                calmDownMiniCard
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Opens your profile progress")
+            .accessibilityHint("Opens your calm-down summary")
         }
         // Lets both cards stretch to the taller one, so they line up.
         .fixedSize(horizontal: false, vertical: true)
@@ -724,39 +735,54 @@ struct OverviewScaffold<MissionCard: View, Footer: View>: View {
         .mokoCard(fill: MokoColor.surface, radius: 24)
     }
 
-    /// Big XP number, quest count and a small seven-day activity line.
-    private var progressMiniCard: some View {
+    /// A compact calm-down card showing a bar graph of breathing exercises done.
+    private var calmDownMiniCard: some View {
         VStack(alignment: .leading, spacing: 0) {
-            miniCardHeader(title: "Progress", symbol: "waveform.path.ecg")
+            miniCardHeader(title: "Calm down", symbol: "wind")
 
             Spacer(minLength: 10)
 
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text("\(xp)")
+                Text("\(data.calmDownMinutes)")
                     .mokoText(MokoFont.Typeface.journeyValue)
                     .foregroundStyle(MokoColor.night)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
 
-                Text("XP")
+                Text("min today")
                     .mokoText(MokoFont.Typeface.caption)
                     .foregroundStyle(MokoColor.nightMuted)
+                    .lineLimit(1)
             }
-
-            Text("\(completedQuestCount) quests done")
-                .mokoText(MokoFont.Typeface.caption)
-                .foregroundStyle(MokoColor.nightMuted)
-                .padding(.top, 2)
-                .lineLimit(1)
 
             Spacer(minLength: 8)
 
-            progressSparkline
-                .frame(height: 28)
+            // Small 6-day bar graph showing breathing exercise minutes done.
+            calmDownBarGraph
+                .frame(height: 54)
         }
         .padding(16)
         .frame(maxWidth: .infinity, minHeight: 178, maxHeight: .infinity, alignment: .topLeading)
         .mokoCard(fill: MokoColor.surface, radius: 24)
+    }
+
+    /// Six small bars for recent breathing exercise minutes, oldest on the left.
+    private var calmDownBarGraph: some View {
+        let bars = data.calmDownBars
+        let peak = max(bars.max() ?? 1, 1)
+
+        return HStack(alignment: .bottom, spacing: 6) {
+            ForEach(bars.indices, id: \.self) { index in
+                let value = bars[index]
+                let isToday = index == bars.count - 1
+                Capsule()
+                    .fill(value == 0 ? MokoColor.skyTint : (isToday ? MokoColor.tangerine : MokoColor.sky))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: max(6, 50 * CGFloat(value / peak)))
+            }
+        }
+        .frame(maxHeight: .infinity, alignment: .bottom)
+        .accessibilityHidden(true)
     }
 
     private func miniCardHeader(title: String, symbol: String) -> some View {
@@ -822,76 +848,63 @@ struct OverviewScaffold<MissionCard: View, Footer: View>: View {
         }
     }
 
-    // MARK: - Calm down
+    // MARK: - Progress (horizontal block with XP earned)
 
-    private var calmDownSection: some View {
-        NavigationLink {
-            SummaryView()
+    private var progressSection: some View {
+        Button {
+            showProfile = true
         } label: {
-            HStack(spacing: 14) {
-                Image(systemName: "wind")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(MokoColor.night)
-                    .frame(width: 48, height: 48)
-                    .background(MokoColor.skyTint, in: Circle())
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 12) {
+                    Image(systemName: "waveform.path.ecg")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(MokoColor.night)
+                        .frame(width: 44, height: 44)
+                        .background(MokoColor.skyTint, in: Circle())
 
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        Text("Calm down")
-                            .mokoText(MokoFont.Typeface.cardTitle)
-                            .foregroundStyle(MokoColor.night)
+                    Text("Progress")
+                        .mokoText(MokoFont.Typeface.cardTitle)
+                        .foregroundStyle(MokoColor.night)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
 
-                        if let minutes = lastCalmMinutes {
-                            Text("\(minutes) min")
-                                .mokoText(MokoFont.Typeface.caption)
-                                .foregroundStyle(MokoColor.night)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(MokoColor.skyTint, in: Capsule())
-                        }
-                    }
+                    Text("\(xp) XP earned")
+                        .mokoText(MokoFont.Typeface.caption)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(MokoColor.night)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(MokoColor.skyTint, in: Capsule())
 
-                    Text(calmDownSubtitle)
+                    Spacer(minLength: 4)
+
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(MokoColor.night)
+                        .frame(width: 42, height: 42)
+                        .background(MokoColor.tangerine, in: Circle())
+                }
+
+                HStack(alignment: .bottom, spacing: 16) {
+                    Text(completedQuestCount == 1 ? "1 quest completed" : "\(completedQuestCount) quests completed")
                         .mokoText(MokoFont.Typeface.caption)
                         .foregroundStyle(MokoColor.nightMuted)
                         .lineLimit(1)
+
+                    Spacer(minLength: 8)
+
+                    progressSparkline
+                        .frame(width: 112, height: 28)
                 }
-
-                Spacer(minLength: 0)
-
-                Image(systemName: "arrow.up.right")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(MokoColor.night)
-                    .frame(width: 46, height: 46)
-                    .background(MokoColor.tangerine, in: Circle())
             }
-            .padding(16)
+            .padding(18)
             .frame(maxWidth: .infinity, alignment: .leading)
             .mokoCard(fill: MokoColor.surface, radius: 26)
         }
         .buttonStyle(MokoPressStyle())
-        .accessibilityHint("Opens your calm-down summary")
-    }
-
-    private var lastCalmMinutes: Int? {
-        guard let last = calmDowns.max(by: { $0.date < $1.date }) else { return nil }
-        return max(1, Int((last.exerciseTime / 60).rounded()))
-    }
-
-    private var calmDownSubtitle: String {
-        guard let last = calmDowns.max(by: { $0.date < $1.date }) else {
-            return "Try your first breathing session"
-        }
-
-        let calendar = Calendar.current
-        guard let weekStart = calendar.date(byAdding: .day, value: -6,
-                                           to: calendar.startOfDay(for: .now)) else {
-            return last.exerciseTitle
-        }
-
-        let count = calmDowns.filter { $0.date >= weekStart }.count
-        let sessions = count == 1 ? "1 session this week" : "\(count) sessions this week"
-        return "\(last.exerciseTitle) · \(sessions)"
+        .accessibilityHint("Opens your profile progress")
     }
 
     // MARK: - Quote
@@ -1097,10 +1110,10 @@ struct OverviewResumeScreen: View {
         // Only accepted answers count; rejected gibberish never looks like completed coverage.
         let answered = draft.answers.count
         if answered == 0 {
-            return "Your debrief is saved. Slide to answer the first question."
+            return "Your debrief is saved. Tap to answer the first question."
         }
         let label = answered == 1 ? "answer" : "answers"
-        return "\(answered) \(label) saved. Slide to pick up where you left off."
+        return "\(answered) \(label) saved. Tap to pick up where you left off."
     }
 
     var body: some View {
@@ -1116,10 +1129,19 @@ struct OverviewResumeScreen: View {
                     .foregroundStyle(MokoColor.nightMuted)
                     .fixedSize(horizontal: false, vertical: true)
 
-                // The pill opens the unfinished debrief straight away — no second button.
-                MokoSlideControl(label: "Slide to Resume") {
+                // Button matches "Start today's quest" for consistency across Overview states.
+                Button {
                     onSlideResume?()
+                } label: {
+                    Text("Resume today's quest")
+                        .mokoText(MokoFont.Typeface.button)
+                        .foregroundStyle(MokoColor.night)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 60)
+                        .background(MokoColor.tangerine, in: Capsule())
                 }
+                .buttonStyle(MokoPressStyle())
+                .accessibilityHint("Resumes today's unfinished debrief")
                 .padding(.top, MokoLayout.Space.gapSection)
             }
         }
@@ -1400,8 +1422,8 @@ struct InsightsView: View {
         case .steady:   bandTitle = "Grounded & Steady"
         case .growth:   bandTitle = "Growth Focus"
         }
-        // Use score-based color (yellow/red/green logic)
-        let badgeColor = colorForScore(score)
+        // Badge uses the parameter's own medium-dark colour (no yellow).
+        let badgeColor = InsightsParameterColors.color(for: stat.title)
 
         let detail: String
         let supportedBy: String
@@ -1575,25 +1597,25 @@ struct InsightsView: View {
     // MARK: Parameter card
 
     private func parameterCard(_ parameter: InsightsParameter) -> some View {
-        let parameterColor = colorForParameter(parameter.name)
-        let scoreColor = colorForScore(parameter.score)
-        
+        let parameterColor = InsightsParameterColors.color(for: parameter.name)
+
         return VStack(alignment: .leading, spacing: 14) {
             // Header: name + score + band badge
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
-                    // Dark text stays readable; the score colour lives in the badge behind it.
+                    // Parameter title uses its dedicated medium-dark colour.
                     Text(parameter.name)
                         .mokoText(MokoFont.Typeface.section)
-                        .foregroundStyle(titleColor)
+                        .foregroundStyle(parameterColor)
                     Text(parameter.bandTitle)
                         .mokoText(MokoFont.Typeface.caption)
-                        .foregroundStyle(titleColor)
+                        .foregroundStyle(parameterColor)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
-                        .background(scoreColor.opacity(0.35), in: Capsule())
+                        .background(parameterColor.opacity(0.14), in: Capsule())
                 }
                 Spacer()
+                // Score numbers stay dark (night ink) for clean readability.
                 Text("\(Int(parameter.score.rounded()))")
                     .mokoText(MokoFont.Typeface.numeral)
                     .foregroundStyle(titleColor)
@@ -1602,7 +1624,7 @@ struct InsightsView: View {
             // Progress bar with parameter-specific color
             ProgressView(value: parameter.score, total: 100)
                 .tint(parameterColor)
-                .background(parameterColor.opacity(0.2))
+                .background(parameterColor.opacity(0.18))
 
             // What this parameter means
             Text(parameter.detail)
@@ -1624,31 +1646,17 @@ struct InsightsView: View {
         .padding(20)
         .mokoCard()
     }
-    
-    /// Returns the matching Moko color for each parameter.
-    private func colorForParameter(_ name: String) -> Color {
+}
+
+/// Shared medium-dark Insights colours used by both the radar chart and Social Pulse.
+enum InsightsParameterColors {
+    static func color(for name: String) -> Color {
         switch name {
-        case "Courage":
-            return MokoColor.tangerine
-        case "Clarity":
-            return MokoColor.sky
-        case "Presence":
-            return MokoColor.sunshine
-        case "Warmth":
-            return MokoColor.sky
-        default:
-            return accent
-        }
-    }
-    
-    /// Returns a Moko palette color for the score range.
-    private func colorForScore(_ score: Double) -> Color {
-        if score < 40 {
-            return MokoColor.tangerine
-        } else if score < 70 {
-            return MokoColor.sunshine
-        } else {
-            return MokoColor.sky
+        case "Courage":  return MokoColor.insightCourage  // Orange
+        case "Presence": return MokoColor.insightPresence // Green
+        case "Warmth":   return MokoColor.insightWarmth   // Blue
+        case "Clarity":  return MokoColor.insightClarity  // Purple
+        default:         return MokoColor.night
         }
     }
 }
@@ -1846,39 +1854,15 @@ struct InsightsAxisRadar: View {
         VStack(alignment: textAlignment, spacing: 1) {
             Text(name)
                 .mokoText(MokoFont.Typeface.caption)
-                .foregroundStyle(colorForParameterName(name))
+                .foregroundStyle(InsightsParameterColors.color(for: name))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
+            // Numbers stay dark (no yellow) so every score is easy to read.
             Text("\(Int(score.rounded()))")
                 .mokoText(MokoFont.Typeface.body)
                 .fontWeight(.semibold)
-                .foregroundStyle(colorForScore(score))
+                .foregroundStyle(MokoColor.night)
                 .contentTransition(.numericText())
-        }
-    }
-    
-    private func colorForParameterName(_ name: String) -> Color {
-        switch name {
-        case "Courage":
-            return isDarkMode ? MokoColor.tangerineEdge : MokoColor.tangerine
-        case "Clarity":
-            return isDarkMode ? MokoColor.nightMuted : MokoColor.sky
-        case "Presence":
-            return isDarkMode ? MokoColor.tangerine : MokoColor.sunshine
-        case "Warmth":
-            return isDarkMode ? MokoColor.nightMuted : MokoColor.sky
-        default:
-            return isDarkMode ? MokoColor.tangerineEdge : MokoColor.tangerine
-        }
-    }
-    
-    private func colorForScore(_ score: Double) -> Color {
-        if score < 40 {
-            return isDarkMode ? MokoColor.tangerineEdge : MokoColor.tangerine
-        } else if score < 70 {
-            return isDarkMode ? MokoColor.tangerine : MokoColor.sunshine
-        } else {
-            return isDarkMode ? MokoColor.nightMuted : MokoColor.sky
         }
     }
 

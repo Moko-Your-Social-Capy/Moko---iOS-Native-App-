@@ -317,10 +317,14 @@ struct QuestLibraryView: View {
         let firstCardIndex = filteredSections.prefix(sectionIndex).reduce(0) { $0 + $1.quests.count }
 
         VStack(alignment: .leading, spacing: 14) {
-            Text(section.title)
-                .mokoText(MokoFont.Typeface.title2)
-                .foregroundStyle(MokoColor.night)
-                .padding(.leading, MokoLayout.Space.page)
+            HStack(spacing: 8) {
+                Image(systemName: section.category.symbol)
+                    .font(.system(size: 14, weight: .semibold))
+                Text(section.title)
+                    .mokoText(MokoFont.Typeface.title2)
+            }
+            .foregroundStyle(QuestStyle.categoryColor(for: section.category))
+            .padding(.leading, MokoLayout.Space.page)
 
             // Horizontal scroll that snaps so a card always lines up with the left edge.
             ScrollView(.horizontal) {
