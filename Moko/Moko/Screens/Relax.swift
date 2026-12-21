@@ -101,7 +101,7 @@ enum RelaxSession: String, CaseIterable, Identifiable {
     }
 }
 
-/// Which full-screen page is open. `Identifiable` lets us use `.fullScreenCover(item:)`.
+/// Which sheet is open. `Identifiable` lets us use `.sheet(item:)`.
 private enum ActiveRelaxSheet: Identifiable {
     case breathing
     case session(RelaxSession)
@@ -199,12 +199,15 @@ struct RelaxScreen: View {
             // Same header style as the Overview, Quests and Quest Library tabs.
             .navigationTitle("Relax")
             .toolbar(.hidden, for: .navigationBar)
-            // Opens a full-screen page whenever `activeSheet` is set. `onDismiss` runs after it has fully closed.
-            .fullScreenCover(item: $activeSheet, onDismiss: pushPendingScreen) { sheet in
-                switch sheet {
-                case .breathing:
-                    breathingSheet
-                case .session(let session):
+            // Opens a sheet whenever `activeSheet` is set. `onDismiss` runs after it has fully closed.
+            .sheet(item: $activeSheet, onDismiss: pushPendingScreen) { sheet in
+                Group {
+                    switch sheet {
+                    case .breathing:
+                        breathingSheet
+                            // Breathing sheet is compact: just the timer picker and steps.
+                            .presentationDetents([.fraction(0.52)])
+                    case .session(let session):
                         RelaxSessionSheet(
                             session: session,
                             boxBreathingCycles: $boxBreathingCycles,
@@ -213,7 +216,12 @@ struct RelaxScreen: View {
                                 activeSheet = nil
                             }
                         )
+                        // Session sheets have a large banner image, so they need more room.
+                        .presentationDetents([.fraction(0.80)])
+                    }
                 }
+                .presentationDragIndicator(.visible)
+                .presentationCornerRadius(28)
             }
             // Tells the stack which screen to build for each `RelaxRoute`.
             .navigationDestination(for: RelaxRoute.self) { route in

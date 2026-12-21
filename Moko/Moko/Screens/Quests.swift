@@ -113,6 +113,8 @@ struct QuestsScreen: View {
     @State private var route: QuestsRoute?
     // Setting this pushes the quest briefing. Clearing it pops back.
     @State private var detailQuest: Quest?
+    // Closes this list; it opens as a full page from the Overview.
+    @Environment(\.dismiss) private var dismiss
 
     /// "All" (nil) followed by every category.
     private let chipOptions: [QuestCategory?] = [nil] + QuestCategory.allCases
@@ -156,11 +158,17 @@ struct QuestsScreen: View {
                 MokoBackdrop()
 
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Quest")
-                        .mokoText(MokoFont.Typeface.title1)
-                        .foregroundStyle(MokoColor.night)
-                        .padding(.horizontal, MokoLayout.Space.page)
-                        .padding(.top, 14)
+                    HStack {
+                        Text("Quest")
+                            .mokoText(MokoFont.Typeface.title1)
+                            .foregroundStyle(MokoColor.night)
+                        Spacer()
+                        // This list opens as a full page, which cannot be swiped away.
+                        Button(role: .close) { dismiss() }
+                            .buttonStyle(.glass)
+                    }
+                    .padding(.horizontal, MokoLayout.Space.page)
+                    .padding(.top, 14)
 
                     filterBar
                         .padding(.top, 22)

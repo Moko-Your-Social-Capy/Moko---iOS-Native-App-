@@ -498,12 +498,11 @@ struct OverviewScaffold<MissionCard: View, Footer: View>: View {
             }) {
                 RadarInfoSheet(onViewInsights: { openInsights = true })
             }
-            .sheet(isPresented: $showProfile) {
+            // Profile opens as a full page.
+            .fullScreenCover(isPresented: $showProfile) {
                 ProfileOverView()
-                    .presentationDetents([.large])
-                    .presentationDragIndicator(.hidden)
-                    // Intercept endSession: dismiss this sheet first, then let
-                    // ContentView switch the root screen once the sheet is gone.
+                    // Intercept endSession: close Profile first, then let
+                    // ContentView switch the root screen once it is gone.
                     .environment(\.endSession) { reason in
                         showProfile = false
                         // Give the sheet dismiss animation a beat before the root
@@ -514,10 +513,11 @@ struct OverviewScaffold<MissionCard: View, Footer: View>: View {
                         }
                     }
             }
-            .sheet(isPresented: $showNewQuest) {
+            // New quest and the quest list open as full pages (the debrief opens from the list).
+            .fullScreenCover(isPresented: $showNewQuest) {
                 NewQuestScreen()
             }
-            .sheet(isPresented: $showQuestList) {
+            .fullScreenCover(isPresented: $showQuestList) {
                 QuestsScreen()
             }
         }

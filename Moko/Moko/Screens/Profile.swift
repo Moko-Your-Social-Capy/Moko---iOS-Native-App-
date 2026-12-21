@@ -141,25 +141,19 @@ struct ProfileOverView: View {
             .tint(ProfilePalette.accent)
             // `.task` runs when the screen appears: start the count-up animation.
             .task { animateNumbersOnce() }
-            // One `.sheet(item:)` for every sheet: the `switch` picks which screen to show.
-            .sheet(item: $activeSheet) { sheet in
+            // One full-screen page for every Profile screen: the `switch` picks which one to show.
+            .fullScreenCover(item: $activeSheet) { sheet in
                 switch sheet {
                 case .editProfile:
                     ProfileOverViewEditProfile()
-                        .presentationDetents([.large])
-                        .presentationDragIndicator(.visible)
                 case .badge(let achievement):
                     NavigationStack {
                         ProfileOverViewAchievementDetailUnlocked(achievement: achievement)
                     }
-                    .presentationDetents([.medium, .large])
-                    .presentationDragIndicator(.visible)
                 case .streakDetail:
                     NavigationStack {
                         StreakDetailView()
                     }
-                    .presentationDetents([.medium, .large])
-                    .presentationDragIndicator(.visible)
                 }
             }
         }
@@ -539,7 +533,7 @@ private struct AchievementChipItem: Identifiable {
     var id: Int { achievement.id }
 }
 
-/// The sheets Profile can open. `Identifiable` is needed for `.sheet(item:)`.
+/// The full-screen pages Profile can open. `Identifiable` is needed for `.fullScreenCover(item:)`.
 private enum ProfileSheet: Identifiable {
     case editProfile
     case badge(Achievement)
@@ -1268,7 +1262,8 @@ struct ProfileOverViewAccountAndData: View {
             default: email = method.title
             }
         }
-        .sheet(isPresented: $showEditProfile) {
+        // Edit profile opens as a full page, like every other Profile screen.
+        .fullScreenCover(isPresented: $showEditProfile) {
             ProfileOverViewEditProfile()
         }
         // The same account screen onboarding uses, without "Skip for now".
@@ -3487,13 +3482,11 @@ struct ProfileOverViewAchievementsList: View {
         .background(MokoBackdrop())
         .navigationTitle("Achievements")
         .navigationBarTitleDisplayMode(.large)
-        // `.sheet(item:)` opens when `selectedAchievement` gets a value, and passes it in.
-        .sheet(item: $selectedAchievement) { achievement in
+        // Opens a full page when `selectedAchievement` gets a value, and passes it in.
+        .fullScreenCover(item: $selectedAchievement) { achievement in
             NavigationStack {
                 ProfileOverViewAchievementDetailUnlocked(achievement: achievement)
             }
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
         }
     }
 
@@ -3532,6 +3525,8 @@ struct ProfileOverViewAchievementsList: View {
 
 struct ProfileOverViewAchievementDetailUnlocked: View {
     let achievement: Achievement
+    // Closes this page; it always opens as a full-screen page.
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -3573,6 +3568,12 @@ struct ProfileOverViewAchievementDetailUnlocked: View {
         .padding(.horizontal, 24)
         .background(MokoBackdrop())
         .navigationBarTitleDisplayMode(.inline)
+        // Full-screen pages cannot be swiped away, so give them a close cross.
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(role: .close) { dismiss() }
+            }
+        }
     }
 }
 
@@ -3893,6 +3894,8 @@ struct StreakDetailView: View {
     @Query private var activityRecords: [ActivityRecord]
 
     private let milestones = [7, 14, 21, 30, 60, 90, 180, 365]
+    // Closes this page; it always opens as a full-screen page.
+    @Environment(\.dismiss) private var dismiss
 
     // Streak stats computed from ActivityRecord rows via StreakService.
     private var stats: StreakStats {
@@ -3914,6 +3917,12 @@ struct StreakDetailView: View {
         .background(MokoBackdrop())
         .navigationTitle("Streak")
         .navigationBarTitleDisplayMode(.inline)
+        // Full-screen pages cannot be swiped away, so give them a close cross.
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(role: .close) { dismiss() }
+            }
+        }
     }
 
     // MARK: - 1) Streak count
