@@ -2,9 +2,10 @@
 //  DailyMissionService.swift
 //  Moko
 //
-//  Makes sure the Overview always has today's mission (never "No Active Quest").
-//  Missions come from the Mission Bank; AFM may freshen the wording
-//  (`QuestCardService.freshDailyCard` in MokoMissionInvention.swift).
+//  Purpose: Ensures the Overview always has today's mission and seeds daily category variety.
+//  Contents:
+//    - DailyMissionService: weakest-stat targeting (via Scoring.swift), preparation difficulty ramp,
+//      custom-quest anchoring, and daily mission creation/seeding using MissionCardService.swift.
 //
 //  How today's mission is chosen (AFM writes it; see MokoMissionInvention.swift):
 //    • Real situation: the user's upcoming custom quest (the mission is a stepping stone toward it,
@@ -75,18 +76,10 @@ enum DailyMissionService {
         return pool[dayOfYear % pool.count]
     }
 
-    /// The weakest stat and its average over the most recent Insights records,
-    /// or nil if the user has no Insights yet.
+    /// The weakest stat and its average over the most recent `modelDebrief` observations,
+    /// or nil if there is insufficient debrief history (never uses onboarding or fallback).
     static func weakestStat(in modelContext: ModelContext) -> (stat: Stat, score: Int)? {
-        // SwiftData fetch, newest first, so `fetchLimit` keeps only the recent records.
-        var descriptor = FetchDescriptor<InsightsModel>(sortBy: [SortDescriptor(\.date, order: .reverse)])
-        descriptor.fetchLimit = recentInsightsCount
-        guard let records = try? modelContext.fetch(descriptor), !records.isEmpty else {
-            return nil
-        }
-        return weakestStat(of: records.map {
-            [.courage: $0.courage, .clarity: $0.clarity, .presence: $0.presence, .warmth: $0.warmth]
-        })
+        DebriefScoring.weakestStat(in: modelContext, recentDebriefLimit: recentInsightsCount)
     }
 
     /// The stat with the lowest average across `records`. Ties go to `Stat.allCases` order.

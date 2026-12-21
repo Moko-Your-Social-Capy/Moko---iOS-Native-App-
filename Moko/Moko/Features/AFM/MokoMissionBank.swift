@@ -7,7 +7,7 @@
 //
 //  The bank is the source for mission planning, goals, the debrief main question
 //  and the per-stat follow-up questions. AFM rewords these; it never makes
-//  missions up from nothing (see MokoMissionInvention.swift for the checked exception).
+//  missions up from nothing (see MissionCardService.swift for the checked exception).
 //
 //  To add a mission: add one `t(...)` line in the right category below.
 //

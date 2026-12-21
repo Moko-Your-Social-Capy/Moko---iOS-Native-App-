@@ -56,27 +56,25 @@ final class DynamicParameterAnalysisStore {
     }
 
     /// Returns the AFM-generated analysis for a stat, or a dynamic score-tailored fallback.
-    func analysis(for stat: Stat, score: Double, band: Band) -> String {
+    func analysis(for stat: Stat, score: Double?, band: Band?) -> String {
         if let current = cachedAnalysis[stat], !current.isEmpty {
             return current
+        }
+        guard let score, let band else {
+            return "Complete a debrief where this skill shows up to unlock personalized insights."
         }
         return dynamicFallback(for: stat, score: score, band: band)
     }
 
     /// Refreshes the AFM parameter analyses if scores have changed or no analysis exists yet.
-    func refreshAnalysisIfNeeded(scores: InsightsScores) async {
-        let roundedCourage = Int(scores.courage.rounded())
-        let roundedClarity = Int(scores.clarity.rounded())
-        let roundedPresence = Int(scores.presence.rounded())
-        let roundedWarmth = Int(scores.warmth.rounded())
-
+    func refreshAnalysisIfNeeded(courage: Double?, clarity: Double?, presence: Double?, warmth: Double?) async {
+        let keyPart: (Double?) -> String = { $0.map { String(Int($0.rounded())) } ?? "none" }
         // A new debrief note also counts as a change, so the write-up can mention it.
-        let currentHash = "\(roundedCourage)-\(roundedClarity)-\(roundedPresence)-\(roundedWarmth)-\(recentObservations.last ?? "")"
+        let currentHash = "\(keyPart(courage))-\(keyPart(clarity))-\(keyPart(presence))-\(keyPart(warmth))-\(recentObservations.last ?? "")"
         guard currentHash != lastAnalyzedScoreHash || cachedAnalysis.count < 4 else { return }
 
         guard AFM.isAvailable else {
-            // AFM unavailable on this device; populate dynamic fallbacks.
-            populateDynamicFallbacks(scores: scores)
+            populateDynamicFallbacks(courage: courage, clarity: clarity, presence: presence, warmth: warmth)
             return
         }
 
@@ -85,10 +83,10 @@ final class DynamicParameterAnalysisStore {
                 ParametersAnalysisReport.self,
                 instructions: DebriefPrompts.insightsReportInstructions,
                 prompt: DebriefPrompts.insightsReportPrompt(
-                    courage: scores.courage,
-                    clarity: scores.clarity,
-                    presence: scores.presence,
-                    warmth: scores.warmth,
+                    courage: courage,
+                    clarity: clarity,
+                    presence: presence,
+                    warmth: warmth,
                     recentHighlights: recentObservations
                 ),
                 temperature: 0.4,
@@ -111,7 +109,7 @@ final class DynamicParameterAnalysisStore {
         } catch {
             Logger.afm.warning("Dynamic parameter analysis generation skipped: \(error.localizedDescription)")
             if cachedAnalysis.isEmpty {
-                populateDynamicFallbacks(scores: scores)
+                populateDynamicFallbacks(courage: courage, clarity: clarity, presence: presence, warmth: warmth)
             }
         }
     }
@@ -123,14 +121,15 @@ final class DynamicParameterAnalysisStore {
     }
 
     /// Generates dynamic score-tailored fallback text when AFM is unavailable.
-    private func populateDynamicFallbacks(scores: InsightsScores) {
-        let statsWithScores: [(Stat, Double)] = [
-            (.courage, scores.courage),
-            (.clarity, scores.clarity),
-            (.presence, scores.presence),
-            (.warmth, scores.warmth)
+    private func populateDynamicFallbacks(courage: Double?, clarity: Double?, presence: Double?, warmth: Double?) {
+        let statsWithScores: [(Stat, Double?)] = [
+            (.courage, courage),
+            (.clarity, clarity),
+            (.presence, presence),
+            (.warmth, warmth)
         ]
         for (stat, score) in statsWithScores {
+            guard let score else { continue }
             let band = Band(score: Int(score.rounded()))
             updateStat(stat, text: dynamicFallback(for: stat, score: score, band: band))
         }

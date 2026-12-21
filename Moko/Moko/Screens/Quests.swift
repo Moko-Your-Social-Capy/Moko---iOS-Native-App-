@@ -1277,21 +1277,24 @@ struct DebriefQuestion {
 
 /// The coach's verdict on one answer.
 struct DebriefGrade: Equatable {
-    /// How confident the answer came across, 0...100 (shown on every answer).
-    var confidence: Int
-    /// Score for the parameter this answer was about, 0...100.
-    var score: Int
+    /// Score for the parameter this answer was about, 0...100, or nil if no evidence.
+    var score: Int?
     /// One kind sentence about the answer, shown when the bubble is expanded.
     var note: String
     /// The parameter this answer was about. nil for the opening story.
     var focus: DebriefParameter?
-    /// Extra scores the coach gave for other parameters in the same answer.
+    /// Validated scores the coach found for any parameters in this answer.
     var parameterScores: [DebriefParameter: Int] = [:]
     /// True when the reply didn't answer the question (unclear, off topic, a question back).
-    /// It gets no confidence bar and no scores; the coach re-asks instead.
     var isOffTrack = false
-    /// How much each of those scores counts: 1 for clear evidence, 0.5 for partial.
+    /// Effective turn weight per parameter (`evidenceWeight * relevanceFactor`).
     var parameterEvidence: [DebriefParameter: Double] = [:]
+    /// Exact user quotes justifying each parameter score.
+    var parameterQuotes: [DebriefParameter: String] = [:]
+    /// Evidence level per parameter ("partial" or "clear").
+    var parameterEvidenceLevels: [DebriefParameter: String] = [:]
+    /// Internal calibration signal only; never shown to users.
+    var relevanceConfidence: Int? = nil
 }
 
 /// Anything that can run a debrief. `AFMDebriefCoach` and `DummyDebriefCoach` both follow it.
@@ -1321,37 +1324,14 @@ extension DebriefCoaching {
         return "Sorry, I didn't quite catch that. \(question)"
     }
 
-    /// Default end-of-debrief scores, used by every coach that doesn't write its own:
-    /// 1. Keep the best score seen for each parameter.
-    /// 2. Courage falls back to the average confidence if no answer scored it.
-    /// 3. Anything still under 40 is lifted to a gentle 48–76, so no score feels harsh.
+    /// Default end-of-debrief scores: no evidence means no score (never manufacture scores).
     func finalScores(from grades: [DebriefGrade], context: DebriefContext) -> [DebriefParameter: Int] {
-        var scores: [DebriefParameter: Int] = [:]
-        for grade in grades {
-            if let focus = grade.focus {
-                scores[focus] = max(scores[focus] ?? 0, grade.score)
-            }
-            for (param, s) in grade.parameterScores {
-                scores[param] = max(scores[param] ?? 0, s)
-            }
-        }
-        let confidences = grades.map { $0.confidence }
-        let avgConf = confidences.isEmpty ? 68 : confidences.reduce(0, +) / confidences.count
-        if scores[.courage] == nil || scores[.courage] == 0 {
-            scores[.courage] = avgConf
-        }
-        for param in DebriefParameter.allCases {
-            let current = scores[param] ?? 0
-            if current < 40 {
-                scores[param] = max(48, min(avgConf, 76))
-            }
-        }
-        return scores
+        [:]
     }
 }
 
-/// Fallback coach for phones without Apple Intelligence.
-/// Questions come from the Mission Bank; grades come from answer length and a few key words.
+/// Guided reflection fallback for devices without Apple Intelligence.
+/// Asks Mission Bank questions without generating official numerical scores.
 struct DummyDebriefCoach: DebriefCoaching {
     func greeting(for context: DebriefContext) async -> String {
         DebriefBrain.opening(context: context.afmContext)
@@ -1386,78 +1366,27 @@ struct DummyDebriefCoach: DebriefCoaching {
     func grade(answer: String, focus: DebriefParameter?, context: DebriefContext,
                transcript: [DebriefTurn]) async -> DebriefGrade {
         let trimmed = answer.trimmingCharacters(in: .whitespacesAndNewlines)
-        let words = trimmed.split(separator: " ")
-        let wordCount = words.count
-
-        // Simple key-word checks.
-        let lower = trimmed.lowercased()
-        let hasActionVerb = ["said", "told", "asked", "went", "did", "decided", "started", "spoke"].contains { lower.contains($0) }
-        let hasDirectness = ["clear", "direct", "exactly", "honestly", "straight"].contains { lower.contains($0) }
-        let hasObservation = ["looked", "noticed", "saw", "smiled", "nodded", "listened", "reaction"].contains { lower.contains($0) }
-        let hasWarmthWords = ["thank", "glad", "happy", "shared", "appreciated", "friend", "kind"].contains { lower.contains($0) }
-        let hasAuthenticContent = ["my name", "yeah", "yes", "no", "first time", "busy", "meeting", "told", "said"].contains { lower.contains($0) }
-
-        // Content-based confidence: concise, genuine answers receive high confidence (82-96)
-        let confidence: Int
-        if wordCount < 3 {
-            confidence = Int.random(in: 42...55)
-        } else if hasAuthenticContent || hasActionVerb || wordCount >= 6 {
-            confidence = Int.random(in: 82...96)
-        } else {
-            confidence = Int.random(in: 65...78)
+        if let quick = DebriefScoring.prefilterClassification(trimmed), quick.shouldRedirect {
+            return DebriefGrade(score: nil, note: "", focus: focus, isOffTrack: true)
         }
 
-        var score = max(60, min(94, 68 + (wordCount > 4 ? 10 : 4) + (hasActionVerb ? 8 : 0)))
         let note: String
-        var paramScores: [DebriefParameter: Int] = [:]
-
         switch focus {
         case .presence:
-            if hasObservation {
-                score = min(96, score + 8)
-                note = "You tuned in to the room and noticed real details about their reaction."
-            } else {
-                note = "You stayed grounded in the moment instead of retreating inward."
-            }
-            paramScores[.presence] = score
-
+            note = "Guided reflection recorded — noticing what happened in the moment helps build awareness."
         case .clarity:
-            if hasDirectness || wordCount <= 25 {
-                score = min(96, score + 8)
-                note = "You communicated your thoughts concisely without circling around the point."
-            } else {
-                note = "You articulated what happened clearly, making your experience easy to follow."
-            }
-            paramScores[.clarity] = score
-
+            note = "Guided reflection recorded — putting what you said into words helps clarify your message."
         case .warmth:
-            if hasWarmthWords {
-                score = min(96, score + 8)
-                note = "You brought genuine openness and care to the interaction."
-            } else {
-                note = "You acknowledged the other person thoughtfully, creating space for connection."
-            }
-            paramScores[.warmth] = score
-
+            note = "Guided reflection recorded — reflecting on how you connected keeps it two-way."
         case .courage, .none:
-            let courageScore = max(62, min(95, score + (hasActionVerb ? 6 : 0)))
-            let clarityScore = max(60, min(94, score - (wordCount > 35 ? 4 : 0)))
-            if hasActionVerb {
-                note = "You stepped forward into the moment and took concrete action."
-            } else {
-                note = "You showed real willingness to lean into an uncomfortable situation."
-            }
-            paramScores[.courage] = courageScore
-            paramScores[.clarity] = clarityScore
-            score = courageScore
+            note = "Guided reflection recorded — taking time to reflect on the moment counts."
         }
 
+        // Spec §15: Guided fallback never generates official numerical scores.
         return DebriefGrade(
-            confidence: confidence,
-            score: score,
+            score: nil,
             note: note,
-            focus: focus,
-            parameterScores: paramScores
+            focus: focus
         )
     }
 }
@@ -1476,11 +1405,13 @@ struct DebriefMessage: Identifiable {
     var kind: Kind
 }
 
-/// What the "Debrief Complete" panel shows.
+/// What the "Debrief Complete" panel shows and what gets saved to SwiftData.
 struct DebriefResult {
     var scores: [DebriefParameter: Int]
     var xp: Int
     var streak: Int
+    var completionState: DebriefCompletionState = .completedInsufficientEvidence
+    var observations: [ValidatedSkillReading] = []
 }
 
 // MARK: - Session (drives the whole conversation)
@@ -1745,13 +1676,27 @@ final class DebriefSession {
                                                context: self.context, transcript: self.chatTurns)
             guard !Task.isCancelled else { return }
 
-            if grade.isOffTrack && !self.redirectedThisQuestion {
-                // Not a real answer: show it without a score and ask the same question again.
+            let prefilter = DebriefScoring.prefilterClassification(text)
+            let isGibberish = prefilter == .gibberish
+            let openingLacksStory = self.questionNumber == 0 && (grade.isOffTrack || prefilter == .insufficientEvidence)
+            let mustStayOnQuestion = grade.isOffTrack || isGibberish || openingLacksStory
+
+            if mustStayOnQuestion {
+                // Never advance past an unanswered/gibberish/off-track reply; ask for a proper response.
+                var offTrackGrade = grade
+                offTrackGrade.isOffTrack = true
+                let alreadyRedirected = self.redirectedThisQuestion
                 self.redirectedThisQuestion = true
-                self.show(grade, on: messageID)
+                self.show(offTrackGrade, on: messageID)
                 self.isGrading = false
                 self.isCoachTyping = true
-                let reply = await self.coach.redirect(context: self.context, transcript: self.chatTurns)
+                let reply: String
+                if alreadyRedirected {
+                    let question = self.chatTurns.last.map { DebriefBrain.questionPart(of: $0.coach) } ?? "What happened?"
+                    reply = "I didn't quite catch a real answer there — could you share what actually happened? \(question)"
+                } else {
+                    reply = await self.coach.redirect(context: self.context, transcript: self.chatTurns)
+                }
                 guard !Task.isCancelled else { return }
                 self.isCoachTyping = false
                 self.append(.ai(reply))
@@ -1828,8 +1773,42 @@ final class DebriefSession {
     /// the view's init made every redraw save to UserDefaults, which triggered another redraw.
     private func finish(save: Bool = true) {
         let scores = coach.finalScores(from: grades, context: context)
+        let completionState: DebriefCompletionState = scores.isEmpty
+            ? .completedInsufficientEvidence
+            : .completedScored
 
-        result = DebriefResult(scores: scores, xp: reward.xp, streak: reward.streak)
+        // Build one validated observation per scored skill for per-skill SwiftData persistence.
+        var observations: [ValidatedSkillReading] = []
+        for param in DebriefParameter.allCases {
+            guard let finalScore = scores[param] else { continue }
+            let matchingGrades = grades.filter { !$0.isOffTrack && $0.parameterScores[param] != nil }
+            let totalWeight = matchingGrades.reduce(0.0) { $0 + ($1.parameterEvidence[param] ?? ScoringConfig.clearWeight) }
+            let hasClear = matchingGrades.contains { ($0.parameterEvidenceLevels[param] ?? "clear") == "clear" }
+            let quote = matchingGrades.compactMap { $0.parameterQuotes[param] }.last ?? ""
+            let relevance = matchingGrades.compactMap(\.relevanceConfidence).last ?? 100
+
+            observations.append(
+                ValidatedSkillReading(
+                    skill: param.stat,
+                    quote: quote,
+                    evidence: hasClear ? .clear : .partial,
+                    score: finalScore,
+                    rationale: "",
+                    evidenceWeight: hasClear ? ScoringConfig.clearWeight : ScoringConfig.partialWeight,
+                    relevanceFactor: 1.0,
+                    turnWeight: totalWeight > 0 ? totalWeight : ScoringConfig.clearWeight,
+                    relevanceConfidence: relevance
+                )
+            )
+        }
+
+        result = DebriefResult(
+            scores: scores,
+            xp: reward.xp,
+            streak: reward.streak,
+            completionState: completionState,
+            observations: observations
+        )
         focus = nil
 
         withAnimation(.spring(response: 0.55, dampingFraction: 0.85)) {
@@ -2053,13 +2032,6 @@ struct QuestDebriefScreen: View {
                 let firstName = name.split(separator: " ").first.map(String.init) ?? name
                 session.context.userName = firstName
             }
-            // SwiftData: the newest Insights entry, so a skill this debrief can't score keeps its last value.
-            var latest = FetchDescriptor<InsightsModel>(sortBy: [SortDescriptor(\.date, order: .reverse)])
-            latest.fetchLimit = 1
-            if let last = (try? modelContext.fetch(latest))?.first {
-                session.context.previousScores = [.courage: last.courage, .clarity: last.clarity,
-                                                  .presence: last.presence, .warmth: last.warmth]
-            }
             syncReward()
             await session.start()
 
@@ -2191,15 +2163,22 @@ struct QuestDebriefScreen: View {
             
             // Show one white completion card when the debrief is complete.
             if session.isComplete, let result = session.result {
+                let revealScores: [StatParameter: Int] = Dictionary(
+                    uniqueKeysWithValues: result.scores.map { key, value in
+                        let stat: StatParameter = {
+                            switch key {
+                            case .courage: return .courage
+                            case .clarity: return .clarity
+                            case .presence: return .presence
+                            case .warmth: return .warmth
+                            }
+                        }()
+                        return (stat, value)
+                    }
+                )
                 ScoreReveal(
-                    scores: [
-                        .courage: result.scores[.courage] ?? 0,
-                        .clarity: result.scores[.clarity] ?? 0,
-                        .presence: result.scores[.presence] ?? 0,
-                        .warmth: result.scores[.warmth] ?? 0
-                    ],
-                    // The old green panel used a fixed +8; keep the same comparison line.
-                    comparison: 8,
+                    scores: revealScores,
+                    comparison: nil,
                     xp: result.xp,
                     streak: result.streak,
                     onContinue: { exit(.completed) }
@@ -2475,17 +2454,13 @@ struct DebriefCoachBubble: View {
     }
 }
 
-/// The user's answer, with a confidence meter that fills in once it's graded.
+/// The user's answer, with an expandable coach note once it has been reviewed.
 struct DebriefUserBubble: View {
     let text: String
     let grade: DebriefGrade?
 
     // True when the user has tapped to see the coach's note.
     @State private var expanded = false
-    // How full the confidence bar is, 0...1. Animated up when the grade arrives.
-    @State private var meter: Double = 0
-    // True until the grade arrives. Dims the bar.
-    @State private var waiting = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -2500,7 +2475,7 @@ struct DebriefUserBubble: View {
                     .padding(.horizontal, 18)
                     .padding(.vertical, 15)
 
-                // An off-track reply ("what do you mean?") isn't scored, so it has no confidence bar.
+                // Off-track replies don't show a review footer.
                 if grade?.isOffTrack != true {
                     Rectangle()
                         .fill(DebriefStyle.border)
@@ -2516,23 +2491,9 @@ struct DebriefUserBubble: View {
             }
             .mokoCard(fill: MokoColor.skyTint)
         }
-        // `initial: true` also runs this once when the bubble first appears.
-        .onChange(of: grade, initial: true) { _, _ in syncMeter() }
     }
 
-    /// Fills the bar to the grade's confidence, or marks it as waiting.
-    private func syncMeter() {
-        if let grade {
-            waiting = false
-            withAnimation(.easeOut(duration: 1.0)) {
-                meter = Double(grade.confidence) / 100
-            }
-        } else {
-            waiting = true
-        }
-    }
-
-    /// "Confidence" + bar + number. Tapping it shows or hides the details.
+    /// Non-numeric reflection status + chevron. Tapping it shows or hides the coach's note.
     private var footer: some View {
         Button {
             guard grade != nil else { return }
@@ -2541,18 +2502,13 @@ struct DebriefUserBubble: View {
             }
         } label: {
             HStack(spacing: 12) {
-                Text("Confidence")
+                Text(grade == nil ? "Reading…" : "Coach note")
                     .mokoText(MokoFont.Typeface.caption)
                     .foregroundStyle(DebriefStyle.subtext)
 
-                meterBar
+                Spacer()
 
-                if let grade {
-                    Text("\(grade.confidence)")
-                        .mokoText(MokoFont.Typeface.slider)
-                        .foregroundStyle(DebriefStyle.accent)
-                        .monospacedDigit()
-                } else {
+                if grade == nil {
                     MokoInlineLoader(size: 18)
                 }
 
@@ -2567,30 +2523,10 @@ struct DebriefUserBubble: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(grade.map { "Confidence \($0.confidence). Tap for details." } ?? "Grading")
+        .accessibilityLabel(grade != nil ? "Coach note. Tap for details." : "Reading")
     }
 
-    private var meterBar: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule().fill(DebriefStyle.soft.opacity(0.9))
-
-                Capsule()
-                    .fill(
-                        LinearGradient(
-                            colors: [DebriefStyle.soft, DebriefStyle.accent],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
-                    .frame(width: max(6, geo.size.width * meter))
-                    .opacity(waiting ? 0.35 : 1)
-            }
-        }
-        .frame(height: 6)
-    }
-
-    /// The coach's note and the parameter chip, shown when expanded.
+    /// The coach's note and the validated parameter chip, shown when expanded.
     private func details(_ grade: DebriefGrade) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(grade.note)
@@ -2600,12 +2536,12 @@ struct DebriefUserBubble: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: 8) {
-                // Score 0 means this reply showed nothing about that skill, so there is no chip to show.
-                if let focus = grade.focus, grade.score > 0 {
+                // Nil score means no grounded evidence for that skill.
+                if let focus = grade.focus, let score = grade.score {
                     HStack(spacing: 6) {
                         Image(systemName: focus.symbol)
                             .font(.system(size: 11, weight: .semibold))
-                        Text("\(focus.rawValue) \(grade.score)")
+                        Text("\(focus.rawValue) \(score)")
                             .mokoText(MokoFont.Typeface.caption)
                     }
                     .foregroundStyle(focus.accent)
@@ -2985,7 +2921,7 @@ struct DebriefLeaveOption: View {
     QuestDebriefScreen(
         context: DebriefContext(questTitle: "Coffee with Arjun", category: .dating, intensity: .medium)
     ) { _ in }
-    .modelContainer(for: [Profile.self, Quest.self, InsightsModel.self], inMemory: true)
+    .modelContainer(for: [Profile.self, Quest.self, InsightsModel.self, DebriefStatObservation.self], inMemory: true)
 }
 
 #Preview("Leave sheet") {

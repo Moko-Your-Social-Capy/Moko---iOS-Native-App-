@@ -2,42 +2,16 @@
 //  DebriefBrain.swift
 //  Moko
 //
-//  The debrief's thinking, with no UI types, so it can be tested on its own.
-//  `AFMDebriefCoach` wraps it for the debrief screen.
-//
-//  Swift decides (never the model): which skill each question targets, whether a reply
-//  is usable, how scores combine. The model writes and reads the language.
-//
-//  Honest scoring: every reply is read for all four skills. Each skill collects evidence
-//  (clear = 1, partial = 0.5); the next question goes to the skill with the least evidence, and
-//  the final score is the evidence-weighted average, pulled toward the user's previous score
-//  only as much as the evidence is thin. No floors, no invented scores.
-//
-//  Every function throws when the model can't help; callers fall back to Mission Bank text.
+//  Purpose: Orchestrates debrief conversation turns, follow-up selection, text checks, and
+//  Moko's reactions without any UI dependencies.
+//  Contents:
+//    - DebriefBrain: nextFocus, read, trimmedNote, followUpQuestion, nextMessage, redirect,
+//      closing, and finalScores (delegating validation & scoring math to Scoring.swift)
+//    - Text & opening helpers: openers, casualName, gerund, combine, isUsableQuestion, flowing, clean
+//    - Reaction helpers: ReactionLevel, reaction lines, fresh, and message assembly
 //
 
 import Foundation
-
-/// What the coach learned from one reply.
-struct TurnReading: Sendable {
-    var kind: ReplyKind
-    /// Short third-person summary, fed into later prompts and the Insights write-up.
-    var observation: String
-    /// Only skills the reply actually showed. A skill with no evidence gets no score.
-    var scores: [Stat: Int]
-    /// How much each score counts: 1 for clear evidence, 0.5 for partial.
-    var evidence: [Stat: Double] = [:]
-    var confidence: Int
-    var note: String
-
-    /// True when the reply didn't answer the question (asked Moko something, off topic, unclear).
-    var isOffTrack: Bool {
-        switch kind {
-        case .questionForCoach, .offTopic, .unclear: return true
-        case .story, .didNotDoIt: return false
-        }
-    }
-}
 
 @MainActor
 enum DebriefBrain {
@@ -48,53 +22,44 @@ enum DebriefBrain {
     /// so Presence and Warmth come first.
     private static let tieOrder: [Stat] = [.presence, .warmth, .clarity, .courage]
 
-    /// Evidence a skill needs before its score is trusted: one clear reply, or two vague ones.
-    static let scoredEvidence = 1.0
+    /// Evidence a skill needs before its score is trusted: one clear reply, or two partial ones.
+    static let scoredEvidence = ScoringConfig.clearWeight
 
-    /// The skill the next follow-up should ask about. Skills that can't be scored yet come first;
-    /// among them the one asked about least (so one quiet skill isn't asked three times in a row),
-    /// then the one with the least evidence, then `tieOrder`. Once every skill is scored, the
-    /// least-evidenced one is asked to firm it up.
-    static func nextFocus(evidence: [Stat: Double], asked: [Stat]) -> Stat {
+    /// The skill the next follow-up should ask about. Excludes non-applicable skills.
+    /// Skills without enough evidence come first; among them the one asked about least,
+    /// then the one with the least cumulative evidence weight, then `tieOrder`.
+    static func nextFocus(
+        evidence: [Stat: Double],
+        asked: [Stat],
+        applicable: Set<Stat> = Set(Stat.allCases)
+    ) -> Stat {
+        let candidates = tieOrder.filter { applicable.contains($0) }
         func rank(_ stat: Stat) -> (Int, Int, Double, Int) {
             let amount = evidence[stat] ?? 0
             let scored = amount >= scoredEvidence
-            // Times asked only matters while a skill is unscored; scored skills go by evidence alone.
             return (scored ? 1 : 0, scored ? 0 : asked.filter { $0 == stat }.count, amount,
                     tieOrder.firstIndex(of: stat) ?? 0)
         }
-        return tieOrder.min { rank($0) < rank($1) } ?? .presence
-    }
-
-    /// Replies we can tell are unusable without spending a model call.
-    static func obviouslyUnclear(_ answer: String) -> Bool {
-        let letters = answer.filter(\.isLetter)
-        guard letters.count >= 2 else { return true }
-        let words = answer.lowercased().split(whereSeparator: { !$0.isLetter && $0 != "'" })
-        // "yes"/"no" are real answers to closed questions, so they are NOT in this list.
-        let fillers: Set<String> = ["idk", "hmm", "hm", "um", "umm", "uh", "huh", "lol", "dunno", "asdf", "test", "blah"]
-        if words.count == 1, let only = words.first, fillers.contains(String(only)) { return true }
-        // Keyboard mash: every letter from one keyboard row ("asdfgh", "qwerty"), no vowels, or one repeated letter.
-        let rows = ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
-        let compact = String(letters.lowercased())
-        if compact.count >= 4, rows.contains(where: { row in compact.allSatisfy(row.contains) }) { return true }
-        if compact.count >= 5, !compact.contains(where: { "aeiouy".contains($0) }) { return true }
-        if compact.count >= 3, Set(compact).count == 1 { return true }
-        return false
+        return candidates.min { rank($0) < rank($1) } ?? candidates.first ?? .presence
     }
 
     // MARK: - Reading a reply
 
-    /// Reads the opening story (focus nil) or a follow-up reply (focus = the skill it targeted),
-    /// for all four skills.
+    /// Reads the opening story (focus nil) or a follow-up reply (focus = the skill it targeted)
+    /// and validates the model's proposal through `DebriefScoring`.
     static func read(answer: String,
                      question: String,
                      focus: Stat?,
                      context: AFMDebriefContext,
-                     earlier: [String],
-                     missionSkipped: Bool = false) async throws -> TurnReading {
-        if obviouslyUnclear(answer) {
-            return TurnReading(kind: .unclear, observation: "", scores: [:], confidence: 0, note: "")
+                     earlier: [String]) async throws -> ValidatedTurnReading {
+        if let quick = DebriefScoring.prefilterClassification(answer) {
+            return ValidatedTurnReading(
+                classification: quick,
+                observation: "",
+                skillReadings: [:],
+                relevanceConfidence: 0,
+                note: ""
+            )
         }
 
         let prompt = focus.map {
@@ -107,74 +72,18 @@ enum DebriefBrain {
             temperature: 0.1
         )
 
-        var scores: [Stat: Int] = [:]
-        var evidence: [Stat: Double] = [:]
-        for (stat, reading) in r.skills {
-            guard let weight = weight(of: reading.evidence),
-                  grounded(reading.quote, in: answer, stat: stat, focus: focus) else { continue }
-            scores[stat] = honest(reading.score, reading.evidence)
-            evidence[stat] = weight
+        var validated = DebriefScoring.validateTurnReading(r, answer: answer, focus: focus, cleanText: clean)
+        if !validated.note.isEmpty {
+            let best = validated.scores.values.max() ?? 0
+            validated = ValidatedTurnReading(
+                classification: validated.classification,
+                observation: validated.observation,
+                skillReadings: validated.skillReadings,
+                relevanceConfidence: validated.relevanceConfidence,
+                note: trimmedNote(validated.note, best: best)
+            )
         }
-        // Follow-ups ask "did you…". A plain "no, I didn't" answers it, so it scores low
-        // instead of counting as no evidence, even when the model called it missing.
-        // The model sometimes labels "not really" as didNotDoIt, so both kinds count here.
-        if let focus, scores[focus] == nil, r.kind == .story || r.kind == .didNotDoIt, startsWithNo(answer) {
-            scores[focus] = 20
-            evidence[focus] = 1
-        }
-        // After a skipped mission the replies are plans, not behavior, so they can't score high.
-        if missionSkipped || (focus == nil && r.kind == .didNotDoIt) {
-            scores = scores.mapValues { min($0, 60) }
-        }
-        let usable = r.kind == .story || r.kind == .didNotDoIt
-        return TurnReading(kind: focus != nil && r.kind == .didNotDoIt ? .story : r.kind,
-                           observation: clean(r.whatHappened),
-                           scores: usable ? scores : [:],
-                           evidence: usable ? evidence : [:],
-                           confidence: clampConfidence(r.confidence),
-                           note: trimmedNote(clean(r.note), best: scores.values.max() ?? 0))
-    }
-
-    /// True when the model's quote proves the evidence: its words are really in the reply, and a
-    /// Courage or Clarity quote is about the USER ("I said…"), not only the other person ("she
-    /// paused"). The skill the question asked about is exempt from the "I" rule, so short answers
-    /// like "one sentence" or "yes" still count for it.
-    static func grounded(_ quote: String, in answer: String, stat: Stat, focus: Stat?) -> Bool {
-        func words(_ text: String) -> [String] {
-            text.lowercased().replacingOccurrences(of: "’", with: "'")
-                .split(whereSeparator: { !$0.isLetter && !$0.isNumber && $0 != "'" }).map(String.init)
-        }
-        let quoted = words(quote)
-        guard !quoted.isEmpty else { return false }
-        let said = Set(words(answer))
-        // Speech-to-text and the model's copying both slip a little, so most (not all) words must match.
-        guard Double(quoted.filter(said.contains).count) >= Double(quoted.count) * 0.6 else { return false }
-        guard stat == .courage || stat == .clarity, stat != focus else { return true }
-        // Only "I"/"we" as the one acting: "me"/"my" also turn up in the other person's words ("finally you ask me").
-        let firstPerson: Set<String> = ["i", "i'm", "i'd", "i've", "i'll", "we", "we're", "we'd"]
-        return quoted.contains(where: firstPerson.contains)
-    }
-
-    /// How much one reading counts toward a skill's score; nil when there is no evidence.
-    static func weight(of evidence: Evidence) -> Double? {
-        switch evidence {
-        case .missing: return nil
-        case .partial: return 0.5
-        case .clear: return 1
-        }
-    }
-
-    /// The model's score as given, except vague evidence can't claim top marks. No floors:
-    /// a reply that shows a skill went badly keeps its low score.
-    static func honest(_ score: Int, _ evidence: Evidence) -> Int {
-        let score = min(max(score, 0), 100)
-        return evidence == .partial ? min(score, 75) : score
-    }
-
-    /// True for replies that open with a plain "no" ("No.", "not really", "nope, I didn't…").
-    static func startsWithNo(_ answer: String) -> Bool {
-        let lower = answer.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-        return ["no", "nope", "nah", "not really", "i didn't", "i did not", "didn't"].contains { lower == $0 || lower.hasPrefix($0 + " ") || lower.hasPrefix($0 + ",") || lower.hasPrefix($0 + ".") }
+        return validated
     }
 
     /// A strong answer gets praise only: the model sometimes tacks "try … next time" onto it.
@@ -189,10 +98,6 @@ enum DebriefBrain {
         guard let cut = head.lastIndex(where: { ",;—.-".contains($0) }) else { return note }
         let kept = note[..<cut].trimmingCharacters(in: .whitespaces)
         return kept.count >= 12 ? kept + "." : note
-    }
-
-    private static func clampConfidence(_ value: Int) -> Int {
-        min(max(value, 20), 98)
     }
 
     // MARK: - Writing Moko's messages
@@ -216,7 +121,10 @@ enum DebriefBrain {
             temperature: 0.3
         )
         let question = clean(reply.question)
-        guard isUsableQuestion(question) else {
+        let loweredQuestion = question.lowercased()
+        let bannedFollowUpAngles = ["wait quietly", "stay quiet", "stay quietly"]
+        guard isUsableQuestion(question),
+              !bannedFollowUpAngles.contains(where: loweredQuestion.contains) else {
             throw AFMError.generationFailed("Follow-up failed checks: \(question)")
         }
         // A question Moko already asked would feel like it wasn't listening. Short ones (the opener)
@@ -248,8 +156,8 @@ enum DebriefBrain {
                        alreadySaid: alreadySaid)
     }
 
-    /// Responds to an off-track reply and asks the last question again, more simply.
-    static func redirect(context: AFMDebriefContext, turns: [DebriefTurn], kind: ReplyKind) async throws -> String {
+    /// Responds to an off-track or ambiguous reply and asks the last question again, more simply.
+    static func redirect(context: AFMDebriefContext, turns: [DebriefTurn], kind: ReplyClassification) async throws -> String {
         let reply = try await AFM.generate(
             RedirectReply.self,
             instructions: DebriefPrompts.redirectInstructions,
@@ -268,13 +176,12 @@ enum DebriefBrain {
                            fallbackQuestion: previous)
     }
 
-    /// Friendly goodbyes added after the model's reflection. Picked by the mission title, so the
-    /// same mission always says the same thing and different missions vary.
+    /// Friendly, conversational goodbyes added after the model's reflection.
     private static let sendOffs = [
-        "See you on the next one.",
-        "Enjoy the rest of your day — catch you on the next mission.",
-        "Nice work showing up for this. See you next time.",
-        "That's a wrap for today. Talk soon.",
+        "Thanks for talking that through with me — catch you on the next one.",
+        "Appreciate you sharing that. Enjoy the rest of your day, and we'll chat again soon.",
+        "Glad we got to unpack that together. See you next time.",
+        "Thanks for checking in today — talk soon.",
     ]
 
     /// Moko's last message: the model's reflection plus a send-off.
@@ -299,40 +206,273 @@ enum DebriefBrain {
         return "\(reflection) \(sendOffs[pick(context.title, sendOffs.count)])"
     }
 
-    // MARK: - Final scores (plain Swift)
+    // MARK: - Final scores (delegated to Scoring.swift)
 
-    /// How much the user's previous score counts, in the same units as evidence (clear = 1).
-    /// One clear reply outweighs it 2:1; a single vague one only nudges it.
-    // shortcut: a fixed prior weight; tune against real debriefs if scores move too much or too little.
-    static let priorWeight = 0.5
+    /// Final 0–100 per skill from current-debrief evidence only. Unobserved skills are omitted.
+    static func finalScores(perTurn: [(scores: [Stat: Int], weights: [Stat: Double])]) -> [Stat: Int] {
+        DebriefScoring.finalScores(perTurn: perTurn)
+    }
+}
 
-    /// Final 0–100 per skill: the evidence-weighted average of every reply that showed it,
-    /// blended with `previous` (the user's last Insights score) by how much evidence there is.
-    /// A skill nothing showed keeps its previous score: no evidence, no change.
-    /// With no evidence and no history the skill is left out; the caller decides what to show.
-    static func finalScores(perTurn: [(scores: [Stat: Int], evidence: [Stat: Double])],
-                            previous: [Stat: Int]) -> [Stat: Int] {
-        var result: [Stat: Int] = [:]
-        for stat in Stat.allCases {
-            var weight = 0.0, total = 0.0
-            for turn in perTurn {
-                guard let score = turn.scores[stat] else { continue }
-                // Grades saved before evidence existed count as clear.
-                let w = turn.evidence[stat] ?? 1
-                weight += w
-                total += Double(score) * w
-            }
-            switch (weight > 0, previous[stat]) {
-            case (true, let prior?):
-                result[stat] = Int(((total + Double(prior) * priorWeight) / (weight + priorWeight)).rounded())
-            case (true, nil):
-                result[stat] = Int((total / weight).rounded())
-            case (false, let prior?):
-                result[stat] = prior
-            case (false, nil):
-                break
+
+// MARK: - Opening & Text Checks
+
+extension DebriefBrain {
+
+    // MARK: - Opening (plain Swift)
+
+    /// Warm, conversational ways to open the debrief (plain Swift so it's instant and never
+    /// presumes how it went or asks "how did it feel?").
+    static let openers = [
+        "Glad you're here. Walk me through %@ — what happened?",
+        "Welcome back. Tell me a bit about %@ — how did the moment play out?",
+        "Good to see you. Whenever you're ready, tell me how %@ went.",
+    ]
+
+    /// Moko's first message, e.g. "Hey Ankit! Glad you're here. Walk me through introducing yourself — what happened?".
+    static func opening(context: AFMDebriefContext) -> String {
+        greeting(name: context.userName) + " " + String(format: openers[pick(context.title, openers.count)],
+                                                        casualName(of: context.title))
+    }
+
+    /// Turns an imperative mission title into a natural "-ing" phrase ("Introduce Yourself" → "introducing yourself").
+    /// Noun-phrase titles ("Dinner Suggestion", "Coffee Chat") stay natural ("your dinner suggestion").
+    static func casualName(of title: String) -> String {
+        let parts = title.split(separator: " ").map(String.init)
+        guard let first = parts.first else { return title.lowercased() }
+        let lowerFirst = first.lowercased()
+        let rest = parts.dropFirst().joined(separator: " ").lowercased()
+
+        let knownVerbs: Set<String> = [
+            "ask", "say", "speak", "tell", "share", "invite", "suggest", "introduce", "decline",
+            "correct", "check", "call", "text", "message", "greet", "talk", "set", "raise", "bring",
+            "make", "give", "start", "join", "reach", "open", "admit", "turn", "follow", "plan",
+            "stand", "sit", "stop", "keep", "show", "try", "meet", "order", "return", "swap",
+            "send", "write", "post", "visit", "catch", "hang", "go", "walk", "thank", "listen",
+            "name", "end", "own"
+        ]
+        if MissionBank.all.contains(where: { $0.title == title }) || knownVerbs.contains(lowerFirst) {
+            let ing = lowerFirst.hasSuffix("ing") ? lowerFirst : gerund(lowerFirst)
+            return ing + (rest.isEmpty ? "" : " " + rest)
+        }
+        if lowerFirst.hasSuffix("ing") {
+            return title.lowercased()
+        }
+        return "your " + title.lowercased()
+    }
+
+    /// "share" → "sharing", "set" → "setting", "ask" → "asking".
+    static func gerund(_ verb: String) -> String {
+        let doubles: Set<String> = ["set", "admit", "get", "put", "stop", "plan", "chat", "sit", "run", "hit",
+                                    "let", "begin", "commit", "submit", "forget", "regret", "shop", "drop", "grab"]
+        if doubles.contains(verb), let last = verb.last { return verb + String(last) + "ing" }
+        if verb.hasSuffix("ie") { return String(verb.dropLast(2)) + "ying" }
+        if verb.hasSuffix("e"), !verb.hasSuffix("ee"), !verb.hasSuffix("ye"), !verb.hasSuffix("oe") {
+            return String(verb.dropLast()) + "ing"
+        }
+        return verb + "ing"
+    }
+
+    /// "Hey Leo!" or just "Hey!".
+    static func greeting(name: String) -> String {
+        name.isEmpty ? "Hey!" : "Hey \(name)!"
+    }
+
+    /// A stable choice per mission title, so the same mission always phrases things the same way.
+    static func pick(_ seed: String, _ count: Int) -> Int {
+        seed.unicodeScalars.reduce(0) { $0 + Int($1.value) } % max(count, 1)
+    }
+
+    // MARK: - Text checks
+
+    /// Words that turn a debrief into rumination or therapy (non-rumination rule).
+    // "feel" alone also catches "did it feel right?", which the model slips into re-asked questions.
+    static let bannedQuestionPhrases = ["feel", "why did you", "why do you", "why didn't you"]
+
+    /// Joins reaction + question after checking both. Falls back to `fallbackQuestion` when only the
+    /// question is bad; throws when nothing usable is left.
+    static func combine(reaction rawReaction: String, question rawQuestion: String,
+                        fallbackQuestion: String?) throws -> String {
+        var reaction = clean(rawReaction)
+        let question = clean(rawQuestion)
+
+        // A reaction must be a statement; a question inside it would make two questions.
+        // Angle brackets mean a template placeholder leaked ("<teammate>").
+        if reaction.contains("?") || reaction.count > 170 || reaction.contains("<") { reaction = "" }
+
+        let finalQuestion: String
+        if isUsableQuestion(question) {
+            finalQuestion = question
+        } else if let fallbackQuestion, !fallbackQuestion.isEmpty {
+            finalQuestion = fallbackQuestion
+        } else {
+            throw AFMError.generationFailed("Reply failed checks: \(reaction) | \(question)")
+        }
+        // Every reaction ends like a sentence, so it never runs into the question.
+        if !reaction.isEmpty, !".!—".contains(reaction.last ?? ".") { reaction += "." }
+        return reaction.isEmpty ? finalQuestion : "\(reaction) \(finalQuestion)"
+    }
+
+    /// One real question: a single "?", a sane length, no leaked placeholder, no therapy wording.
+    static func isUsableQuestion(_ question: String) -> Bool {
+        let lowered = question.lowercased()
+        return question.hasSuffix("?")
+            && question.filter({ $0 == "?" }).count == 1
+            && (10...200).contains(question.count)
+            && !question.contains("<")
+            && !bannedQuestionPhrases.contains(where: lowered.contains)
+    }
+
+    /// Leads into a bank question the way people talk ("And did you…?") instead of a cold form
+    /// question. The connector is picked from the reaction, so it varies but never flickers.
+    static func flowing(_ question: String, seed: String, alreadySaid: String = "") -> String {
+        guard let first = question.split(separator: " ").first,
+              ["Did", "What", "Who", "How", "Was", "Were", "When", "Which", "Is"].contains(String(first)) else {
+            return question
+        }
+        // The last lead used is skipped, so the same "Quick one —" never comes twice in a row.
+        let leads = ["And ", "So, ", "Quick one — ", "Out of curiosity, "]
+        let lastUsed = leads.filter { alreadySaid.contains(". " + $0) }
+        let lead = fresh(leads, seed: seed, alreadySaid: lastUsed.isEmpty ? "" : lastUsed.joined())
+        return lead + question.prefix(1).lowercased() + question.dropFirst()
+    }
+
+    /// Lower-cased words of 3+ letters, minus common words, ignoring punctuation.
+    static func contentWords(_ text: String) -> Set<String> {
+        Set(text.lowercased().split(whereSeparator: { !$0.isLetter }).map(String.init)
+            .filter { $0.count > 2 && !stopWords.contains($0) })
+    }
+
+    static let stopWords: Set<String> = [
+        "the", "and", "you", "your", "did", "how", "what", "for", "with", "that", "was", "were", "they",
+        "them", "their", "her", "his", "him", "she", "about", "have", "this", "when", "then", "from",
+        "just", "into", "out", "our", "are", "but", "not", "any", "can", "got", "get", "had", "has",
+        "its", "one", "who", "why", "did", "does", "doing", "done", "too", "very", "really", "go", "went",
+    ]
+
+    /// The question at the end of a coach message ("Nice. Did you…?" → "Did you…?").
+    /// Splits only at sentence ends, so "…hanging out — you or them?" stays whole.
+    static func questionPart(of message: String) -> String {
+        guard message.hasSuffix("?") else { return message }
+        let sentenceEnds = [". ", "! "].compactMap { message.range(of: $0, options: .backwards)?.upperBound }
+        guard let start = sentenceEnds.max() else { return message }
+        return String(message[start...]).trimmingCharacters(in: .whitespaces)
+    }
+
+    /// Strips quotes, speaker labels and stray whitespace the model sometimes adds.
+    static func clean(_ text: String) -> String {
+        var s = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        for prefix in ["Moko:", "Coach:", "reaction:", "question:", "Reaction:", "Question:"] where s.hasPrefix(prefix) {
+            s = String(s.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
+        }
+        let quotes: Set<Character> = ["\"", "“", "”"]
+        if let first = s.first, let last = s.last, quotes.contains(first), quotes.contains(last), s.count > 1 {
+            s = String(s.dropFirst().dropLast())
+        }
+        return s.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+
+// MARK: - Reactions
+
+extension DebriefBrain {
+
+    /// How strongly a reply showed the skill it was about.
+    enum ReactionLevel {
+        case strong, some, little, unknown
+
+        init(score: Int?) {
+            switch score {
+            case .some(70...): self = .strong
+            case .some(45..<70): self = .some
+            case .some(1..<45): self = .little
+            default: self = .unknown
             }
         }
-        return result.mapValues { min(max($0, 0), 100) }
+    }
+
+    /// Lines per skill and level. Plain words, no grades like "that shows clarity",
+    /// no guessed feelings, nothing that needs the user's details to make sense.
+    private static let lines: [Stat: [ReactionLevel: [String]]] = [
+        .courage: [
+            .strong: ["Going first like that takes guts.",
+                      "Honestly, jumping in is the hardest part.",
+                      "Nice — you didn't wait for the perfect moment."],
+            .some: ["Nice, you still went for it.",
+                    "That counts — the first try is always the hardest."],
+            .little: ["That's a tough one to push through, honestly.",
+                      "Holding back happens to everyone — trying still counts."],
+        ],
+        .clarity: [
+            .strong: ["Short and clear — love that.",
+                      "Nice, no over-explaining at all.",
+                      "That's about as clear as it gets."],
+            .some: ["Fair — getting it out at all is the main thing.",
+                    "Nice, the point still came across."],
+            .little: ["Restarting happens to everyone, honestly.",
+                      "Totally normal when you're put on the spot."],
+        ],
+        .presence: [
+            .strong: ["Good eye — that's easy to miss in the moment.",
+                      "Nice, you were really tuned in to them.",
+                      "That's a sharp catch."],
+            .some: ["Makes sense — a lot happens at once in moments like that.",
+                    "Nice, you caught some of it."],
+            .little: ["Honestly, most people are in their own head right then.",
+                      "Totally normal — it's hard to notice much while you're figuring out what to say."],
+        ],
+        .warmth: [
+            .strong: ["That's a really considerate touch.",
+                      "Love that — it makes it feel two-way.",
+                      "Nice, that's the kind of thing people remember."],
+            .some: ["Nice, that keeps it friendly.",
+                    "Fair — that still comes across as kind."],
+            .little: ["Fair, that's an easy one to skip in the moment.",
+                      "Makes sense — it's easy to forget when you're focused on the ask."],
+        ],
+    ]
+
+    /// When the user said the mission didn't happen.
+    private static let skippedStory = ["No judgment — skipping one happens to everyone.",
+                                       "Fair enough, that one's harder than it sounds."]
+    /// Replies after a skipped mission are plans, so Moko reacts to the plan.
+    private static let skippedPlan = ["That sounds doable.", "Makes sense — small steps count."]
+    /// When the reply didn't show the skill either way.
+    private static let neutral = ["Got it —", "Okay —", "Makes sense —", "Right —"]
+
+    /// Moko's reaction to the last reply. `focus` is the skill it was about (nil for the story,
+    /// which is read for Courage), `score` the model's score for it, `seed` the user's words.
+    static func reaction(focus: Stat?, score: Int?, missionSkipped: Bool, skippedJustNow: Bool,
+                         seed: String, alreadySaid: String = "") -> String {
+        let options: [String]
+        if skippedJustNow {
+            options = skippedStory
+        } else if missionSkipped {
+            options = skippedPlan
+        } else {
+            let level = ReactionLevel(score: score)
+            options = lines[focus ?? .courage]?[level] ?? neutral
+        }
+        return fresh(options, seed: seed, alreadySaid: alreadySaid)
+    }
+
+    /// The seed's pick, or the next option Moko hasn't used in this chat yet.
+    static func fresh(_ options: [String], seed: String, alreadySaid: String) -> String {
+        let start = pick(seed, options.count)
+        for offset in 0..<options.count {
+            let option = options[(start + offset) % options.count]
+            if !alreadySaid.contains(option) { return option }
+        }
+        return options[start]
+    }
+
+    /// The reaction followed by the next question, flowing like speech:
+    /// "Going first like that takes guts. And what was your manager's reaction…?"
+    static func message(reaction: String, question: String, seed: String, alreadySaid: String = "") -> String {
+        if reaction.hasSuffix("—") {
+            return reaction + " " + question.prefix(1).lowercased() + question.dropFirst()
+        }
+        return reaction + " " + flowing(question, seed: seed, alreadySaid: alreadySaid)
     }
 }

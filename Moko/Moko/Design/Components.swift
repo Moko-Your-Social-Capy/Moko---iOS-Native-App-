@@ -2249,18 +2249,43 @@ struct ScoreReveal: View {
     @State private var tick = 0
     @Environment(\.accessibilityReduceMotion) var reduceMotion
 
+    private var overallAverage: Int? {
+        guard scores.count == StatParameter.allCases.count else { return nil }
+        return scores.values.reduce(0, +) / StatParameter.allCases.count
+    }
+
     var body: some View {
         VStack(spacing: 22) {
-            // Large average number with numeric text transition
-            Text("\(average)")
-                .font(.system(size: 64, weight: .heavy, design: .rounded))
-                .foregroundStyle(MokoColor.night)
-                .contentTransition(.numericText(value: Double(average)))
-                .animation(MokoMotion.snappy, value: average)
+            if let overallAverage {
+                // Large average number only when all four skills have valid evidence (Spec §17)
+                Text("\(average)")
+                    .font(.system(size: 64, weight: .heavy, design: .rounded))
+                    .foregroundStyle(MokoColor.night)
+                    .contentTransition(.numericText(value: Double(average)))
+                    .animation(MokoMotion.snappy, value: average)
 
-            Text("Average Score")
-                .font(.caption)
-                .foregroundStyle(MokoColor.nightMuted.opacity(0.75))
+                Text("Average Score")
+                    .font(.caption)
+                    .foregroundStyle(MokoColor.nightMuted.opacity(0.75))
+            } else if scores.isEmpty {
+                Text("Insufficient evidence")
+                    .font(.title2.weight(.bold))
+                    .foregroundStyle(MokoColor.night)
+
+                Text("No skills had enough evidence to score this time.")
+                    .font(.caption)
+                    .foregroundStyle(MokoColor.nightMuted.opacity(0.75))
+                    .multilineTextAlignment(.center)
+            } else {
+                Text("\(scores.count) of \(StatParameter.allCases.count) skills assessed")
+                    .font(.title2.weight(.bold))
+                    .foregroundStyle(MokoColor.night)
+
+                Text("Overall average appears when all four skills are assessed.")
+                    .font(.caption)
+                    .foregroundStyle(MokoColor.nightMuted.opacity(0.75))
+                    .multilineTextAlignment(.center)
+            }
 
             Divider()
                 .padding(.vertical, 8)
@@ -2341,10 +2366,11 @@ struct ScoreReveal: View {
             } else {
                 // In reduce motion mode, skip to final state instantly
                 for stat in StatParameter.allCases {
-                    fills[stat] = Double(scores[stat] ?? 0) / 100
+                    if let value = scores[stat] {
+                        fills[stat] = Double(value) / 100
+                    }
                 }
-                let target = scores.values.reduce(0, +) / max(scores.count, 1)
-                average = target
+                average = overallAverage ?? 0
             }
         }
     }
@@ -2354,13 +2380,13 @@ struct ScoreReveal: View {
         for stat in StatParameter.allCases {
             try? await Task.sleep(for: .milliseconds(250))
             withAnimation(.spring(response: 0.7, dampingFraction: 0.8)) {
-                fills[stat] = Double(scores[stat] ?? 0) / 100
+                fills[stat] = scores[stat].map { Double($0) / 100 } ?? 0
             }
             tick += 1
         }
 
-        // Count up the average in 20 steps
-        let target = scores.values.reduce(0, +) / max(scores.count, 1)
+        // Count up the average in 20 steps only when all 4 skills are assessed
+        guard let target = overallAverage else { return }
         for step in 1...20 {
             try? await Task.sleep(for: .milliseconds(30))
             average = target * step / 20
