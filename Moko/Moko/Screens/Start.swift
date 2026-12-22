@@ -122,7 +122,7 @@ private struct SplashCanvas: View {
 
     var body: some View {
         ZStack {
-            MokoColor.surface
+            MokoColor.skyTint
 
             // The Sky block. Full screen at first (its wave edge hangs below the
             // screen), then it slides up to about half the screen.
@@ -451,7 +451,6 @@ struct OnboardingAuthView: View {
     @State private var email = ""
     @State private var password = ""
     // This remembers whether the password is visible.
-    @State private var isPasswordVisible = false
     // This stops another request while sign-in is running.
     @State private var isAuthenticating = false
     // This shows a message if the sign-in or provider request fails.
@@ -470,7 +469,7 @@ struct OnboardingAuthView: View {
             let sheetHeight = geometry.size.height - bandHeight
 
             ZStack(alignment: .top) {
-                MokoColor.surface.ignoresSafeArea()
+                MokoColor.skyTint.ignoresSafeArea()
 
                 WaveBottom()
                     .fill(MokoColor.sky)
@@ -520,12 +519,12 @@ struct OnboardingAuthView: View {
             VStack(spacing: 16) {
                 VStack(spacing: 4) {
                     Text("Welcome back")
-                        .font(.custom("Fredoka", size: 30).weight(.bold))
+                        .font(MokoFont.headlineMD)
                         .foregroundStyle(MokoColor.night)
 
                     Text("Moko's glad you're here.")
-                        .font(.custom("DM Sans", size: 14))
-                        .foregroundStyle(MokoColor.night.opacity(0.7))
+                        .font(MokoFont.bodyMD)
+                        .foregroundStyle(MokoColor.nightMuted)
                 }
                 .multilineTextAlignment(.center)
 
@@ -536,14 +535,26 @@ struct OnboardingAuthView: View {
 
                 signInDivider
 
-                VStack(spacing: 8) {
-                    emailField
-                    passwordField
+                VStack(spacing: 12) {
+                    MokoAuthField(icon: "envelope.fill", placeholder: "Email address", text: $email, isBusy: isAuthenticating)
+                    MokoAuthField(icon: "lock.fill", placeholder: "Password", text: $password, isSecure: true, isBusy: isAuthenticating)
+                }
+
+                HStack {
+                    Spacer()
+                    Button {
+                        isShowingPasswordResetNotice = true
+                    } label: {
+                        Text("Forgot password?")
+                            .font(MokoFont.bodyMD)
+                            .foregroundStyle(MokoColor.nightMuted)
+                    }
+                    .buttonStyle(.plain)
                 }
 
                 if let errorMessage {
                     Text(errorMessage)
-                        .font(.custom("DM Sans", size: 14))
+                        .font(MokoFont.bodyMD)
                         .foregroundStyle(MokoColor.error)
                         .fixedSize(horizontal: false, vertical: true)
                         // Shake once each time a sign-in mistake happens.
@@ -603,7 +614,7 @@ struct OnboardingAuthView: View {
                     .scaledToFit()
                     .frame(width: 20, height: 20)
                 Text("Continue with Google")
-                    .font(.custom("DM Sans", size: 16).weight(.bold))
+                    .font(MokoFont.bodyBold)
                     .foregroundStyle(MokoColor.night)
                     .frame(maxWidth: .infinity)
                 Color.clear
@@ -612,7 +623,10 @@ struct OnboardingAuthView: View {
             .padding(.horizontal, 24)
             .frame(maxWidth: .infinity)
             .frame(height: 56)
-            .background(MokoColor.skyTint, in: Capsule())
+            .background(.white, in: Capsule())
+            .overlay {
+                Capsule().strokeBorder(MokoColor.skyTint, lineWidth: 1.5)
+            }
         }
         .buttonStyle(MokoPressStyle())
         .disabled(isAuthenticating)
@@ -631,67 +645,6 @@ struct OnboardingAuthView: View {
                 .frame(height: 1)
         }
         .accessibilityElement(children: .combine)
-    }
-
-    private var emailField: some View {
-        TextField("Email address", text: $email)
-            .font(MokoFont.bodyMD)
-            .foregroundStyle(MokoColor.night)
-            .padding(.horizontal, 20)
-            .frame(height: 56)
-            .background(MokoColor.skyTint, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .textContentType(.emailAddress)
-            .keyboardType(.emailAddress)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-    }
-
-    private var passwordField: some View {
-        VStack(spacing: 6) {
-            HStack(spacing: 8) {
-                Group {
-                    if isPasswordVisible {
-                        TextField("Password", text: $password)
-                    } else {
-                        SecureField("Password", text: $password)
-                    }
-                }
-                .font(MokoFont.bodyMD)
-                .foregroundStyle(MokoColor.night)
-                .textContentType(.password)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-
-                Button {
-                    isPasswordVisible.toggle()
-                } label: {
-                    Image(systemName: isPasswordVisible ? "eye" : "eye.slash")
-                        .font(.system(size: 18))
-                        .foregroundStyle(MokoColor.night.opacity(0.7))
-                        .frame(width: 40, height: 40)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(isPasswordVisible ? "Hide password" : "Show password")
-            }
-            .padding(.leading, 20)
-            .padding(.trailing, 12)
-            .frame(height: 56)
-            .background(MokoColor.skyTint, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-
-            HStack {
-                Spacer()
-                Button {
-                    isShowingPasswordResetNotice = true
-                } label: {
-                    Text("Forgot password?")
-                        .font(.custom("DM Sans", size: 12).weight(.medium))
-                        .foregroundStyle(MokoColor.night.opacity(0.7))
-                        .padding(.vertical, 2)
-                }
-                .buttonStyle(.plain)
-            }
-        }
     }
 
     @MainActor

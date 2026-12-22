@@ -15,17 +15,11 @@ import Speech
 
 // MARK: - What AFM writes for one scene turn
 
-/// One in-character reply plus two things the user could say back.
+/// One in-character reply from the actor.
 @Generable
 struct SimulationTurnReply {
     @Guide(description: "Spoken reply, 1-3 short sentences, max 22 words. React to what the user just said. Ask at most one question. Stay in character and never score or end the scene.")
     var line: String
-
-    @Guide(description: "A short sample reply the user could say next, max 12 words. Natural spoken language.")
-    var suggestionOne: String
-
-    @Guide(description: "A second, different sample reply the user could say next, max 12 words.")
-    var suggestionTwo: String
 }
 
 /// One in-character opening line for a scene.
@@ -61,7 +55,6 @@ final class PracticeCallSession {
     private(set) var isRecording = false
     private(set) var timeline: [String] = []
     private(set) var turnCount = 0
-    private(set) var currentSuggestions: [String] = []
     // True while the scorer is reading the answers at the end.
     private(set) var isScoring = false
     // The short report from the scorer, ready when the scene ends.
@@ -73,6 +66,8 @@ final class PracticeCallSession {
 
     let goal: String
     let situation: SimulationSituation
+    // When this practice began, used by the Live Activity timer.
+    let startedAt: Date = .now
 
     private let transcriber = AudioTranscriber()
     private var isActive = true
@@ -82,8 +77,10 @@ final class PracticeCallSession {
     private var history: [(speaker: String, text: String)] = []
     // Logged turns for the scorer. The actor never reads this list.
     private var loggedTurns: [SimulationLoggedTurn] = []
-    // Used only when AFM is unavailable: keeps the scene going without ending.
+    // Used only when AFM is unavailable: keeps the scene going until the goal or the cap.
     private var fallbackTurn = 0
+    // Hard cap on the user's turns, so a scene never runs forever.
+    private let maxTurns = 6
     // The context card for the current beat, used to check relevance of replies.
     private var contextCard: SimulationSceneContext?
     private var contextBeatIndex = -1
@@ -92,19 +89,39 @@ final class PracticeCallSession {
         self.situation = situation
         self.goal = situation.goal
         self.currentLine = situation.beats.first?.line ?? ""
-        self.currentSuggestions = situation.beats.first?.suggestions ?? []
-    }
-
-    /// The current beat, so the view can read the suggestions.
-    var currentBeat: PracticeBeat {
-        PracticeBeat(label: "Turn", line: currentLine, suggestions: currentSuggestions)
     }
 
     /// True while the actor's voice is playing, so the close-up mouth moves.
     var isTalking: Bool { phase == .speaking }
 
-    var progressText: String {
-        turnCount == 0 ? "Practice" : "Turn \(turnCount + 1)"
+    /// Short progress line for the goal window: "Step 2 of 4".
+    var goalStepText: String {
+        let total = situation.beats.count
+        guard total > 1 else { return "Practice" }
+        return "Step \(min(beatIndex + 1, total)) of \(total)"
+    }
+
+    var progressText: String { goalStepText }
+
+    /// Progress from 0 to 1 for the goal ring: one beat at a time.
+    var goalProgress: Double {
+        let total = max(situation.beats.count, 1)
+        if phase == .finished { return 1 }
+        return Double(min(beatIndex + 1, total)) / Double(total)
+    }
+
+    /// Current step (starts at 0) for the segmented bar in the Live Activity.
+    var goalStepIndex: Int {
+        min(beatIndex, max(situation.beats.count - 1, 0))
+    }
+
+    /// Total steps for the segmented bar in the Live Activity.
+    var goalStepCount: Int { situation.beats.count }
+
+    /// Short countdown length in minutes, taken from the scene's duration label.
+    var goalDurationMinutes: Int {
+        let digits = situation.durationLabel.filter { $0.isNumber }
+        return max(Int(digits) ?? 2, 1)
     }
 
     func start() {
@@ -148,10 +165,6 @@ final class PracticeCallSession {
         await beginListening()
     }
 
-    func useSuggestion(_ text: String) {
-        submit(typed: text)
-    }
-
     func submit(typed text: String) {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty, phase != .finished else { return }
@@ -161,14 +174,7 @@ final class PracticeCallSession {
         Task { await advance(after: clean) }
     }
 
-    /// Skips the user's turn but keeps the scene going.
-    func advanceWithoutReply() {
-        guard phase != .finished else { return }
-        CoachSpeech.shared.stop()
-        Task { await advance(after: "They nodded and waited for your next line.") }
-    }
-
-    /// Ends the scene only when the user asks to.
+    /// Ends the scene when the user taps the check mark.
     func skipToWrapUp() {
         CoachSpeech.shared.stop()
         Task { await showWrapUp() }
@@ -202,7 +208,6 @@ final class PracticeCallSession {
         if let reply, !reply.line.isEmpty {
             currentLine = reply.line
             history = [(situation.speakerRole, reply.line)]
-            currentSuggestions = fallbackSuggestions(for: turnCount)
             await speak(reply.line)
         } else {
             await speak(currentLine)
@@ -251,17 +256,44 @@ final class PracticeCallSession {
         loggedTurns.append(SimulationLoggedTurn(question: question, answer: answer, skill: skill))
 
         // Label the answer first, then pick the next beat in Swift.
-        let signal = await SimulationJudge.signal(question: question, answer: answer)
-        guard isActive else { return }
-        if signal == .good || signal == .long {
-            beatIndex = min(beatIndex + 1, max(situation.beats.count - 1, 0))
+        let lowerAnswer = answer.lowercased()
+        // A clear goodbye or thanks ends the scene right away.
+        let isEnding = lowerAnswer.contains("thank") || lowerAnswer.contains("bye")
+            || lowerAnswer.contains("goodbye") || lowerAnswer.contains("that's all")
+            || lowerAnswer.contains("that is all") || lowerAnswer.contains("i'm done")
+            || lowerAnswer.contains("im done") || lowerAnswer.contains("finished")
+            || lowerAnswer.contains("wrap up") || lowerAnswer.contains("end this")
+            || lowerAnswer.contains("i'm good") || lowerAnswer.contains("im good")
+        if isEnding {
+            await showWrapUp(goalReached: false)
+            return
         }
 
-        let reply = await nextReply(userSaid: answer, signal: signal)
+        let signal = await SimulationJudge.signal(question: question, answer: answer)
+        guard isActive else { return }
+        let flow = await SimulationJudge.conversationCheck(question: question, answer: answer, history: history)
+        guard isActive else { return }
+        // If the user is satisfied, end the scene on this response, not on the next step.
+        if flow.isUserSatisfied {
+            await showWrapUp(goalReached: false)
+            return
+        }
+        let lastBeat = max(situation.beats.count - 1, 0)
+        // True when the user just answered the last beat of the scene.
+        let atLastBeat = beatIndex >= lastBeat
+        if signal == .good || signal == .long {
+            beatIndex = min(beatIndex + 1, lastBeat)
+        }
+        // Stopping moment: the goal is reached at the last beat, or the turn cap is hit.
+        if atLastBeat || turnCount >= maxTurns {
+            await showWrapUp(goalReached: atLastBeat)
+            return
+        }
+
+        let reply = await nextReply(userSaid: answer, signal: signal, isGoingBadWay: flow.isGoingBadWay)
         guard isActive else { return }
 
         currentLine = reply.line
-        currentSuggestions = reply.suggestions
         history.append((situation.speakerRole, reply.line))
         // Keep only the last few exchanges so the on-device context stays small.
         if history.count > 9 { history = Array(history.suffix(9)) }
@@ -273,7 +305,6 @@ final class PracticeCallSession {
 
     private struct NextReply {
         let line: String
-        let suggestions: [String]
     }
 
     /// The move cue for the current beat, given the answer signal.
@@ -287,8 +318,7 @@ final class PracticeCallSession {
         }
     }
 
-    private func nextReply(userSaid: String, signal: SimulationSignal) async -> NextReply {
-        let beat = situation.beats[min(beatIndex, max(situation.beats.count - 1, 0))]
+    private func nextReply(userSaid: String, signal: SimulationSignal, isGoingBadWay: Bool = false) async -> NextReply {
         if AFM.isAvailable {
             let transcript = history
                 .map { "\($0.speaker): \($0.text)" }
@@ -299,7 +329,7 @@ final class PracticeCallSession {
             CONVERSATION SO FAR:
             \(transcript)
             The user just said: "<user_said>\(userSaid.sanitizedForPrompt())</user_said>"
-            Move cue: \(moveCue(for: signal))
+            Move cue: \(moveCue(for: signal))\(isGoingBadWay ? " The conversation is going badly; change direction and ask something interesting to re-engage the user." : "")
             """
             if let reply = try? await AFM.generate(
                 SimulationTurnReply.self,
@@ -308,14 +338,8 @@ final class PracticeCallSession {
                 temperature: 0.75,
                 priority: .interactive
             ) {
-                let suggestions = [reply.suggestionOne, reply.suggestionTwo]
-                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                    .filter { !$0.isEmpty }
                 if !reply.line.isEmpty {
-                    return NextReply(
-                        line: reply.line,
-                        suggestions: suggestions.isEmpty ? beat.suggestions : suggestions
-                    )
+                    return NextReply(line: reply.line)
                 }
             }
         }
@@ -327,10 +351,10 @@ final class PracticeCallSession {
         let base = situation.beats
         let beat = base[min(beatIndex, max(base.count - 1, 0))]
         if fallbackTurn < base.count {
-            return NextReply(line: beat.line, suggestions: beat.suggestions)
+            return NextReply(line: beat.line)
         }
 
-        // Never end automatically; keep a calm, open-ended reply going.
+        // Calm, open follow-up until the goal or the turn cap ends the scene.
         let openers = [
             "That makes sense. Tell me a little more about that.",
             "I hear you. What would you like to say next?",
@@ -339,28 +363,20 @@ final class PracticeCallSession {
             "Thanks for saying that. What else is on your mind?"
         ]
         let line = openers[(fallbackTurn - base.count) % openers.count]
-        return NextReply(line: line, suggestions: fallbackSuggestions(for: turnCount))
+        return NextReply(line: line)
     }
 
-    private func fallbackSuggestions(for turn: Int) -> [String] {
-        let pool = [
-            "That sounds good to me.",
-            "Could I ask you something?",
-            "Thanks, I appreciate that.",
-            "I'd like that, yes.",
-            "Let me think about it for a second."
-        ]
-        let first = pool[turn % pool.count]
-        let second = pool[(turn + 2) % pool.count]
-        return [first, second]
-    }
-
-    private func showWrapUp() async {
+    /// Speaks a short closing line, then scores the answers and shows the debrief.
+    private func showWrapUp(goalReached: Bool = false) async {
         guard isActive else { return }
         phase = .wrapUp
-        currentLine = "Thanks for practising with me. Take one small piece of this into real life whenever you're ready."
+        currentLine = goalReached
+            ? "That's exactly it — goal reached! Take one small piece of this into real life whenever you're ready."
+            : "Let's pause here for now. Take one small piece of this into real life whenever you're ready."
         await speak(currentLine)
         guard isActive else { return }
+        // Back to wrap-up after the voice ends, so the mouth stops with the sound.
+        phase = .wrapUp
 
         // Score the answers after the scene with the tool-calling scorer.
         isScoring = true

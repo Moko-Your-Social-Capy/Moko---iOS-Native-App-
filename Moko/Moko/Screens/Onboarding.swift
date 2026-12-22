@@ -92,6 +92,7 @@ enum FamiliarPalette {
 enum OnboardingStep: Int, Hashable, CaseIterable {
     case nameEntry
     case ageEntry
+    case persona
     case screening
     case screeningResult
     case howItWorks
@@ -126,12 +127,15 @@ struct OnboardingFlowContainer: View {
     @AppStorage("userName") private var userName = ""
     // This remembers the age if the person leaves onboarding and comes back.
     @AppStorage("userAge") private var userAge = 20
+    // These remember the life stage and relationship picks for quests and the debrief.
+    @AppStorage(UserPersona.lifeStageKey) private var lifeStageRaw = ""
+    @AppStorage(UserPersona.relationshipKey) private var relationshipRaw = ""
 
     // This keeps the yes/no answers and the scored summary until the plan is saved.
     @State private var draft = OnboardingDraft()
     var body: some View {
         ZStack {
-            MokoColor.surface.ignoresSafeArea()
+            MokoColor.skyTint.ignoresSafeArea()
 
             NavigationStack(path: $path) {
                 OnboardingNameStepView(initialName: userName) { name in
@@ -179,6 +183,18 @@ struct OnboardingFlowContainer: View {
         case .ageEntry:
             OnboardingAgeStepView(initialName: userName, initialAge: userAge) { age in
                 userAge = age
+                path.append(.persona)
+            }
+            .onboardingNavigationBar()
+
+        case .persona:
+            // Ask what fills the user's days and whether they are single.
+            OnboardingPersonaView(
+                initialLifeStage: LifeStage(rawValue: lifeStageRaw),
+                initialRelationship: RelationshipStatus(rawValue: relationshipRaw)
+            ) { stage, relationship in
+                lifeStageRaw = stage.rawValue
+                relationshipRaw = relationship.rawValue
                 path.append(.screening)
             }
             .onboardingNavigationBar()
@@ -344,7 +360,7 @@ struct MicrophonePermissionView: View {
                 .buttonBorderShape(.capsule)
                 .padding(.horizontal, MokoLayout.Space.page)
                 .padding(.vertical, MokoLayout.Space.s3)
-                .background(MokoColor.surface.ignoresSafeArea(edges: .bottom))
+                .background(MokoColor.skyTint.ignoresSafeArea(edges: .bottom))
         }
         .navigationTitle("Microphone")
         .navigationBarTitleDisplayMode(.inline)
@@ -547,7 +563,7 @@ struct OnboardingNameStepView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollIndicators(.hidden)
-        .background(MokoColor.surface.ignoresSafeArea())
+        .background(MokoColor.skyTint.ignoresSafeArea())
         // This keeps the disabled action visible above the keyboard.
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Button(action: submit) {
@@ -561,7 +577,7 @@ struct OnboardingNameStepView: View {
             .disabled(!canContinue)
             .padding(.horizontal, 22)
             .padding(.vertical, 12)
-            .background(MokoColor.surface)
+            .background(MokoColor.skyTint)
         }
         // The task focuses the name field so the system keyboard opens on arrival.
         .task {
@@ -647,7 +663,7 @@ struct OnboardingAgeStepView: View {
                 .padding(.bottom, 18)
         }
         .padding(.horizontal, 22)
-        .background(MokoColor.surface.ignoresSafeArea())
+        .background(MokoColor.skyTint.ignoresSafeArea())
         // This keeps the main action above the bottom safe area.
         .safeAreaInset(edge: .bottom, spacing: 0) {
             MokoPrimaryButton(title: "Continue") {
@@ -655,7 +671,7 @@ struct OnboardingAgeStepView: View {
             }
             .padding(.horizontal, 22)
             .padding(.vertical, 12)
-            .background(MokoColor.surface)
+            .background(MokoColor.skyTint)
         }
         // A light tap confirms each age change.
         .sensoryFeedback(.selection, trigger: selectedAge)
@@ -729,7 +745,7 @@ struct OnboardingMicrophonePermissionView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.hidden)
-        .background(MokoColor.surface.ignoresSafeArea())
+        .background(MokoColor.skyTint.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 8) {
                 MokoPrimaryButton(
@@ -748,7 +764,7 @@ struct OnboardingMicrophonePermissionView: View {
             .padding(.horizontal, 20)
             .padding(.top, 12)
             .padding(.bottom, 8)
-            .background(MokoColor.surface)
+            .background(MokoColor.skyTint)
         }
         .navigationTitle("Microphone")
         .navigationBarTitleDisplayMode(.inline)
@@ -891,7 +907,7 @@ struct OnboardingReminderWarmUpView: View {
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
         }
-        .background(MokoColor.surface.ignoresSafeArea())
+        .background(MokoColor.skyTint.ignoresSafeArea())
         .navigationTitle("Daily reminder")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
@@ -1078,9 +1094,9 @@ struct OnboardingScreeningResultView: View {
             MokoPrimaryButton(title: "Continue", action: onContinue)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 12)
-                .background(MokoColor.surface)
+                .background(MokoColor.skyTint)
         }
-        .background(MokoColor.surface.ignoresSafeArea())
+        .background(MokoColor.skyTint.ignoresSafeArea())
     }
 
     private func categorySection(
@@ -1242,7 +1258,7 @@ struct OnboardingHowItWorksView: View {
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
         }
-        .background(MokoColor.surface.ignoresSafeArea())
+        .background(MokoColor.skyTint.ignoresSafeArea())
         .navigationTitle("How Moko works")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
@@ -1476,7 +1492,7 @@ struct OnboardingEmailSignUpView: View {
             .padding(.top, 32)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .background(MokoColor.surface.ignoresSafeArea())
+        .background(MokoColor.skyTint.ignoresSafeArea())
         .navigationTitle("Create account")
         .navigationBarTitleDisplayMode(.inline)
         // Keep the system Back button instead of drawing another in-page control.
@@ -2417,7 +2433,7 @@ struct OnboardingDoneView: View {
         }
         .background {
             ZStack(alignment: .top) {
-                MokoColor.surface.ignoresSafeArea()
+                MokoColor.skyTint.ignoresSafeArea()
                 MokoWaveBand(color: MokoColor.sky, height: 150)
                     .frame(height: 150)
                     .frame(maxHeight: .infinity, alignment: .top)

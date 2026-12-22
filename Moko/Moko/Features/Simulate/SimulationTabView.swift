@@ -36,7 +36,7 @@ struct SimulationTabView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Color(red: 0.97, green: 0.96, blue: 0.93)
+                MokoColor.skyTint
                     .ignoresSafeArea()
 
                 ScrollView(.vertical, showsIndicators: false) {

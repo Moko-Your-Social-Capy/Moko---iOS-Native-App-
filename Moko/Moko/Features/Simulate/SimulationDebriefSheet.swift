@@ -257,7 +257,7 @@ struct SimulationBriefingSheet: View {
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(red: 0.98, green: 0.97, blue: 0.94))
+        .background(MokoColor.skyTint)
     }
 
     private func infoRow(_ title: String, value: String) -> some View {

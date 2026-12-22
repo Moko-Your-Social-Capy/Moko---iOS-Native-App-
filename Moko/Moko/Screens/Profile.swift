@@ -749,6 +749,13 @@ struct ProfileSettingsView: View {
                     Label("Permissions", systemImage: "hand.raised")
                 }
 
+                // Lets the user change their onboarding life stage and relationship.
+                NavigationLink {
+                    PersonaSettingsView()
+                } label: {
+                    Label("Your life", systemImage: "person.2.fill")
+                }
+
                 NavigationLink {
                     AboutAndLegalSettingsView()
                 } label: {

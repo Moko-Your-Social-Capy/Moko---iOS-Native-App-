@@ -38,7 +38,7 @@ struct MokoRootView: View {
     @Query(sort: \Quest.date, order: .reverse) private var quests: [Quest]
 
     // Which tab is showing.
-    @State private var selectedTab: MokoTab = .overview
+    @State private var selectedTab: MokoTab = .relax
     // Which version of the Overview tab is showing.
     @State private var overviewMode: OverviewMode = .todo
     // Setting this opens the debrief full screen; nil closes it.
@@ -226,6 +226,15 @@ struct Overview: View {
     // This remembers only the quest skipped for today; it never deletes or edits the quest.
     @AppStorage("moko.skippedOverviewMission") private var skippedMissionKey = ""
 
+    // The five "How to do it" tips for today's quest.
+    @State private var missionTips: [QuestSuggestionItem] = []
+    // True until the tips have loaded once.
+    @State private var isLoadingMissionTips = true
+    // True after the user taps "How to do it" on the mission card.
+    @State private var showsMissionTips = false
+    // Lets the debrief send the user back to the matching Overview state.
+    @Environment(\.openOverview) private var openOverview
+
     /// The quest on the mission card.
     private var activeMission: Quest {
         mission ?? Quest.todaysMission(from: allQuests)
@@ -236,34 +245,50 @@ struct Overview: View {
     }
 
     var body: some View {
-        OverviewScaffold(
-            missionCard: {
-                if skippedMissionKey == skippedKeyForToday {
-                    skippedMissionCard
-                } else {
-                    missionCard(for: activeMission)
-                }
-            },
-            footer: {
-                // The pinned action opens today's quest. Hidden while the quest is paused.
-                if skippedMissionKey != skippedKeyForToday {
-                    NavigationLink {
-                        QuestDetailScreen(quest: activeMission)
-                    } label: {
-                        HStack(spacing: 10) {
-                            Text("Start today's quest")
-                        }
-                        .mokoText(MokoFont.Typeface.button)
-                        .foregroundStyle(MokoColor.night)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 60)
-                        .background(MokoColor.tangerine, in: Capsule())
+        ZStack {
+            OverviewScaffold(
+                missionCard: {
+                    if skippedMissionKey == skippedKeyForToday {
+                        skippedMissionCard
+                    } else {
+                        missionCard(for: activeMission)
                     }
-                    .buttonStyle(MokoPressStyle())
-                    .accessibilityHint("Opens today's quest")
+                },
+                footer: {
+                    // The pinned action opens today's quest. Hidden while the quest is paused.
+                    if skippedMissionKey != skippedKeyForToday {
+                        NavigationLink {
+                            QuestDetailScreen(quest: activeMission)
+                        } label: {
+                            HStack(spacing: 10) {
+                                Text("Start today's quest")
+                            }
+                            .mokoText(MokoFont.Typeface.button)
+                            .foregroundStyle(MokoColor.night)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 60)
+                            .background(MokoColor.tangerine, in: Capsule())
+                        }
+                        .buttonStyle(MokoPressStyle())
+                        .accessibilityHint("Opens today's quest")
+                    }
                 }
-            }
-        )
+            )
+        }
+        // Loads the five tips when the mission changes.
+        .task(id: activeMission.id) {
+            isLoadingMissionTips = true
+            let saved = QuestBriefStore.load(for: activeMission.id)
+            let prompt = QuestSuggestionPrompt(
+                title: activeMission.title,
+                notes: activeMission.notes,
+                category: activeMission.category,
+                goal: saved?.goal ?? activeMission.notes,
+                templateID: saved?.templateID
+            )
+            missionTips = await QuestSuggestionService.suggestions(for: prompt)
+            isLoadingMissionTips = false
+        }
     }
 
     // MARK: - Mission
@@ -362,6 +387,17 @@ struct Overview: View {
             }
             .buttonStyle(MokoPressStyle())
             .accessibilityLabel("Details for \(quest.title)")
+
+            // A button that opens the five "How to do it" tip cards as a lined-up row.
+            QuestTipsButton(isExpanded: showsMissionTips) {
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    showsMissionTips.toggle()
+                }
+            }
+            if showsMissionTips {
+                QuestTipsRow(suggestions: missionTips, isLoading: isLoadingMissionTips)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
 
             // Keeps the gentle "pause" option without crowding the card's main action.
             Button("Skip for today") {
@@ -964,6 +1000,8 @@ struct OverviewScaffold<MissionCard: View, Footer: View>: View {
             lastCalm: calmDowns.max(by: { $0.date < $1.date }),
             quote: dailyQuote
         )
+        // Keeps the Dynamic Island quick facts fresh when the Overview changes.
+        Task { await SettingsStore.shared.liveActivities.showToday() }
     }
 
     // MARK: - Footer

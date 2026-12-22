@@ -120,7 +120,7 @@ enum QuestCardService {
             instructions: QuestPrompts.cardInstructions,
             prompt: QuestPrompts.cardPrompt(seed),
             temperature: 0.4
-        ) else { return card }
+        ) else { return await guided(card, notes: seed.userNotes) }
 
         // Returns the trimmed text, or nil if it is empty or longer than `max` characters.
         func ok(_ s: String, max: Int) -> String? {
@@ -141,7 +141,8 @@ enum QuestCardService {
            (4...25).contains(v.split(separator: " ").count) {
             card.goal = secondPerson(v)
         }
-        return card
+        // Frame the card with a descriptive title and description.
+        return await guided(card, notes: seed.userNotes)
     }
 }
 
@@ -260,6 +261,17 @@ enum MissionValidator {
         let first = goal.split(separator: " ").first.map { $0.lowercased() } ?? ""
         guard !notVerbStarts.contains(first) else { return "Goal must start with an action verb." }
 
+        // A plain label or vague words in the title means the mission is too general.
+        let vagueTitleWords = ["someone", "people", "something", "anything", "general", "better", "confidence"]
+        let titleWordsLower = title.lowercased().split(whereSeparator: { !$0.isLetter }).map(String.init)
+        if titleWordsLower.contains(where: { vagueTitleWords.contains($0) }) {
+            return "Title is too general; name one concrete moment."
+        }
+        let vaguePhrases = ["the situation", "a topic", "the conversation", "in general", "talk about things", "something to say"]
+        if vaguePhrases.contains(where: { "\(scene) \(goal)".lowercased().contains($0) }) {
+            return "Scene or goal is too vague; name the concrete topic being discussed."
+        }
+
         // Whole-word check for blocked words, substring check for blocked phrases.
         let text = "\(title) \(scene) \(who) \(goal)".lowercased()
         let words = Set(text.split(whereSeparator: { !$0.isLetter }).map(String.init))
@@ -298,8 +310,13 @@ enum InventionPrompts {
     - Without one: practise the PATTERN's move in a new everyday moment. Never copy the pattern.
     - The goal must give a concrete moment to practise the SKILL, exactly as the SKILL line describes.
     - Keep the CATEGORY's kind of relationship (dating stays dating, family stays family, work stays work).
+    - If a USER PROFILE is given, fit the people and places to it (classmates, coworkers, customers, a partner) and keep the wording at their level.
+    - Every mission needs a concrete moment, a person by role and a concrete topic or decision. Ban vague words: someone, people, a topic, something, the situation, the conversation, in general, socialize.
 
     KEEP IT REAL
+    - Make it SPECIFIC, not general. Every card needs three concrete things: (1) an exact everyday moment (a morning stand-up, a lecture break, a customer call, a dinner with your partner), (2) one real other person by role from the user's profile (a teammate, your manager, a classmate, a customer, your partner), and (3) one concrete topic or decision being discussed (the Friday rota, splitting the bill, weekend plans, the late delivery).
+    - Title names the concrete moment, never a plain label. Good: "Ask for Friday Off", "Swap the Saturday Shift", "Split the Dinner Bill". Bad: "Talk to Someone", "Be More Confident", "Share Your Feelings".
+    - Ban vague words in title, scene and goal: someone, people, a topic, something, the situation, the conversation, in general, socialize.
     - Add one concrete detail about what is being discussed or decided, not decor like clocks, lights or weather.
     - The scene, who and goal describe the SAME moment and place.
     - Choose ONE offered format that fits. If none fits, keep the situation's own setting.
@@ -363,6 +380,13 @@ enum InventionPrompts {
         parts.append("PATTERN (the kind of move): \(anchor.title): \(anchor.goal)")
         parts.append("OFFERED FORMATS (pick one that fits): " + formats.joined(separator: " | "))
         parts.append("TONE: \(tone)")
+        let persona = UserPersona.current
+        if !persona.promptSummary.isEmpty {
+            parts.append("USER PROFILE: \(persona.promptSummary)")
+            if !persona.settingHint.isEmpty {
+                parts.append("FIT THE PROFILE: \(persona.settingHint).")
+            }
+        }
         let avoid = recentTitles.suffix(8)
         if !avoid.isEmpty {
             parts.append("Do not reuse these titles: " + avoid.joined(separator: "; "))
@@ -484,8 +508,21 @@ extension QuestCardService {
                                                        focus: focus,
                                                        seed: seed,
                                                        recentTitles: recentTitles) {
-            return invented
+            // Frame the invented card with a descriptive title and description.
+            return await guided(invented, notes: "")
         }
         return libraryCard(template)
+    }
+
+    /// Rewrites a card with the quest guide prompt: a descriptive title and description.
+    /// The guide uses the user's weak skills, last review and persona to fit the moment.
+    static func guided(_ card: QuestCard, notes: String) async -> QuestCard {
+        let prompt = QuestGuidePrompt(normalTitle: card.title, category: card.category,
+                                       difficulty: card.difficulty, notes: notes, who: card.who)
+        let guide = await QuestGuideService.card(for: prompt)
+        var updated = card
+        updated.title = guide.title
+        updated.scene = guide.description
+        return updated
     }
 }

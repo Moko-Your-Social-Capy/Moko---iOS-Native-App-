@@ -68,6 +68,21 @@ struct SimCapyCloseUp: View {
             .offset(y: size * 0.14)
         }
         .frame(width: size, height: size)
+        // Small sound icon when the actor speaks, so the talking state is clear.
+        .overlay(alignment: .bottomTrailing) {
+            if isTalking {
+                Image(systemName: "waveform")
+                    .font(.system(size: size * 0.13, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: size * 0.30, height: size * 0.30)
+                    .background(Circle().fill(SimArtPalette.sageDark))
+                    .overlay(Circle().stroke(.white, lineWidth: 2))
+                    .symbolEffect(.variableColor.iterative, isActive: isTalking)
+                    .transition(.scale.combined(with: .opacity))
+                    .accessibilityHidden(true)
+            }
+        }
+        .animation(.easeInOut(duration: 0.25), value: isTalking)
         // Gentle bob while talking (skipped with Reduce Motion).
         .offset(y: isTalking && !reduceMotion ? -1.5 : 0)
         .animation(.easeInOut(duration: 0.4), value: isTalking)
@@ -93,10 +108,11 @@ struct SimCapyCloseUp: View {
                 mouthOpen = true
                 return
             }
+            // Open and close the mouth with a soft fade while the voice plays.
             while !Task.isCancelled {
-                mouthOpen = true
-                try? await Task.sleep(for: .milliseconds(150))
-                mouthOpen = false
+                withAnimation(.easeInOut(duration: 0.12)) { mouthOpen = true }
+                try? await Task.sleep(for: .milliseconds(160))
+                withAnimation(.easeInOut(duration: 0.12)) { mouthOpen = false }
                 try? await Task.sleep(for: .milliseconds(130))
             }
         }

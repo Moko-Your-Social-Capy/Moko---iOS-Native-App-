@@ -55,7 +55,8 @@ extension DebriefContext {
             goal: briefGoal ?? (notes.isEmpty ? template.goal : ""),
             template: template,
             userName: userName,
-            tone: CoachTone.current
+            tone: CoachTone.current,
+            persona: UserPersona.current
         )
     }
 }
@@ -75,6 +76,11 @@ final class AFMDebriefCoach: DebriefCoaching {
 
     /// True once the user said the mission didn't happen; later questions adapt to that.
     private var missionSkipped = false
+
+    /// The context card for this mission, written once by AFM for the off-context check.
+    private var relevanceContext: DebriefContextCard?
+    /// The short note from the last off-context reply, shown by the redirect.
+    private var lastRelevanceNote: String?
 
     /// Moko's first message. Plain Swift (see DebriefBrain.opening), so it is instant.
     func greeting(for context: DebriefContext) async -> String {
@@ -97,6 +103,26 @@ final class AFMDebriefCoach: DebriefCoaching {
         }
 
         let question = transcript.last?.coach ?? ""
+
+        // Check the reply fits this mission before scoring it.
+        if relevanceContext == nil {
+            relevanceContext = await DebriefRelevanceService.context(for: context.afmContext)
+        }
+        if let relevanceContext {
+            let relevance = await DebriefRelevanceService.check(
+                answer: answer,
+                question: question,
+                context: relevanceContext
+            )
+            if !relevance.isRelevant {
+                // Off-topic or gibberish: do not score it. The redirect shows the note.
+                lastKind = .offTopic
+                lastRelevanceNote = relevance.note
+                return DebriefGrade(score: nil, note: "", focus: focus, isOffTrack: true)
+            }
+            lastRelevanceNote = nil
+        }
+
         do {
             let reading = try await DebriefBrain.read(
                 answer: answer,
@@ -171,6 +197,11 @@ final class AFMDebriefCoach: DebriefCoaching {
 
     /// Responds to an off-track reply and asks the same question again, more simply.
     func redirect(context: DebriefContext, transcript: [DebriefTurn]) async -> String {
+        // The off-context check already wrote a kind try-again note: use it.
+        if let note = lastRelevanceNote {
+            lastRelevanceNote = nil
+            return note
+        }
         if AFM.isAvailable,
            let message = try? await DebriefBrain.redirect(context: context.afmContext, turns: transcript, kind: lastKind) {
             return message

@@ -164,9 +164,12 @@ struct AFMDebriefContext: Sendable {
     let userName: String
     /// How Moko sounds in this chat (prompt voice and spoken voice).
     let tone: CoachTone
+    /// Who the user is, so questions fit their real life and tone.
+    let persona: UserPersona
 
     init(title: String, scene: String = "", who: String = "", goal: String = "",
-         template: MissionTemplate? = nil, userName: String = "", tone: CoachTone = .calm) {
+         template: MissionTemplate? = nil, userName: String = "", tone: CoachTone = .calm,
+         persona: UserPersona = .current) {
         self.title = title
         self.scene = scene
         self.who = who
@@ -174,6 +177,7 @@ struct AFMDebriefContext: Sendable {
         self.template = template ?? MissionBank.all[0]
         self.userName = userName
         self.tone = tone
+        self.persona = persona
     }
 
     /// The mission in a few labelled lines, shared by every prompt.
@@ -182,6 +186,10 @@ struct AFMDebriefContext: Sendable {
         if !scene.isEmpty { lines.append("SCENE: \(scene.sanitizedForPrompt(limit: 300))") }
         if !who.isEmpty { lines.append("WHO: \(who.sanitizedForPrompt(limit: 100))") }
         if !goal.isEmpty { lines.append("GOAL: \(goal.sanitizedForPrompt(limit: 300))") }
+        if !persona.promptSummary.isEmpty {
+            let hint = persona.settingHint.isEmpty ? "" : " Fit people and places to this (e.g. \(persona.settingHint))."
+            lines.append("USER PROFILE: \(persona.promptSummary.sanitizedForPrompt(limit: 160)).\(hint)")
+        }
         return lines.joined(separator: "\n")
     }
 }
@@ -200,9 +208,17 @@ enum DebriefPrompts {
     /// Who Moko is. Shared by every message Moko writes, so the voice stays the same.
     /// The picked tone adds one line that changes how Moko sounds.
     private static func persona(_ tone: CoachTone) -> String {
-        """
+        let user = UserPersona.current
+        var extra = ""
+        if !user.promptSummary.isEmpty {
+            extra = "\nThe user's profile: \(user.promptSummary.sanitizedForPrompt(limit: 160)). Use it only to pick fitting people, places and examples (classmates, coworkers, customers, a partner). Never say the profile back to the user."
+            if !user.toneNote.isEmpty {
+                extra += " Keep the chosen tone, with slightly \(user.toneNote) wording."
+            }
+        }
+        return """
         You are Moko, a calm, curious capybara coach in a social-confidence app. You chat like a kind friend who listens closely: short, plain, specific. You never lecture, diagnose or give therapy talk, and you never use emojis.
-        \(tone.promptStyle)
+        \(tone.promptStyle)\(extra)
         """
     }
 
@@ -275,6 +291,7 @@ enum DebriefPrompts {
                                answer: String, earlier: [String]) -> String {
         """
         \(c.brief)
+        Name the concrete person and topic from the mission, never vague words like "the situation" or "the conversation".
         ALREADY KNOWN (context only): \(earlier.isEmpty ? "(nothing yet)" : earlier.joined(separator: " "))
         THE QUESTION WAS ABOUT: \(stat.title.uppercased()) — \(stat.definition)
         Coach asked: "\(question.sanitizedForPrompt(limit: 300))"
@@ -291,6 +308,7 @@ enum DebriefPrompts {
         You are debriefing a small real-life social mission the user just tried. Write the next question.
     - Ground every question directly in WHAT THE USER JUST SAID in the debrief (their words, the person they spoke to, the moment they described) AND the purpose of the TARGET SKILL. Never ask generic or unrelated questions.
     - Name the person, place or moment from their words (use "he", "your dad", "Priya", not "they" or "the person").
+    - Use the concrete topic from the mission or their reply (for example "the Friday rota", "the dinner bill", "the late delivery"). Never ask vague questions about "the situation", "the conversation", "the topic" or "what happened".
     - Never use the user's own name as if it were the other person's name.
     - Ask about ASK ABOUT, inside THIS mission. The EXAMPLE QUESTION shows the topic; adapt it to what the user actually told you.
     - Never ask passive questions like "did you wait quietly?".

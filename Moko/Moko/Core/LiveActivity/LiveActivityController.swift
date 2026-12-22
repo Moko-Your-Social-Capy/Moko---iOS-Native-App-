@@ -4,7 +4,10 @@
 //
 //  Talks to ActivityKit. It reports whether the device can show Live
 //  Activities, whether the user has turned them on, and it can start,
-//  update and end a Moko activity for testing the real system integration.
+//  update and end a Moko activity.
+//
+//  The activity gives the user quick access: today's quest, streak, calm
+//  minutes and XP, plus the current step while practising a scene or a debrief.
 //
 //  The app can never switch Live Activities on by itself. Only iOS Settings
 //  can do that, so the controller only reports the truth and points people
@@ -42,7 +45,7 @@ final class LiveActivityController {
         isActive = activity != nil
     }
 
-    /// Starts a real Live Activity. The widget extension draws it.
+    /// Starts a real Live Activity with today's quest, streak and calm minutes.
     func start() {
         refresh()
         guard isDeviceSupported else {
@@ -56,18 +59,11 @@ final class LiveActivityController {
         guard activity == nil else { return }
 
         let now = Date()
-        let content = ActivityContent(
-            state: MokoActivityAttributes.ContentState(
-                message: "Your Moko session is active.",
-                startedAt: now,
-                updatedAt: now
-            ),
-            staleDate: nil
-        )
+        let content = ActivityContent(state: Self.todayQuestState(at: now), staleDate: nil)
 
         do {
             activity = try Activity.request(
-                attributes: MokoActivityAttributes(title: "Moko session"),
+                attributes: MokoActivityAttributes(title: "Moko today"),
                 content: content
             )
             isActive = true
@@ -77,17 +73,44 @@ final class LiveActivityController {
         }
     }
 
-    /// Sends a fresh state to the running activity, as a real app would when progress changes.
+    /// Sends a fresh quick-access state to the running activity.
     func update() async {
         guard let activity else { return }
         let now = Date()
-        let state = MokoActivityAttributes.ContentState(
-            message: "Updated at \(now.formatted(date: .omitted, time: .standard)).",
-            startedAt: activity.contentState.startedAt,
-            updatedAt: now
-        )
+        var state = Self.todayQuestState(at: now)
+        state.startedAt = activity.contentState.startedAt
         await activity.update(ActivityContent(state: state, staleDate: nil))
         statusMessage = "Live Activity updated."
+    }
+
+    /// Starts or updates the activity with a fresh state from any screen.
+    func show(_ state: MokoActivityAttributes.ContentState, title: String = "Moko") async {
+        refresh()
+        guard isDeviceSupported, areActivitiesEnabled else { return }
+        let content = ActivityContent(state: state, staleDate: nil)
+        if let activity {
+            await activity.update(content)
+        } else {
+            do {
+                activity = try Activity.request(
+                    attributes: MokoActivityAttributes(title: title),
+                    content: content
+                )
+                isActive = true
+                statusMessage = nil
+            } catch {
+                statusMessage = Self.readableMessage(for: error)
+            }
+        }
+    }
+
+    /// Puts the activity back to today's quest quick facts, keeping the timer start.
+    func showToday() async {
+        refresh()
+        guard let activity else { return }
+        var state = Self.todayQuestState(at: Date())
+        state.startedAt = activity.contentState.startedAt
+        await activity.update(ActivityContent(state: state, staleDate: nil))
     }
 
     /// Ends the activity and removes it from the Lock Screen and Dynamic Island.
@@ -98,6 +121,95 @@ final class LiveActivityController {
         isActive = false
         statusMessage = "Live Activity ended."
     }
+
+    // MARK: - Quick-access states
+
+    /// Today's quest, streak, calm minutes and XP from the saved widget snapshots.
+    static func todayQuestState(at now: Date = .now) -> MokoActivityAttributes.ContentState {
+        let dashboard = MokoDashboardWidgetSnapshot.load()
+        let streak = MokoStreakWidgetSnapshot.load()
+        let done = dashboard.isQuestCompleted
+        return MokoActivityAttributes.ContentState(
+            message: "Today's quest",
+            startedAt: now,
+            updatedAt: now,
+            kind: "quest",
+            title: dashboard.questTitle,
+            subtitle: "\(dashboard.questCategory) · \(dashboard.questIntensity)",
+            goal: done ? "Quest done — nice work." : "One small step is enough today.",
+            stepText: done ? "Done" : "\(dashboard.questMinutes) min",
+            progress: dashboard.questProgress,
+            streak: streak.currentStreak,
+            calmMinutes: dashboard.calmMinutes,
+            xp: dashboard.questXP,
+            symbol: "checklist"
+        )
+    }
+
+    /// Live state while the user practises a Simulate scene.
+    static func simulateState(scene: String,
+                              role: String,
+                              goal: String,
+                              stepText: String,
+                              progress: Double,
+                              stepIndex: Int = 0,
+                              stepCount: Int = 0,
+                              durationMinutes: Int = 2,
+                              startedAt: Date = .now) -> MokoActivityAttributes.ContentState {
+        let streak = MokoStreakWidgetSnapshot.load()
+        let dashboard = MokoDashboardWidgetSnapshot.load()
+        return MokoActivityAttributes.ContentState(
+            message: "Practice scene",
+            startedAt: startedAt,
+            updatedAt: .now,
+            kind: "simulate",
+            title: scene,
+            subtitle: "With \(role)",
+            goal: goal,
+            stepText: stepText,
+            progress: progress,
+            stepIndex: stepIndex,
+            stepCount: stepCount,
+            durationMinutes: durationMinutes,
+            streak: streak.currentStreak,
+            calmMinutes: dashboard.calmMinutes,
+            xp: dashboard.questXP,
+            symbol: "bubble.left.and.bubble.right.fill"
+        )
+    }
+
+    /// Live state while a debrief is running.
+    static func debriefState(title: String,
+                             goal: String,
+                             stepText: String,
+                             progress: Double,
+                             stepIndex: Int = 0,
+                             stepCount: Int = 0,
+                             durationMinutes: Int = 0,
+                             startedAt: Date = .now) -> MokoActivityAttributes.ContentState {
+        let streak = MokoStreakWidgetSnapshot.load()
+        let dashboard = MokoDashboardWidgetSnapshot.load()
+        return MokoActivityAttributes.ContentState(
+            message: "Debrief",
+            startedAt: startedAt,
+            updatedAt: .now,
+            kind: "debrief",
+            title: title,
+            subtitle: "Moko debrief",
+            goal: goal,
+            stepText: stepText,
+            progress: progress,
+            stepIndex: stepIndex,
+            stepCount: stepCount,
+            durationMinutes: durationMinutes,
+            streak: streak.currentStreak,
+            calmMinutes: dashboard.calmMinutes,
+            xp: dashboard.questXP,
+            symbol: "text.bubble.fill"
+        )
+    }
+
+    // MARK: - Helpers
 
     /// Live Activities need an iPhone or iPad running this version of iOS.
     private static var deviceSupportsLiveActivities: Bool {

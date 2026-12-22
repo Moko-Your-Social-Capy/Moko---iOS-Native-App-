@@ -50,7 +50,7 @@ struct AppRootView: View {
     }
 
     /// The screen on display. Change it inside `withAnimation` to animate the switch.
-    @State private var currentScreen: AppScreen = .splash
+    @State private var currentScreen: AppScreen = .home
 
     // The sign-in screen is pushed from the intro so iOS supplies its native Back control.
     @State private var introPath: [IntroRoute] = []
@@ -63,7 +63,7 @@ struct AppRootView: View {
     @AppStorage("moko.isSignedOut") private var isSignedOut = false
     // This remembers that onboarding really finished, even before the database
     // finishes loading on the next cold start.
-    @AppStorage("moko.hasCompletedOnboarding") private var hasCompletedOnboarding = false
+    @AppStorage("moko.hasCompletedOnboarding") private var hasCompletedOnboarding = true
 
     /// Answers from the onboarding questions, keyed by question ID.
     @State private var answers: [Int: OnboardingAnswer] = [:]

@@ -65,10 +65,10 @@ extension View {
 
 // MARK: - Background (§5)
 
-/// Plain white page background used across the app.
+/// Shared page background used across the app.
 struct MokoBackdrop: View {
     var body: some View {
-        MokoColor.surface
+        MokoColor.skyTint
     }
 }
 
@@ -1290,7 +1290,7 @@ struct MokoLoadingView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(MokoColor.surface.ignoresSafeArea())
+        .background(MokoColor.skyTint.ignoresSafeArea())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(message ?? "Loading")
     }

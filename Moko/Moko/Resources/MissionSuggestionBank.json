@@ -1,0 +1,307 @@
+{
+  "version": 1,
+  "source": "Lowkey Mission Suggestion Bank (20 situations, five suggestions each)",
+  "note": "Reference bank only. Suggestions are options to adapt, not scripts. Not a treatment for social anxiety.",
+  "entries": [
+    {
+      "id": "work-speak-up-meeting",
+      "title": "Speak Up in a Meeting",
+      "category": "Work",
+      "scene": "A small team meeting; you have an idea forming.",
+      "who": "3-4 coworkers.",
+      "goal": "Say one idea out loud before the meeting ends.",
+      "suggestions": {
+        "before": "Write your idea as one line of keywords, not a script. Plan to say it at the first pause in the first half, before waiting makes it feel bigger.",
+        "doStep": "Put your pen down, look at one friendly face, and finish your last word at full volume instead of trailing off.",
+        "say": "\"One thing we could try is ___. What do you think?\" A half-formed idea is allowed; no need to open with \"this may be stupid\".",
+        "ifHard": "If someone talks over you: \"Let me just finish that thought,\" then finish it in one sentence.",
+        "remember": "Silence usually means people are thinking. Count the mission as done once the idea is said, whether or not it is adopted."
+      }
+    },
+    {
+      "id": "work-decline-extra",
+      "title": "Decline Extra Work",
+      "category": "Work",
+      "scene": "Your manager asks you to take on one more task at 5pm.",
+      "who": "Your manager.",
+      "goal": "Say no without a long justification.",
+      "suggestions": {
+        "before": "Know your real limit before answering: what you can finish today, and the earliest time you could take this on.",
+        "doStep": "Take one breath before replying so an automatic \"sure\" doesn't come out. Keep a steady tone and don't over-smile.",
+        "say": "\"I can't take this on today. I can pick it up tomorrow morning, if that works.\" Offer a time only if you mean it.",
+        "ifHard": "If they say it's urgent: \"I understand. Which should move, this or ___?\" This hands the priority decision back to them.",
+        "remember": "Stop after your answer. The urge to add three more reasons or send an apology message later is the anxiety talking; let it pass."
+      }
+    },
+    {
+      "id": "work-introduce-new-job",
+      "title": "Introduce Yourself at a New Job",
+      "category": "Work",
+      "scene": "First day in an open office.",
+      "who": "A teammate you haven't met.",
+      "goal": "Introduce yourself first, before they do.",
+      "suggestions": {
+        "before": "Pick a natural moment (they've taken off headphones or are getting water), not while they're mid-typing or on a call.",
+        "doStep": "Turn your body toward them, make eye contact, and say their greeting back slowly. Keep your phone in your pocket.",
+        "say": "\"Hi, I'm ___, I just joined as ___. I don't think we've met.\"",
+        "ifHard": "Have one easy question ready: \"What are you working on?\" or \"Where do people usually get lunch?\" Then listen instead of planning your next line.",
+        "remember": "Forgot their name? Ask again: \"Sorry, tell me your name once more?\" It is normal on a first day."
+      }
+    },
+    {
+      "id": "work-correct-boss",
+      "title": "Correct Your Boss",
+      "category": "Work",
+      "scene": "Your manager misstates a fact about your work in front of the team.",
+      "who": "Your manager and team.",
+      "goal": "Correct the record once, calmly.",
+      "suggestions": {
+        "before": "Check that it matters and that you're sure. Correct the fact (date, number, status), never the person.",
+        "doStep": "Wait for the end of their sentence, keep your voice level, and look at your manager, not the table.",
+        "say": "\"Just a quick update on that: the testing is done; deployment is what's pending.\"",
+        "ifHard": "If they push back: \"I'll share the details after this so we're on the same page.\" Don't argue it out in front of the team.",
+        "remember": "Say it once and move on. A shaky voice or warm face doesn't make the correction wrong, so no apology is needed."
+      }
+    },
+    {
+      "id": "work-feedback-after-mistake",
+      "title": "Ask for Feedback After a Mistake",
+      "category": "Work",
+      "scene": "You made a visible error on a project.",
+      "who": "Your manager.",
+      "goal": "Bring it up yourself and ask how to improve.",
+      "suggestions": {
+        "before": "Note three facts: what happened, what you've already done about it, and one change you'll make. Skip the self-criticism.",
+        "doStep": "Ask for ten minutes soon, in private: \"Can we talk about yesterday's release?\" Don't wait for the perfect mood.",
+        "say": "\"I missed ___, which caused ___. I've done ___. What would you want me to do differently next time?\"",
+        "ifHard": "If they are annoyed, let them finish without defending yourself, then repeat back the main point to show you heard it.",
+        "remember": "Write down one action from the talk and do it. Replaying their facial expression all evening adds no new information."
+      }
+    },
+    {
+      "id": "dating-first-message",
+      "title": "Send the First Message",
+      "category": "Dating",
+      "scene": "You matched with someone on an app.",
+      "who": "The match.",
+      "goal": "Send an opener within 10 minutes of matching.",
+      "suggestions": {
+        "before": "Spend two minutes on their profile and pick one thing you are honestly curious about: a photo location, a song, a hobby.",
+        "doStep": "Draft once, read once, send. Rewriting it five times feeds the fear that it must be perfect.",
+        "say": "\"That trek photo looks great. Where was it, and would you do it again?\" Comment on their interests, not their body.",
+        "ifHard": "Put the phone away for an hour after sending. Don't check online status or send a second message to fill the gap.",
+        "remember": "No reply is common on apps and says little about you. Your win is sending it."
+      }
+    },
+    {
+      "id": "dating-suggest-place",
+      "title": "Suggest the Place",
+      "category": "Dating",
+      "scene": "Planning where to meet for a date.",
+      "who": "Your date.",
+      "goal": "Propose one specific place instead of \"wherever you want.\"",
+      "suggestions": {
+        "before": "Pick one public, easy-to-reach place where you can talk, within a budget comfortable for you, linked to something they mentioned.",
+        "doStep": "Name the place, day and time in a single message so there is less back-and-forth to worry over.",
+        "say": "\"You said you like filter coffee. Want to try ___ on Saturday at 5? Happy to change if that's far for you.\"",
+        "ifHard": "If they say no to the place, treat it as logistics: \"Sure, which area is easier for you?\"",
+        "remember": "You don't need to find the perfect spot. A decent one chosen clearly is enough."
+      }
+    },
+    {
+      "id": "dating-name-what-you-felt",
+      "title": "Name What You Felt",
+      "category": "Dating",
+      "scene": "The date went well.",
+      "who": "Your date.",
+      "goal": "Tell them directly you enjoyed it, not just \"haha yeah, good night.\"",
+      "suggestions": {
+        "before": "Before the goodbye, pick one real moment you enjoyed, such as a story they told or something that made you both laugh.",
+        "doStep": "Pause, face them, and say it before reaching for your phone or turning to leave.",
+        "say": "\"I really enjoyed today, especially when you told me about ___. I'd like to do it again.\"",
+        "ifHard": "If they are polite but noncommittal, say \"No pressure, get home safe.\" Don't push for an answer or take back what you said.",
+        "remember": "You're responsible for saying it honestly, not for how they answer. Avoid rereading the whole date for mistakes."
+      }
+    },
+    {
+      "id": "dating-exclusivity",
+      "title": "Ask the Exclusivity Question",
+      "category": "Dating",
+      "scene": "A few dates in.",
+      "who": "The person you're seeing.",
+      "goal": "Ask directly where things stand.",
+      "suggestions": {
+        "before": "Decide what you want first (exclusive, or still getting to know each other) so you aren't just agreeing with whatever they say.",
+        "doStep": "Choose a calm, private, in-person moment: not over late-night text, during a disagreement, or as they're leaving.",
+        "say": "\"I like where this is going, and I'd like us to be exclusive. How do you see it?\"",
+        "ifHard": "If they need time: \"That's okay. Can we talk about it again next week?\" Agree on a time so you aren't left guessing.",
+        "remember": "An answer you didn't hope for is information about fit, not a verdict on your worth. Talk to a trusted friend if it stings."
+      }
+    },
+    {
+      "id": "dating-end-it",
+      "title": "End It Clearly",
+      "category": "Dating",
+      "scene": "It isn't working.",
+      "who": "The person you're seeing.",
+      "goal": "Say it's over directly rather than going quiet.",
+      "suggestions": {
+        "before": "Decide firmly before you speak. If you feel unsafe with them, do it by message or call and tell a friend; face to face is not required.",
+        "doStep": "Say the decision in the first minute. Long warm-ups raise your anxiety and confuse them.",
+        "say": "\"I've enjoyed getting to know you, but I don't want to keep seeing each other. I wanted to tell you honestly.\"",
+        "ifHard": "If they ask why or argue, give at most one honest, kind reason, then repeat your decision without debating it.",
+        "remember": "Their sadness doesn't mean you did it wrong. Don't reopen it just to ease your guilt."
+      }
+    },
+    {
+      "id": "friends-suggest-hangout",
+      "title": "Suggest the Hangout",
+      "category": "Friends",
+      "scene": "You want to see a friend but haven't initiated in a while.",
+      "who": "A friend.",
+      "goal": "Be the one to suggest plans.",
+      "suggestions": {
+        "before": "Choose something small and low-cost (chai, a walk, one game) so saying yes is easy for both of you.",
+        "doStep": "Message without a long apology for the gap; \"it's been a while\" is enough.",
+        "say": "\"It's been a while! Free Sunday evening for chai near ___?\"",
+        "ifHard": "If they're busy, offer one other day or ask \"When works for you?\" Then leave the next step with them.",
+        "remember": "A slow reply usually means a busy day. Don't delete the message or add \"never mind\"."
+      }
+    },
+    {
+      "id": "friends-admit-dont-know",
+      "title": "Admit You Don't Know",
+      "category": "Friends",
+      "scene": "A group conversation references something you don't know.",
+      "who": "A friend group.",
+      "goal": "Ask instead of nodding along.",
+      "suggestions": {
+        "before": "Remind yourself that nobody knows every reference, and asking shows you are listening.",
+        "doStep": "Ask at the next small pause, to the person who brought it up, without first laughing along as if you knew.",
+        "say": "\"Wait, what's that? I haven't come across it.\"",
+        "ifHard": "If someone teases you, a relaxed \"Yep, missed that one. Tell me\" is enough. No need to defend yourself.",
+        "remember": "Follow up with one real question about their answer, so your attention goes to them and off how you looked."
+      }
+    },
+    {
+      "id": "friends-say-hurt",
+      "title": "Say You're Hurt",
+      "category": "Friends",
+      "scene": "A friend said something that stung.",
+      "who": "That friend.",
+      "goal": "Name the specific comment instead of letting it slide.",
+      "suggestions": {
+        "before": "Wait until you're calm, ideally within a few days, and pin down the exact words that hurt.",
+        "doStep": "Talk one-on-one, not in the group chat or in front of others.",
+        "say": "\"When you said ___ yesterday, I felt hurt. I don't think you meant it badly, but I wanted to tell you.\" Drop the last part if they did.",
+        "ifHard": "If they say \"I was joking\": \"I get that. It still landed badly, so please don't do it again.\"",
+        "remember": "Give them time to respond. One defensive moment doesn't mean raising it was a mistake."
+      }
+    },
+    {
+      "id": "friends-turn-down-plan",
+      "title": "Turn Down the Plan",
+      "category": "Friends",
+      "scene": "Invited somewhere you don't want to go.",
+      "who": "A friend group.",
+      "goal": "Decline without a long excuse.",
+      "suggestions": {
+        "before": "Decide quickly. Leaving them on read feels easier now but makes the reply harder later.",
+        "doStep": "Check your reason: if you want to go but fear it, consider going for 30 minutes. This mission is for plans you truly don't want.",
+        "say": "\"I'll skip this one, thanks for asking. Have fun!\" No invented illness or fake plan.",
+        "ifHard": "If they insist: \"Not this time,\" in the same friendly tone, then change the subject. Suggest another plan only if you want one.",
+        "remember": "Missing one outing rarely ends a friendship. Don't keep checking their photos to see if you're missed."
+      }
+    },
+    {
+      "id": "friends-bring-up-distance",
+      "title": "Bring Up the Distance",
+      "category": "Friends",
+      "scene": "A friendship has been quietly fading.",
+      "who": "That friend.",
+      "goal": "Name it directly and ask if they want to reconnect.",
+      "suggestions": {
+        "before": "Think of one specific shared memory and what you miss. Leave out the count of who texted whom.",
+        "doStep": "Send a personal message or ask for a call; don't hint through stories or memes.",
+        "say": "\"I feel we've drifted, and I miss ___. Would you like to catch up properly sometime?\"",
+        "ifHard": "If they mention their own struggles, listen before explaining your side. If they sound distant, \"No pressure, the door's open\" is enough.",
+        "remember": "Friendships change for many reasons. You've done your part even if the reply is lukewarm."
+      }
+    },
+    {
+      "id": "family-share-small",
+      "title": "Share Something Small",
+      "category": "Family",
+      "scene": "Family dinner, small talk.",
+      "who": "A parent or sibling.",
+      "goal": "Volunteer one real detail about your week, not just \"fine.\"",
+      "suggestions": {
+        "before": "Before sitting down, pick one low-stakes detail: something funny, a small win, or an annoying moment.",
+        "doStep": "Speak during a relaxed gap, to the one person most likely to listen, not to the whole table.",
+        "say": "\"Something funny happened on Tuesday: ___.\"",
+        "ifHard": "If it turns into advice: \"I don't need a fix, I just wanted to tell you.\"",
+        "remember": "Ask them one thing back. A short or distracted response isn't rejection; try again another day."
+      }
+    },
+    {
+      "id": "family-ask-help",
+      "title": "Ask for Help",
+      "category": "Family",
+      "scene": "You need something practical.",
+      "who": "A family member.",
+      "goal": "Ask directly instead of hinting.",
+      "suggestions": {
+        "before": "Be clear on what you need, by when, and how long it will take them.",
+        "doStep": "Ask when they aren't rushing or upset, and use their name or \"Mumma/Papa/Bhaiya\" so they know it's for them.",
+        "say": "\"Can you help me with ___ on Saturday? It should take about 20 minutes.\"",
+        "ifHard": "If they can't: \"Okay, is there another time, or someone you'd suggest?\" A no is about their capacity, not whether you may ask.",
+        "remember": "Thank them for the specific thing. Needing help doesn't mean you've failed at managing on your own."
+      }
+    },
+    {
+      "id": "family-correct-narrative",
+      "title": "Correct a Family Narrative",
+      "category": "Family",
+      "scene": "A relative retells an old story about you inaccurately.",
+      "who": "Extended family.",
+      "goal": "Gently correct it once.",
+      "suggestions": {
+        "before": "Decide your one-line version beforehand, especially for stories that come up at every gathering.",
+        "doStep": "Let them finish the sentence, then speak with a relaxed face and normal volume.",
+        "say": "\"Ha, I remember it a bit differently: I actually ___.\"",
+        "ifHard": "If they insist or others laugh: \"We'll agree to disagree,\" and move on. You don't have to win the room.",
+        "remember": "Skip the sarcasm and don't stay silent and sulk afterwards. One calm correction completes the mission."
+      }
+    },
+    {
+      "id": "family-visit-boundary",
+      "title": "Set a Visit Boundary",
+      "category": "Family",
+      "scene": "A relative wants more time or contact than you're ready for.",
+      "who": "A parent or relative.",
+      "goal": "State a limit clearly.",
+      "suggestions": {
+        "before": "Fix the exact limit and something you can truly offer, such as one call on Sundays or a two-hour visit.",
+        "doStep": "Raise it at a calm time, not in the middle of their request or an argument.",
+        "say": "\"I can't come every weekend. I can come once a month, and I'll call on Sundays.\"",
+        "ifHard": "If they say you don't care: \"I do care, and once a month is what I can manage.\" Repeat calmly; don't add new excuses.",
+        "remember": "Guilt is expected and isn't proof the limit is wrong. Keep the call or visit you offered."
+      }
+    },
+    {
+      "id": "family-unspoken-thing",
+      "title": "Bring Up the Unspoken Thing",
+      "category": "Family",
+      "scene": "There's a topic the family avoids.",
+      "who": "The relevant family member.",
+      "goal": "Name it in one sentence, even if it doesn't resolve.",
+      "suggestions": {
+        "before": "Check safety first: if naming it could bring violence, loss of housing or money support, don't do this alone. Speak to a counsellor first.",
+        "doStep": "Choose one person and a private, unhurried moment (a walk or drive), not a festival or dinner table.",
+        "say": "\"We don't really talk about ___, and I've been thinking about it. Can we, when you're ready?\"",
+        "ifHard": "If they shut down or get upset: \"We can stop here. I just didn't want to pretend it isn't there.\"",
+        "remember": "Plan something steadying afterwards, such as calling a friend. Opening the topic is the goal, not settling it today."
+      }
+    }
+  ]
+}

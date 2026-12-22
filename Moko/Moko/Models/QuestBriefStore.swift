@@ -21,6 +21,8 @@ struct SavedQuestBrief: Codable, Equatable {
     var goal: String
     /// The Mission Bank situation the briefing came from, for the debrief's questions.
     var templateID: String
+    /// Ways to do the quest (small, steady, bold). Optional so old saved briefings still load.
+    var options: [QuestGoalOption]? = nil
     /// True for missions DailyMissionService made, so they are never mistaken for the user's own quest.
     /// Optional so briefings saved before this field existed still load.
     var isDailyMission: Bool? = nil

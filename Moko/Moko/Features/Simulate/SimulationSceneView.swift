@@ -47,6 +47,10 @@ struct SimulationSceneView: View {
 
             VStack(spacing: 10) {
                 topFloatingBar
+                // Small goal window stays on screen while the user practises.
+                if session.phase != .finished {
+                    goalWindow
+                }
                 Spacer(minLength: 16)
 
                 if session.phase == .finished {
@@ -65,9 +69,6 @@ struct SimulationSceneView: View {
                     )
                 } else {
                     dialogueCard
-                    if !session.isRecording && !showTypeField {
-                        suggestionBox
-                    }
                     if showTypeField {
                         typedReplyBar
                     }
@@ -86,9 +87,10 @@ struct SimulationSceneView: View {
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
-        // `.task` starts Moko's spoken greeting as soon as the scene opens.
+        // `.task` starts Moko's spoken greeting and shows the goal in the Dynamic Island.
         .task {
             session.start()
+            await syncLiveActivity()
         }
         // Open the scene with a soft fade and scale when the screen appears.
         .onAppear {
@@ -98,6 +100,8 @@ struct SimulationSceneView: View {
         }
         .onDisappear {
             session.stop()
+            // Back to today's quest quick facts in the Dynamic Island.
+            Task { await SettingsStore.shared.liveActivities.showToday() }
         }
         // Watches permission denials with the two-value onChange form.
         .onChange(of: session.permissionDenied) { _, denied in
@@ -110,7 +114,12 @@ struct SimulationSceneView: View {
             if phase == .finished {
                 nervesAfter = max(1, nervesBefore - 1)
                 recordPractice()
+                Task { await syncLiveActivity() }
             }
+        }
+        // Each new step updates the step and ring in the Dynamic Island.
+        .onChange(of: session.goalStepText) { _, _ in
+            Task { await syncLiveActivity() }
         }
         // "Try harder" opens a harder scene in the same setting.
         .fullScreenCover(item: $harderSituation) { harder in
@@ -147,7 +156,7 @@ struct SimulationSceneView: View {
 
     private var sceneBackground: some View {
         ZStack(alignment: .bottom) {
-            Color(red: 0.98, green: 0.97, blue: 0.94)
+            MokoColor.skyTint
                 .ignoresSafeArea()
 
             VStack(spacing: 0) {
@@ -165,8 +174,8 @@ struct SimulationSceneView: View {
             .ignoresSafeArea(edges: .top)
 
             // Close-up of the speaker: blinks and talks with the voice.
-            // It opens with the scene and closes when the practice ends.
-            if sceneOpen && session.phase != .wrapUp && session.phase != .finished {
+            // It stays on screen through wrap-up and closes when the debrief shows.
+            if sceneOpen && session.phase != .finished {
                 SimCapyCloseUp(
                     mood: activeMood,
                     isTalking: session.isTalking,
@@ -183,9 +192,9 @@ struct SimulationSceneView: View {
             // Soft gradient blends the illustrated lower edge into the clean UI dock.
             LinearGradient(
                 colors: [
-                    Color(red: 0.98, green: 0.97, blue: 0.94).opacity(0),
-                    Color(red: 0.98, green: 0.97, blue: 0.94).opacity(0.92),
-                    Color(red: 0.98, green: 0.97, blue: 0.94)
+                    MokoColor.skyTint.opacity(0),
+                    MokoColor.skyTint.opacity(0.92),
+                    MokoColor.skyTint
                 ],
                 startPoint: UnitPoint(x: 0.5, y: 0.42),
                 endPoint: UnitPoint(x: 0.5, y: 0.72)
@@ -258,16 +267,21 @@ struct SimulationSceneView: View {
             .buttonStyle(MokoPressStyle())
             .accessibilityLabel("Scene info and sound settings")
 
-            // The user decides when the scene ends; nothing ends automatically.
+            // The user can end the scene early with this button.
             Button {
                 session.skipToWrapUp()
             } label: {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(MokoColor.night)
-                    .frame(width: 36, height: 36)
-                    .background(MokoColor.surface.opacity(0.94), in: Circle())
-                    .shadow(color: MokoColor.night.opacity(0.08), radius: 6, y: 2)
+                HStack(spacing: 4) {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 12, weight: .bold))
+                    Text("Finish")
+                        .font(.system(size: 12, weight: .semibold))
+                }
+                .foregroundStyle(MokoColor.night)
+                .padding(.horizontal, 12)
+                .frame(height: 36)
+                .background(MokoColor.surface.opacity(0.94), in: Capsule())
+                .shadow(color: MokoColor.night.opacity(0.08), radius: 6, y: 2)
             }
             .buttonStyle(MokoPressStyle())
             .accessibilityLabel("Finish practice")
@@ -327,33 +341,36 @@ struct SimulationSceneView: View {
         }
     }
 
-    // MARK: - Yellow Suggestion Box
+    // MARK: - Goal Window
 
-    private var suggestionBox: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Need a hint? Try saying something like:")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Color(red: 0.45, green: 0.34, blue: 0.12))
+    /// Small floating window with the scene goal and the step count.
+    private var goalWindow: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "target")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(MokoColor.night)
+                .frame(width: 28, height: 28)
+                .background(Circle().fill(MokoColor.sunshine))
+                .accessibilityHidden(true)
 
-            ForEach(Array(session.currentBeat.suggestions.prefix(2)), id: \.self) { suggestion in
-                Button {
-                    session.useSuggestion(suggestion)
-                } label: {
-                    Text("“\(suggestion)”")
-                        .font(.system(size: 13.5, weight: .medium))
-                        .foregroundStyle(MokoColor.night)
-                        .multilineTextAlignment(.leading)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 9)
-                        .background(MokoColor.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                }
-                .buttonStyle(MokoPressStyle())
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Goal · \(session.goalStepText)")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(SimArtPalette.sageMid)
+                Text(situation.goal)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(MokoColor.night)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+
+            Spacer(minLength: 0)
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(MokoColor.sunshineTint, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(MokoColor.surface.opacity(0.94), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .shadow(color: MokoColor.night.opacity(0.08), radius: 6, y: 2)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Goal: \(situation.goal). \(session.goalStepText).")
     }
 
     // MARK: - Bottom Dock
@@ -413,18 +430,6 @@ struct SimulationSceneView: View {
                 .background(session.isRecording ? MokoColor.tangerineEdge : SimArtPalette.sageDark, in: Capsule())
             }
             .buttonStyle(MokoPressStyle())
-
-            Button {
-                session.advanceWithoutReply()
-            } label: {
-                Label("Next", systemImage: "arrow.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(SimArtPalette.sageDark)
-                    .padding(.horizontal, 14)
-                    .frame(height: 46)
-                    .background(SimArtPalette.wallSage, in: Capsule())
-            }
-            .buttonStyle(MokoPressStyle())
         }
     }
 
@@ -435,6 +440,22 @@ struct SimulationSceneView: View {
         showTypeField = false
         isTypingFocused = false
         session.submit(typed: clean)
+    }
+
+    /// Sends the scene goal and step to the Dynamic Island for quick access.
+    private func syncLiveActivity() async {
+        let state = LiveActivityController.simulateState(
+            scene: situation.locationTitle,
+            role: situation.speakerRole,
+            goal: situation.goal,
+            stepText: session.phase == .finished ? "Done" : session.goalStepText,
+            progress: session.goalProgress,
+            stepIndex: session.phase == .finished ? session.goalStepCount : session.goalStepIndex,
+            stepCount: session.goalStepCount,
+            durationMinutes: session.goalDurationMinutes,
+            startedAt: session.startedAt
+        )
+        await SettingsStore.shared.liveActivities.show(state, title: "Moko practice")
     }
 
     private func restart() {
