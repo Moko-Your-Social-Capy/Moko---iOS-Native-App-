@@ -117,6 +117,8 @@ struct OnboardingFlowContainer: View {
     var requiresAccount: Bool = true
     /// A person who signed in from the intro already has an account.
     var existingEmail: String = ""
+    /// Called from Back on the first step, so the person can return to the welcome screen.
+    var onExit: () -> Void = {}
     /// Called after account creation, with the screening answers needed for Insights.
     var onComplete: (String, Int, [Int: OnboardingAnswer], String) -> Void
 
@@ -143,31 +145,35 @@ struct OnboardingFlowContainer: View {
                     path.append(.ageEntry)
                 }
                 .onboardingNavigationBar()
+                // The root step has no system Back, so draw one that leaves to the welcome screen.
                 .toolbar {
-                    ToolbarItem(placement: .principal) {
-                        MokoProgressBar(progress: Double(OnboardingStep.nameEntry.rawValue + 2) / Double(OnboardingStep.allCases.count + 1))
-                            .frame(width: 220, height: MokoLayout.progressBarHeight)
-                            .accessibilityLabel("Step 2 of \(OnboardingStep.allCases.count + 1)")
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button(action: onExit) {
+                            Image(systemName: "chevron.left")
+                                .fontWeight(.semibold)
+                        }
+                        .accessibilityLabel("Back")
                     }
                 }
+                .toolbar { progressItem(for: .nameEntry) }
                 .navigationDestination(for: OnboardingStep.self) { step in
                     destination(for: step)
-                        .toolbar {
-                            if step != .screeningResult && step != .howItWorks &&
-                                step != .microphonePermission &&
-                                step != .reminderWarmUp &&
-                                step != .createAccount {
-                                ToolbarItem(placement: .principal) {
-                                    MokoProgressBar(progress: Double(step.rawValue + 2) / Double(OnboardingStep.allCases.count + 1))
-                                        .frame(width: 220, height: MokoLayout.progressBarHeight)
-                                        .accessibilityLabel("Step \(step.rawValue + 2) of \(OnboardingStep.allCases.count + 1)")
-                                }
-                            }
-                        }
+                        // Every step shows the same progress bar, so it never vanishes midway.
+                        .toolbar { progressItem(for: step) }
+                }
             }
         }
-        }
         .tint(MokoColor.night)
+    }
+
+    /// The progress bar in the nav bar. Step 1 is the welcome screen, so steps count from 2.
+    private func progressItem(for step: OnboardingStep) -> some ToolbarContent {
+        let total = OnboardingStep.allCases.count + 1
+        return ToolbarItem(placement: .principal) {
+            MokoProgressBar(progress: Double(step.rawValue + 2) / Double(total))
+                .frame(width: 220, height: MokoLayout.progressBarHeight)
+                .accessibilityLabel("Step \(step.rawValue + 2) of \(total)")
+        }
     }
 
     @ViewBuilder
@@ -253,7 +259,8 @@ struct OnboardingFlowContainer: View {
                     if !path.isEmpty { path.removeLast() }
                 }
             )
-            .toolbar(.hidden, for: .navigationBar)
+            // Same nav bar as the other steps, so Back returns to the last question.
+            .onboardingNavigationBar()
 
         case .howItWorks:
             OnboardingHowItWorksView {
@@ -566,15 +573,7 @@ struct OnboardingNameStepView: View {
         .background(MokoColor.skyTint.ignoresSafeArea())
         // This keeps the disabled action visible above the keyboard.
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            Button(action: submit) {
-                Text("Continue")
-                    .font(MokoFont.Typeface.button.font)
-                    .foregroundStyle(canContinue ? MokoColor.night : MokoColor.nightMuted)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: MokoLayout.primaryButtonHeight)
-                    .background(canContinue ? MokoColor.tangerine : MokoColor.skyTint, in: Capsule())
-            }
-            .disabled(!canContinue)
+            MokoPrimaryButton(title: "Continue", isEnabled: canContinue, action: submit)
             .padding(.horizontal, 22)
             .padding(.vertical, 12)
             .background(MokoColor.skyTint)
@@ -821,6 +820,10 @@ struct OnboardingMicrophonePermissionView: View {
 struct OnboardingReminderWarmUpView: View {
     var onContinue: () -> Void = {}
 
+    // This opens the app's Settings page when notifications were turned off.
+    @Environment(\.openURL) private var openURL
+    // This lets the screen refresh after someone returns from Settings.
+    @Environment(\.scenePhase) private var scenePhase
     // This shares permission status and reminder scheduling with the Settings screen.
     @State private var settings = SettingsStore.shared
     // This starts with the example time shown in the reminder design.
@@ -885,8 +888,15 @@ struct OnboardingReminderWarmUpView: View {
 
                     Spacer(minLength: 8)
 
-                    MokoPrimaryButton(title: "Turn on reminders", isEnabled: !isRequestingPermission) {
-                        Task { await requestPermission() }
+                    // Same pattern as the microphone step: a denied permission sends people to Settings.
+                    if settings.notificationStatus == .denied {
+                        MokoPrimaryButton(title: "Open Settings") {
+                            if let url = URL(string: "app-settings:") { openURL(url) }
+                        }
+                    } else {
+                        MokoPrimaryButton(title: "Turn on reminders", isEnabled: !isRequestingPermission) {
+                            Task { await requestPermission() }
+                        }
                     }
 
                     Button {
@@ -922,6 +932,15 @@ struct OnboardingReminderWarmUpView: View {
             reminderTime = Calendar.current.date(
                 from: DateComponents(hour: settings.reminderHour, minute: settings.reminderMinute)
             ) ?? .now
+        }
+        // Update the button after the person returns from iOS Settings.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task {
+                    await settings.refresh()
+                    permissionMessage = nil
+                }
+            }
         }
         .onChange(of: reminderTime) { _, newTime in
             let components = Calendar.current.dateComponents([.hour, .minute], from: newTime)
@@ -1321,7 +1340,7 @@ struct OnboardingEmailSignUpView: View {
                 VStack(alignment: .leading, spacing: 24) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Save your progress")
-                            .font(.custom("Fredoka", size: 30).weight(.bold))
+                            .font(MokoFont.headlineMD)
                             .foregroundStyle(MokoColor.night)
                         Text("Optional. An account lets you sign back in later. Your progress stays on this iPhone either way.")
                             .font(MokoFont.bodyMD)
@@ -1348,38 +1367,22 @@ struct OnboardingEmailSignUpView: View {
                         )
                         .disabled(isAuthenticating)
 
-                        Button {
+                        MokoGoogleSignInButton {
                             Task { await signInWithGoogle() }
-                        } label: {
-                            HStack(spacing: 0) {
-                                Image("google_logo")
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(width: 20, height: 20)
-                                Text("Continue with Google")
-                                    .font(.custom("DM Sans", size: 16).weight(.bold))
-                                    .foregroundStyle(MokoColor.night)
-                                    .frame(maxWidth: .infinity)
-                                Color.clear
-                                    .frame(width: 20, height: 20)
-                            }
-                            .padding(.horizontal, 24)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 56)
-                            .background(MokoColor.skyTint, in: Capsule())
                         }
-                        .buttonStyle(MokoPressStyle())
                         .disabled(isAuthenticating)
 
                         HStack(spacing: 16) {
+                            // This page is skyTint, so the lines use a faint night tone to stay visible.
                             Rectangle()
-                                .fill(MokoColor.skyTint)
+                                .fill(MokoColor.night.opacity(0.12))
                                 .frame(height: 1)
                             Text("or sign up with email")
-                                .font(.custom("DM Sans", size: 12).weight(.medium))
+                                .font(MokoFont.Typeface.caption.font)
                                 .foregroundStyle(MokoColor.night.opacity(0.7))
+                                .fixedSize()
                             Rectangle()
-                                .fill(MokoColor.skyTint)
+                                .fill(MokoColor.night.opacity(0.12))
                                 .frame(height: 1)
                         }
                         .padding(.top, 4)
@@ -1388,7 +1391,7 @@ struct OnboardingEmailSignUpView: View {
 
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Email")
-                            .font(.custom("DM Sans", size: 14).weight(.medium))
+                            .font(MokoFont.Typeface.fieldLabel.font)
                             .foregroundStyle(MokoColor.night)
                             .padding(.horizontal, 4)
 
@@ -1401,7 +1404,8 @@ struct OnboardingEmailSignUpView: View {
                         .foregroundStyle(MokoColor.night)
                         .padding(.horizontal, 20)
                         .frame(height: 56)
-                        .background(MokoColor.skyTint, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .background(MokoColor.surface, in: Capsule())
+                        .overlay { Capsule().strokeBorder(MokoColor.skyTint, lineWidth: 1.5) }
                         .textContentType(.emailAddress)
                         .keyboardType(.emailAddress)
                         .textInputAutocapitalization(.never)
@@ -1410,7 +1414,7 @@ struct OnboardingEmailSignUpView: View {
 
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Password")
-                            .font(.custom("DM Sans", size: 14).weight(.medium))
+                            .font(MokoFont.Typeface.fieldLabel.font)
                             .foregroundStyle(MokoColor.night)
                             .padding(.horizontal, 4)
 
@@ -1443,10 +1447,11 @@ struct OnboardingEmailSignUpView: View {
                         .padding(.leading, 20)
                         .padding(.trailing, 8)
                         .frame(height: 56)
-                        .background(MokoColor.skyTint, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .background(MokoColor.surface, in: Capsule())
+                        .overlay { Capsule().strokeBorder(MokoColor.skyTint, lineWidth: 1.5) }
 
                         Text("At least 8 characters")
-                            .font(.custom("DM Sans", size: 14))
+                            .font(MokoFont.Typeface.caption.font)
                             .foregroundStyle(MokoColor.night.opacity(0.7))
                             .padding(.horizontal, 4)
                     }
@@ -1460,7 +1465,7 @@ struct OnboardingEmailSignUpView: View {
 
                     if let errorMessage {
                         Text(errorMessage)
-                            .font(.custom("DM Sans", size: 14))
+                            .font(MokoFont.bodyMD)
                             .foregroundStyle(MokoColor.error)
                             .fixedSize(horizontal: false, vertical: true)
                             // Shake once each time the form has an invalid input.
@@ -1472,7 +1477,7 @@ struct OnboardingEmailSignUpView: View {
 
                 MokoPrimaryButton(
                     title: isAwaitingEmailConfirmation ? "I've confirmed my email" : "Create account",
-                    isEnabled: !isCreatingAccount
+                    isEnabled: !isCreatingAccount && !isAuthenticating
                 ) {
                     Task { await submitAccount() }
                 }
@@ -1621,7 +1626,6 @@ struct OnboardingFlowView: View {
                     Image(systemName: "chevron.left")
                         .fontWeight(.semibold)
                 }
-                .tint(MokoColor.sky)
                 .accessibilityLabel("Back")
             }
         }
@@ -1973,7 +1977,7 @@ extension ReflectionItem {
         "boundary_awareness": .init(
             id: "boundary_awareness",
             title: "Boundary Awareness",
-            icon: "shield.checkmark",
+            icon: "checkmark.shield",
             detail: "You hold healthy boundaries with clarity and respect, knowing that saying no when necessary preserves genuine relationships.",
             tint: RColor.green
         ),
@@ -2078,8 +2082,7 @@ struct ReflectionView: View {
             VStack(alignment: .leading, spacing: 0) {
                 // Screen Title (aligned with Strengths and Areas to Grow headings)
                 Text(displayName.isEmpty ? "This is you" : "This is you, \(displayName)")
-                    .font(.system(size: 26, weight: .bold))
-                    .tracking(-0.5)
+                    .font(MokoFont.headlineMD)
                     .foregroundStyle(MokoColor.night)
                     .padding(.top, 28)
 
@@ -2090,7 +2093,7 @@ struct ReflectionView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     if strengths.isEmpty {
                         Text("Your answers did not point to a specific strength category yet.")
-                            .font(.body)
+                            .font(MokoFont.bodyMD)
                             .foregroundStyle(RColor.text)
                     } else {
                         ForEach(strengths) { item in row(item, isStrength: true) }
@@ -2105,7 +2108,7 @@ struct ReflectionView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     if areasToGrow.isEmpty {
                         Text("Your answers did not point to a specific growth category yet.")
-                            .font(.body)
+                            .font(MokoFont.bodyMD)
                             .foregroundStyle(RColor.text)
                     } else {
                         ForEach(areasToGrow) { item in row(item, isStrength: false) }
@@ -2118,11 +2121,13 @@ struct ReflectionView: View {
             .padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
-        .background(MokoBackdrop())
+        // Same full-bleed page colour as the onboarding steps, edge to edge.
+        .background(MokoColor.skyTint.ignoresSafeArea())
         // Pins the button to the bottom; the scroll content stops above it instead of under it.
         // Transparent background so the full gradient-themed backdrop flows through continuously.
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            PillButton(title: "Overview", action: onOverview)
+            // The same primary button as every onboarding step.
+            MokoPrimaryButton(title: "Continue", action: onOverview)
                 .padding(.horizontal, 36)
                 .padding(.top, 12)
                 .padding(.bottom, 34)
@@ -2131,8 +2136,7 @@ struct ReflectionView: View {
 
     private func sectionHeading(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 22, weight: .medium))
-            .tracking(-0.4)
+            .font(MokoFont.Typeface.title2.font)
             .foregroundStyle(RColor.text)
             .accessibilityAddTraits(.isHeader)
     }
@@ -2157,7 +2161,7 @@ struct ReflectionView: View {
                     .frame(width: 28, height: 28)
 
                     Text(item.title)
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(MokoFont.bodyBold)
                         .foregroundStyle(RColor.text)
                         .multilineTextAlignment(.leading)
 
@@ -2177,7 +2181,7 @@ struct ReflectionView: View {
 
             if isOpen {
                 Text(item.detail)
-                    .font(.system(size: 16))
+                    .font(MokoFont.bodyMD)
                     .lineSpacing(3.5)
                     .foregroundStyle(RColor.body)
                     // Let the text wrap onto as many lines as it needs.
@@ -2350,16 +2354,6 @@ enum RColor {
     static let peach   = MokoColor.sunshineTint
     static let lilac   = MokoColor.skyTint
     static let sky     = MokoColor.skyTint
-}
-
-/// A full-width primary button using the shared Moko style.
-struct PillButton: View {
-    let title: String
-    let action: () -> Void
-
-    var body: some View {
-        MokoPrimaryButton(title: title, action: action)
-    }
 }
 
 // ==========================================================================

@@ -441,6 +441,36 @@ struct MokoAppleSignInButton: View {
 
 }
 
+/// The Google button shared by sign-in and sign-up, so both look the same.
+struct MokoGoogleSignInButton: View {
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 0) {
+                Image("google_logo")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 20, height: 20)
+                Text("Continue with Google")
+                    .font(MokoFont.bodyBold)
+                    .foregroundStyle(MokoColor.night)
+                    .frame(maxWidth: .infinity)
+                Color.clear
+                    .frame(width: 20, height: 20)
+            }
+            .padding(.horizontal, 24)
+            .frame(maxWidth: .infinity)
+            .frame(height: 56)
+            .background(.white, in: Capsule())
+            .overlay {
+                Capsule().strokeBorder(MokoColor.skyTint, lineWidth: 1.5)
+            }
+        }
+        .buttonStyle(MokoPressStyle())
+    }
+}
+
 struct OnboardingAuthView: View {
     var onAuthenticated: ((String) -> Void)? = nil
 
@@ -604,31 +634,10 @@ struct OnboardingAuthView: View {
     }
 
     private var googleButton: some View {
-        Button {
+        MokoGoogleSignInButton {
             tapTick += 1
             Task { await signInWithGoogle() }
-        } label: {
-            HStack(spacing: 0) {
-                Image("google_logo")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 20, height: 20)
-                Text("Continue with Google")
-                    .font(MokoFont.bodyBold)
-                    .foregroundStyle(MokoColor.night)
-                    .frame(maxWidth: .infinity)
-                Color.clear
-                    .frame(width: 20, height: 20)
-            }
-            .padding(.horizontal, 24)
-            .frame(maxWidth: .infinity)
-            .frame(height: 56)
-            .background(.white, in: Capsule())
-            .overlay {
-                Capsule().strokeBorder(MokoColor.skyTint, lineWidth: 1.5)
-            }
         }
-        .buttonStyle(MokoPressStyle())
         .disabled(isAuthenticating)
     }
 
@@ -638,7 +647,7 @@ struct OnboardingAuthView: View {
                 .fill(MokoColor.skyTint)
                 .frame(height: 1)
             Text("or")
-                .font(.custom("DM Sans", size: 12).weight(.medium))
+                .font(MokoFont.Typeface.caption.font)
                 .foregroundStyle(MokoColor.night.opacity(0.7))
             Rectangle()
                 .fill(MokoColor.skyTint)

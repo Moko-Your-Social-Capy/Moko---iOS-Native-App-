@@ -41,6 +41,11 @@ final class MokoEndToEndTests: XCTestCase {
                 answeredYes.toggle()
                 continue
             }
+            // The persona step needs one pick in each group before Continue turns on.
+            let preferNot = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Prefer not to say'"))
+            if preferNot.count > 0, app.staticTexts["What fills your days right now?"].exists {
+                for index in 0..<preferNot.count { preferNot.element(boundBy: index).tap() }
+            }
             if tapFirst(["Skip for now", "Not now", "Continue", "Next", "Get started", "Let's start", "Start", "Done", "Allow", "OK"]) { continue }
             XCTFail("Stuck in onboarding: no known control on screen")
             break

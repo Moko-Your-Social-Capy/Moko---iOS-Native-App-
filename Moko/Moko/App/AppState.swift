@@ -40,7 +40,6 @@ struct AppRootView: View {
         case intro
         case onboardingInfo      // Carousel -> Name -> Age -> Welcome
         case done
-        case reflection
         case accountDeleted
         case home
     }
@@ -50,7 +49,7 @@ struct AppRootView: View {
     }
 
     /// The screen on display. Change it inside `withAnimation` to animate the switch.
-    @State private var currentScreen: AppScreen = .home
+    @State private var currentScreen: AppScreen = .splash
 
     // The sign-in screen is pushed from the intro so iOS supplies its native Back control.
     @State private var introPath: [IntroRoute] = []
@@ -63,7 +62,7 @@ struct AppRootView: View {
     @AppStorage("moko.isSignedOut") private var isSignedOut = false
     // This remembers that onboarding really finished, even before the database
     // finishes loading on the next cold start.
-    @AppStorage("moko.hasCompletedOnboarding") private var hasCompletedOnboarding = true
+    @AppStorage("moko.hasCompletedOnboarding") private var hasCompletedOnboarding = false
 
     /// Answers from the onboarding questions, keyed by question ID.
     @State private var answers: [Int: OnboardingAnswer] = [:]
@@ -136,15 +135,7 @@ struct AppRootView: View {
 
             case .done:
                 OnboardingDoneView(completed: answers.count, name: currentUserName) {
-                    show(.home)
-                }
-                .transition(.opacity)
-
-            // MARK: Reflection
-
-            case .reflection:
-                ReflectionView(userName: currentUserName) {
-                    // Text reflections need no microphone access or extra permission step.
+                    // Strengths were already shown on the snapshot step, so go straight home.
                     show(.home)
                 }
                 .transition(.opacity)
@@ -196,6 +187,8 @@ struct AppRootView: View {
         OnboardingFlowContainer(
             requiresAccount: signedInEmail.isEmpty,
             existingEmail: signedInEmail,
+            // The first step's Back returns to the welcome screen, like Sign in does.
+            onExit: { show(.intro) },
             onComplete: { name, age, results, email in
                 finishOnboardingInfo(name: name, age: age, answers: results, email: email)
             }
@@ -240,14 +233,15 @@ struct AppRootView: View {
     /// Clears in-memory session state and returns to the signed-out flow.
     private func finishSession(_ reason: SessionEndReason) {
         PendingDebriefStore.clear()
-        OnboardingReflectionService.clear()
         signedInEmail = ""
         introPath.removeAll()
         answers = [:]
         isSignedOut = true
         // Deleting the account removes the saved onboarding too.
+        // Signing out keeps the local profile, so the strengths summary stays too.
         if reason == .deleteAccount {
             hasCompletedOnboarding = false
+            OnboardingReflectionService.clear()
         }
 
         withAnimation(.spring(response: 0.55, dampingFraction: 0.82)) {
@@ -310,7 +304,9 @@ struct AppRootView: View {
         }
 
         // This saves a balanced three-strength, three-growth reflection summary.
-        _ = try? OnboardingReflectionService.generateAndSave(from: results)
+        // Unanswered cards count as "No", the same as the saved responses above.
+        let completeAnswers = Dictionary(uniqueKeysWithValues: OnboardingCardQuestion.all.map { ($0.id, results[$0.id] ?? .no) })
+        _ = try? OnboardingReflectionService.generateAndSave(from: completeAnswers)
 
         if let state = onboardingStates.first {
             state.isCompleted = true
