@@ -76,13 +76,23 @@ enum RelaxSession: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Illustration name in Assets.xcassets. If it is missing, the icon behind it shows instead.
+    /// Illustration name in Assets.xcassets for the Relax home tiles.
     var bannerImageName: String {
         switch self {
         case .boxBreathing: return "relax_box_breathing"
         case .grounding:    return "relax_grounding"
         case .imagery:      return "relax_imagery"
         case .mirror:       return "relax_mirror"
+        }
+    }
+
+    /// Separate illustration shown inside each session's detail modal sheet.
+    var modalBannerImageName: String {
+        switch self {
+        case .boxBreathing: return "relax_modal_box_breathing"
+        case .grounding:    return "relax_modal_grounding"
+        case .imagery:      return "relax_modal_imagery"
+        case .mirror:       return "relax_modal_mirror"
         }
     }
 
@@ -834,7 +844,7 @@ struct RelaxSessionSheet: View {
                 RelaxSessionIcon(session: session, color: accent.opacity(0.6), size: 96)
             }
             .overlay {
-                Image(session.bannerImageName)
+                Image(session.modalBannerImageName)
                     .resizable()
                     .scaledToFill()
             }
@@ -912,7 +922,7 @@ struct BoxBreathingInfoView: View {
                     .frame(height: 280)
                     .frame(maxWidth: .infinity)
                     .overlay(
-                        Image("box_breathing_intro")
+                        Image(RelaxSession.boxBreathing.modalBannerImageName)
                             .resizable()
                             .scaledToFill()
                     )
@@ -3483,7 +3493,7 @@ final class MirrorAffirmationStore {
 enum MirrorAffirmationsWindow {
     /// ~4 rows of `moko.type.body` (22 pt line + 10 pt gap) plus padding. Rows that
     /// wrap to two lines trade a row for a line, never more than four blocks.
-    static let height: CGFloat = 136
+    static let height: CGFloat = 152
 }
 
 /// The small "Edit" pill that opens the editor. Screens hide it while a session
@@ -4982,11 +4992,11 @@ struct MirrorTimerScreen: View {
                     .padding(.top, 18)
 
                 affirmationsArea
-                    .padding(.top, 22)
+                    .padding(.top, 18)
                     .padding(.horizontal, MokoLayout.Space.page)
 
                 statusArea
-                    .padding(.top, 18)
+                    .padding(.top, 16)
 
                 MirrorTimerRing(
                     progress: clock.progress,
@@ -4996,14 +5006,14 @@ struct MirrorTimerScreen: View {
                     voiceLevel: voice.audioLevel
                 )
                 .frame(width: 230, height: 230)
-                .padding(.top, 10)
+                .padding(.top, 14)
 
                 Text(clock.timeText)
                     .mokoText(MokoFont.Typeface.numeral)
                     .monospacedDigit()   // digits all the same width, so the text does not jump
                     .foregroundStyle(MirrorPalette.accent)
-                    .padding(.top, 4)
-                    .padding(.bottom, 16)
+                    .padding(.top, 12)
+                    .padding(.bottom, 12)
 
                 // Before Start, explain why the microphone will turn on.
                 if clock.runState == .idle {
@@ -5157,8 +5167,8 @@ struct MirrorTimerRing: View {
     // Flipped once on appear. `repeatForever` then animates it back and forth on its own.
     @State private var pulse = false
 
-    private let diameter: CGFloat = 206
-    private let lineWidth: CGFloat = 16
+    private let diameter: CGFloat = 194
+    private let lineWidth: CGFloat = 15
 
     /// Where the end dot sits, in radians. -π/2 is 12 o'clock.
     private var endAngle: Double {
@@ -5167,11 +5177,11 @@ struct MirrorTimerRing: View {
 
     var body: some View {
         ZStack {
-            // A flat sky tint pulses softly while the practice is running.
+            // Sized inside the 230pt frame so the pulsing halo never overlaps adjacent text.
             Circle()
                 .fill(MokoColor.skyTint)
-                .frame(width: 300, height: 300)
-                .scaleEffect(isRunning ? (pulse ? 1.06 : 0.94) : 1)
+                .frame(width: 214, height: 214)
+                .scaleEffect(isRunning ? (pulse ? 1.04 : 0.96) : 1)
 
             // Empty track
             Circle()
