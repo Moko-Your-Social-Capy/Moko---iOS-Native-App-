@@ -329,9 +329,9 @@ struct OnboardingIntroView: View {
 
     // MARK: - Moko
 
-    /// The capybara welcome keeps one moving character on this screen.
+    /// Moko's short dance makes the first welcome feel warm.
     private func wavingMoko(width: CGFloat) -> some View {
-        Capy(name: "capy_chill")
+        MokoAnimatedMascotView(mood: .wave, size: width)
             .frame(width: width, height: width * 1.25)
             .accessibilityHidden(true)
     }

@@ -1,5 +1,7 @@
 # Changelog
 
+- 2026-12-22 — `Screens/Start.swift`: Reverted the intro mascot from the Lottie `capy_chill` animation back to the app's own waving capybara image (`MokoAnimatedMascotView`). Debug simulator build passed.
+
 - 2026-12-22 — `Screens/Start.swift`: Cleaned up the sign-in sheet. Replaced the hand-built email and password fields with `MokoAuthField` (icon, focus outline, white capsule), added a right-aligned "Forgot password?" link, made the Google button a white capsule with a border to match, and switched the remaining custom fonts to `MokoFont`. Debug simulator build passed, not viewed on a simulator.
 
 - 2026-12-22 — `Features/Simulate/SimulationSession.swift`, `Features/Simulate/SimulationSceneView.swift`: Fixed Simulate not ending when the user says thanks or goodbye. The session now ends right away on common ending phrases (thanks, bye, goodbye, done, finished, wrap up, and so on), and also when the flow check says the user is satisfied. The top bar finish control now shows a "Finish" label next to the checkmark, so it is easier to find. Debug simulator build passed, not viewed on a simulator.
