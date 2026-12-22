@@ -732,12 +732,6 @@ struct ProfileSettingsView: View {
         List {
             Section {
                 NavigationLink {
-                    AppearanceSettingsView()
-                } label: {
-                    Label("Theme & Appearance", systemImage: "paintpalette")
-                }
-
-                NavigationLink {
                     AccountSettingsView()
                 } label: {
                     Label("Account", systemImage: "person.crop.circle")
@@ -957,13 +951,7 @@ struct ProfileOverViewSettingsOverview: View {
 
     var body: some View {
         List {
-            // Appearance: pick theme and light/dark mode (saved on device).
             Section {
-                NavigationLink {
-                    AppearanceSettingsView()
-                } label: {
-                    Label("Theme & Appearance", systemImage: "paintpalette")
-                }
                 NavigationLink {
                     WidgetTestLabView()
                 } label: {
@@ -1084,53 +1072,6 @@ struct ProfileOverViewSettingsOverview: View {
 #Preview("Settings — Larger Text") {
     NavigationStack { ProfileOverViewSettingsOverview() }
         .environment(\.dynamicTypeSize, .accessibility3)
-}
-
-// ==========================================================================
-// MARK: - AppearanceSettingsView
-// ==========================================================================
-
-
-struct AppearanceSettingsView: View {
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Moko's look")
-                    .mokoText(MokoFont.Typeface.title2)
-                    .foregroundStyle(MokoColor.night)
-
-                Text("Moko follows the Stitch design in every lighting condition.")
-                    .mokoText(MokoFont.Typeface.body)
-                    .foregroundStyle(MokoColor.night.opacity(0.75))
-
-                HStack(spacing: 16) {
-                    colorSwatch("Sky", color: MokoColor.sky)
-                    colorSwatch("Sunshine", color: MokoColor.sunshine)
-                    colorSwatch("Night", color: MokoColor.night)
-                    colorSwatch("Tangerine", color: MokoColor.tangerine)
-                }
-            }
-            .padding(.horizontal, MokoLayout.Space.page)
-            .padding(.vertical, 20)
-        }
-        .background(MokoBackdrop())
-        .navigationTitle("Appearance")
-        .navigationBarTitleDisplayMode(.large)
-        .toolbar(.visible, for: .navigationBar)
-    }
-
-    private func colorSwatch(_ title: String, color: Color) -> some View {
-        VStack(spacing: 8) {
-            Circle()
-                .fill(color)
-                .frame(width: 32, height: 32)
-            Text(title)
-                .mokoText(MokoFont.Typeface.caption)
-                .foregroundStyle(MokoColor.night)
-        }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
-    }
 }
 
 // ==========================================================================

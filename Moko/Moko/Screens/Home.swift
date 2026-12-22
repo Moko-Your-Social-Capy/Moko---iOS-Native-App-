@@ -38,7 +38,8 @@ struct MokoRootView: View {
     @Query(sort: \Quest.date, order: .reverse) private var quests: [Quest]
 
     // Which tab is showing.
-    @State private var selectedTab: MokoTab = .relax
+    // Home always opens on Overview, including right after onboarding.
+    @State private var selectedTab: MokoTab = .overview
     // Which version of the Overview tab is showing.
     @State private var overviewMode: OverviewMode = .todo
     // Setting this opens the debrief full screen; nil closes it.
