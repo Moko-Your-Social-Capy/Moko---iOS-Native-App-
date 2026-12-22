@@ -429,66 +429,63 @@ struct RelaxScreen: View {
 
     // MARK: - Featured breathing card
 
-    /// The big dark card at the top: icon, breathing rings, title and a Start button.
+    /// A compact square breathing card at the top: tap anywhere on it to open the breathing sheet.
     private var breathingHero: some View {
-        VStack(spacing: 0) {
-            HStack {
-                iconBadge(symbol: "wind",
-                          tint: MokoColor.surface,
-                          ring: MokoColor.surface.opacity(0.35))
+        Button {
+            activeSheet = .breathing
+        } label: {
+            VStack(spacing: 0) {
+                HStack {
+                    iconBadge(symbol: "wind",
+                              tint: MokoColor.surface,
+                              ring: MokoColor.surface.opacity(0.35))
 
-                Spacer(minLength: 0)
-            }
+                    Spacer(minLength: 0)
+                }
 
-            // Two soft rings give the card its calm, premium centre.
-            ZStack {
-                Circle()
-                    .stroke(MokoColor.surface.opacity(0.20), lineWidth: 1.5)
-                    .frame(width: 210, height: 210)
+                Spacer(minLength: 4)
 
-                Circle()
-                    .stroke(MokoColor.surface.opacity(0.12), lineWidth: 1.5)
-                    .frame(width: 158, height: 158)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.top, 4)
-            .accessibilityHidden(true)
+                // Two soft rings give the card its calm, compact centre.
+                ZStack {
+                    Circle()
+                        .stroke(MokoColor.surface.opacity(0.20), lineWidth: 1.5)
+                        .frame(width: 108, height: 108)
 
-            Text("Breathing")
-                .mokoText(MokoFont.Typeface.title2)
-                .foregroundStyle(MokoColor.surface)
-                .padding(.top, 14)
+                    Circle()
+                        .stroke(MokoColor.surface.opacity(0.12), lineWidth: 1.5)
+                        .frame(width: 78, height: 78)
+                }
+                .frame(maxWidth: .infinity)
+                .accessibilityHidden(true)
 
-            Text("1–60 min timer")
-                .mokoText(MokoFont.Typeface.caption)
-                .foregroundStyle(MokoColor.surface.opacity(0.72))
-                .padding(.top, 4)
+                Spacer(minLength: 6)
 
-            // Opens the breathing page where the minutes are picked.
-            Button {
-                activeSheet = .breathing
-            } label: {
-                Text("Start")
-                    .mokoText(MokoFont.Typeface.button)
+                Text("Breathing")
+                    .mokoText(MokoFont.Typeface.title2)
                     .foregroundStyle(MokoColor.surface)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: MokoLayout.primaryButtonHeight)
-                    .background(MokoColor.sky, in: Capsule())
+
+                Text("1–60 min timer")
+                    .mokoText(MokoFont.Typeface.caption)
+                    .foregroundStyle(MokoColor.surface.opacity(0.72))
+                    .padding(.top, 2)
             }
-            .buttonStyle(MokoPressStyle())
-            .padding(.top, 26)
+            .padding(18)
+            .frame(width: 248, height: 248)
+            // A slow gradient from deep to soft indigo makes the card feel rich, not flat.
+            .background {
+                LinearGradient(
+                    colors: [MokoColor.night, MokoColor.nightMuted],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         }
-        .padding(22)
-        // A slow gradient from deep to soft indigo makes the card feel rich, not flat.
-        .background {
-            LinearGradient(
-                colors: [MokoColor.night, MokoColor.nightMuted],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
-        .accessibilityElement(children: .contain)
+        .buttonStyle(MokoPressStyle())
+        .frame(maxWidth: .infinity)
+        .accessibilityLabel("Breathing, 1–60 min timer")
+        .accessibilityHint("Opens the breathing timer")
     }
 
     // MARK: - Choice tiles
@@ -2432,9 +2429,15 @@ struct ImageryGuideListView: View {
         }
     }
 
-    /// One filter chip. The picked chip uses the light blue tint.
+    /// One filter chip. Each tag keeps its own calm colour (All stays neutral).
     private func chip(title: String, symbol: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        let tagColor = imageryTagColor(for: title)
+        let tagTint = imageryTagTint(for: title)
+        let ink = tagColor ?? MokoColor.night
+        let fill = isSelected ? tagTint : Color.white
+        let border = isSelected ? (tagColor?.opacity(0.55) ?? MokoColor.night) : MokoColor.skyTint
+
+        return Button(action: action) {
             HStack(spacing: 6) {
                 Image(systemName: symbol)
                     .font(.system(size: 11, weight: .semibold))
@@ -2442,14 +2445,36 @@ struct ImageryGuideListView: View {
                 Text(title)
                     .mokoText(MokoFont.Typeface.caption)
             }
-            .foregroundStyle(MokoColor.night)
+            .foregroundStyle(ink)
             .padding(.horizontal, 14)
             .frame(minHeight: 44)
-            .background(Capsule().fill(isSelected ? MokoColor.skyTint : Color.white))
-            .overlay(Capsule().stroke(isSelected ? MokoColor.night : MokoColor.skyTint, lineWidth: 1))
+            .background(Capsule().fill(fill))
+            .overlay(Capsule().stroke(border, lineWidth: 1))
             .contentShape(Capsule())
         }
         .buttonStyle(ImageryGuidePressStyle())
+    }
+
+    /// Medium-dark colours for the Imagery filter titles (Cozy, Peace, Fresh, Own).
+    private func imageryTagColor(for title: String) -> Color? {
+        switch title.lowercased() {
+        case "cozy":  return Color(hex: 0xD9651B) // Warm orange
+        case "peace": return Color(hex: 0x2E7D5B) // Calm green
+        case "fresh": return Color(hex: 0x0F766E) // Crisp teal
+        case "own":   return Color(hex: 0x6B46C1) // Gentle purple
+        default:      return nil
+        }
+    }
+
+    /// Soft background wash matching each Imagery tag colour.
+    private func imageryTagTint(for title: String) -> Color {
+        switch title.lowercased() {
+        case "cozy":  return Color(hex: 0xFDEEE4)
+        case "peace": return Color(hex: 0xE6F4EC)
+        case "fresh": return Color(hex: 0xE6F6F5)
+        case "own":   return Color(hex: 0xF1ECFA)
+        default:      return MokoColor.skyTint
+        }
     }
 
     // MARK: Content
@@ -2629,6 +2654,8 @@ struct ImageryGuideListView: View {
     private func tagPill(for guide: ImageryGuide) -> some View {
         // Use the chip's icon for this tag, or the guide's own icon if the tag is unknown.
         let symbol = store.tags.first(where: { $0.title == guide.tag })?.icon ?? guide.icon
+        let tagColor = imageryTagColor(for: guide.tag) ?? MokoColor.night
+        let tagTint = imageryTagTint(for: guide.tag)
 
         return HStack(spacing: 5) {
             Image(systemName: symbol)
@@ -2637,10 +2664,10 @@ struct ImageryGuideListView: View {
             Text(guide.tag)
                 .mokoText(MokoFont.Typeface.caption)
         }
-        .foregroundStyle(MokoColor.night)
+        .foregroundStyle(tagColor)
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(Capsule().fill(MokoColor.skyTint))
+        .background(Capsule().fill(tagTint))
     }
 
     private func durationPill(for guide: ImageryGuide) -> some View {
