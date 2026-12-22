@@ -61,25 +61,14 @@ struct CoachToneSheet: View {
                     .mokoCard()
 
                     // Fish Audio cloud voice uses a key from the scheme environment.
+                    // Voice ID override fields stay hidden from the user UI, while the
+                    // underlying settings and FishAudioService lookup remain in code.
                     VStack(alignment: .leading, spacing: 8) {
                         Text(FishAudioService.apiKey == nil ? "Fish Audio key not set — using the phone voice." : "Fish Audio is on. The coach speaks with streaming audio.")
                             .mokoText(MokoFont.Typeface.caption)
                             .foregroundStyle(MokoColor.nightMuted)
-                        // One Fish Audio voice per tone. The env name is shown under each field.
-                        ForEach(CoachTone.allCases) { tone in
-                            VStack(alignment: .leading, spacing: 4) {
-                                TextField("\(tone.title) voice ID (optional)", text: fishVoiceBinding(for: tone))
-                                    .mokoText(MokoFont.Typeface.body)
-                                    .textInputAutocapitalization(.never)
-                                    .autocorrectionDisabled()
-                                    .padding(12)
-                                    .background(MokoColor.skyTint, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                Text(FishAudioService.voiceVariableName(for: tone))
-                                    .mokoText(MokoFont.Typeface.caption)
-                                    .foregroundStyle(MokoColor.nightMuted)
-                            }
-                        }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(16)
                     .mokoCard()
 

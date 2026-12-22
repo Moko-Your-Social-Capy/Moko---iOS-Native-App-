@@ -739,14 +739,6 @@ struct OverviewScaffold<MissionCard: View, Footer: View>: View {
 
     private var patternsSection: some View {
         HStack(alignment: .top, spacing: MokoLayout.Space.gapCard) {
-            NavigationLink {
-                SummaryView()
-            } label: {
-                calmDownMiniCard
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint("Opens your calm-down summary")
-
             Button {
                 showRadarInfo = true
             } label: {
@@ -754,103 +746,98 @@ struct OverviewScaffold<MissionCard: View, Footer: View>: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint("Explains your radar chart")
+
+            NavigationLink {
+                SummaryView()
+            } label: {
+                calmDownMiniCard
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens your calm-down summary")
         }
         // Lets both cards stretch to the taller one, so they line up.
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// Blue Insights card, like the blue card in the reference.
+    /// Soft blue Insights card with a prominent radar chart.
     private var insightsMiniCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(Date.now.formatted(.dateTime.day().month(.wide).year()))
-                .mokoText(MokoFont.Typeface.caption)
-                .foregroundStyle(.white.opacity(0.88))
+        let accent = Color(hex: 0x1D6FD8)
 
-            Text("Your Insights")
-                .mokoText(MokoFont.Typeface.title2)
-                .foregroundStyle(.white)
-                .fixedSize(horizontal: false, vertical: true)
+        return VStack(alignment: .leading, spacing: 0) {
+            miniCardHeader(title: "Insights", symbol: "scope", iconColor: accent, plateColor: .white.opacity(0.75))
 
-            Text("See how your skills grow")
-                .mokoText(MokoFont.Typeface.caption)
-                .foregroundStyle(.white.opacity(0.88))
-                .fixedSize(horizontal: false, vertical: true)
+            // The Insights screen's own radar, shrunk and without labels, drawn in deep sky over soft blue.
+            InsightsAxisRadar(courage: data.insights.courage,
+                              warmth: data.insights.warmth,
+                              clarity: data.insights.clarity,
+                              presence: data.insights.presence,
+                              showsLabels: false,
+                              onColorBackground: true)
+                .frame(maxWidth: .infinity)
+                .frame(height: 116)
+                .padding(.top, 8)
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 16)
+        .frame(maxWidth: .infinity, minHeight: 184, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color(hex: 0xD6EAFF), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+
+    /// Soft peach Calm down card showing a prominent bar graph of breathing exercises done.
+    private var calmDownMiniCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            miniCardHeader(title: "Calm down", symbol: "wind", iconColor: MokoColor.tangerineEdge, plateColor: .white.opacity(0.75))
+
+            Spacer(minLength: 10)
+
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text("\(data.calmDownMinutes)")
+                    .mokoText(MokoFont.Typeface.journeyValue)
+                    .foregroundStyle(MokoColor.night)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+
+                Text("min today")
+                    .mokoText(MokoFont.Typeface.caption)
+                    .foregroundStyle(MokoColor.nightMuted)
+                    .lineLimit(1)
+            }
 
             Spacer(minLength: 8)
 
-            // White Start pill with a dark arrow circle, like the reference.
-            HStack {
-                Text("Start")
-                    .mokoText(MokoFont.Typeface.cardTitle)
-                    .foregroundStyle(MokoColor.night)
-                Spacer(minLength: 4)
-                Image(systemName: "arrow.right")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 38, height: 38)
-                    .background(Circle().fill(MokoColor.night))
-            }
-            .padding(.leading, 14)
-            .padding(.trailing, 5)
-            .padding(.vertical, 5)
-            .background(Capsule().fill(MokoColor.surface))
+            // Prominent 6-day bar graph showing breathing exercise minutes done.
+            calmDownBarGraph
+                .frame(height: 62)
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, minHeight: 214, maxHeight: .infinity, alignment: .topLeading)
-        .background(MokoColor.sky, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 16)
+        .frame(maxWidth: .infinity, minHeight: 184, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color(hex: 0xFFE6D4), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 
-    /// Orange Calm card with dashed rows and bars, like the orange card in the reference.
-    private var calmDownMiniCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top) {
-                Text("Calm\ndown")
-                    .mokoText(MokoFont.Typeface.title2)
-                    .foregroundStyle(.white)
-                    .fixedSize(horizontal: false, vertical: true)
+    private func miniCardHeader(title: String, symbol: String, iconColor: Color, plateColor: Color) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(iconColor)
+                .frame(width: 28, height: 28)
+                .background(plateColor, in: Circle())
 
-                Spacer(minLength: 4)
+            Text(title)
+                .font(.custom("ArialRoundedMTBold", size: 16).weight(.semibold))
+                .foregroundStyle(MokoColor.night)
+                .lineLimit(1)
+                .minimumScaleFactor(0.78)
+                .layoutPriority(1)
 
-                Image(systemName: "wind")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .background(Circle().fill(.white.opacity(0.24)))
-            }
+            Spacer(minLength: 2)
 
-            Spacer(minLength: 4)
-
-            // Dashed capsule row with a check circle, like the reference rows.
-            HStack(spacing: 8) {
-                Image(systemName: data.calmDownMinutes > 0 ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.white)
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("\(data.calmDownMinutes) min today")
-                        .mokoText(MokoFont.Typeface.caption)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(.white)
-                    Text(data.calmDownMinutes > 0 ? "Steady and calm" : "Pick a calm card")
-                        .mokoText(MokoFont.Typeface.caption)
-                        .foregroundStyle(.white.opacity(0.85))
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 9)
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(.white.opacity(0.5), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
-            )
-
-            // Six-day bars in white tones.
-            calmDownBarGraph
-                .frame(height: 30)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(MokoColor.nightMuted.opacity(0.75))
+                .accessibilityHidden(true)
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, minHeight: 214, maxHeight: .infinity, alignment: .topLeading)
-        .background(MokoColor.tangerine, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
     }
 
     /// Six small bars for recent breathing exercise minutes, oldest on the left.
@@ -863,9 +850,9 @@ struct OverviewScaffold<MissionCard: View, Footer: View>: View {
                 let value = bars[index]
                 let isToday = index == bars.count - 1
                 Capsule()
-                    .fill(value == 0 ? Color.white.opacity(0.35) : (isToday ? Color.white : Color.white.opacity(0.7)))
+                    .fill(value == 0 ? MokoColor.tangerine.opacity(0.24) : (isToday ? MokoColor.tangerineEdge : MokoColor.tangerine))
                     .frame(maxWidth: .infinity)
-                    .frame(height: max(6, 28 * CGFloat(value / peak)))
+                    .frame(height: max(7, 58 * CGFloat(value / peak)))
             }
         }
         .frame(maxHeight: .infinity, alignment: .bottom)
@@ -1765,6 +1752,8 @@ struct InsightsAxisRadar: View {
     let presence: Double
     /// Off for the small Overview card: no names, scores or ring numbers, so the chart fills the space.
     var showsLabels = true
+    /// Uses crisp white strokes and fills when placed on a coloured card background.
+    var onColorBackground = false
     
     @Environment(\.colorScheme) private var colorScheme
     
@@ -1775,18 +1764,21 @@ struct InsightsAxisRadar: View {
     private var sideLabelWidth: CGFloat { showsLabels ? 66 : 0 }
     private var endLabelHeight: CGFloat { showsLabels ? 44 : 0 }
     private var labelGap: CGFloat { showsLabels ? 8 : 4 }
-    private var dotSize: CGFloat { showsLabels ? 8 : 5 }
+    private var dotSize: CGFloat { showsLabels ? 8 : (onColorBackground ? 6.5 : 5) }
 
     private var grid: Color {
-        isDarkMode ? MokoColor.tangerineEdge.opacity(0.2) : MokoColor.tangerine.opacity(0.25)
+        if onColorBackground { return Color(hex: 0x1D6FD8).opacity(0.32) }
+        return isDarkMode ? MokoColor.tangerineEdge.opacity(0.2) : MokoColor.tangerine.opacity(0.25)
     }
     
     private var fillColor: Color {
-        isDarkMode ? MokoColor.tangerineEdge.opacity(0.15) : MokoColor.tangerine.opacity(0.22)
+        if onColorBackground { return Color(hex: 0x1D6FD8).opacity(0.24) }
+        return isDarkMode ? MokoColor.tangerineEdge.opacity(0.15) : MokoColor.tangerine.opacity(0.22)
     }
     
     private var strokeColor: Color {
-        isDarkMode ? MokoColor.tangerineEdge : MokoColor.tangerine
+        if onColorBackground { return Color(hex: 0x1D6FD8) }
+        return isDarkMode ? MokoColor.tangerineEdge : MokoColor.tangerine
     }
 
     /// 0...1 per axis, in the order top, right, bottom, left.
@@ -1835,7 +1827,7 @@ struct InsightsAxisRadar: View {
                     .position(center)
                 InsightsRadarShape(fractions: fractions)
                     .stroke(strokeColor,
-                            style: StrokeStyle(lineWidth: 2, lineJoin: .round))
+                            style: StrokeStyle(lineWidth: onColorBackground ? 2.5 : 2, lineJoin: .round))
                     .frame(width: radius * 2, height: radius * 2)
                     .position(center)
 

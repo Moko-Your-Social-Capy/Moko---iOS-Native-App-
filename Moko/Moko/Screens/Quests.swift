@@ -811,9 +811,9 @@ struct QuestDetailScreen: View {
         }
     }
 
-    /// The category placeholder art shown for custom quests (opened from the
+    /// The category banner shown for custom quests (opened from Overview or the
     /// Quests tab), and as a fallback when a library quest's artwork fails to
-    /// load.
+    /// load. Shows the category's bundled illustration over the SF Symbol fallback.
     private var categoryPlaceholder: some View {
         let art = QuestCategoryArt.art(for: quest.category)
         return MokoColor.skyTint
@@ -825,6 +825,13 @@ struct QuestDetailScreen: View {
                     .foregroundStyle(MokoColor.night)
                     .accessibilityHidden(true)
             }
+            .overlay {
+                Image(quest.category.bannerImageName)
+                    .resizable()
+                    .scaledToFill()
+                    .accessibilityHidden(true)
+            }
+            .clipped()
     }
 
     private var intensityColor: Color {
