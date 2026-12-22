@@ -127,6 +127,8 @@ struct ValidatedTurnReading: Sendable {
     let relevanceConfidence: Int
     /// One-sentence coach note shown when expanding a bubble.
     let note: String
+    /// Grounded cue words per skill: only words that really appear in the user's reply.
+    var skillWords: [Stat: [String]] = [:]
 
     /// Convenience map of validated skill scores for this turn.
     var scores: [Stat: Int] {
@@ -441,6 +443,19 @@ enum DebriefScoring {
         )
     }
 
+    /// Keeps only words from `raw` that really appear in the user's reply, so cue words stay grounded.
+    static func groundedWords(_ raw: String, in answer: String) -> [String] {
+        let said = Set(normalizedTokens(answer))
+        var seen = Set<String>()
+        var words: [String] = []
+        for piece in raw.split(whereSeparator: { !$0.isLetter && $0 != "'" }).map(String.init) {
+            let tokens = normalizedTokens(piece)
+            guard let token = tokens.first, token.count >= 3, said.contains(token) else { continue }
+            if seen.insert(token).inserted { words.append(piece) }
+        }
+        return Array(words.prefix(6))
+    }
+
     /// Validates a full `ReplyReading` proposal from the model.
     static func validateTurnReading(
         _ reading: ReplyReading,
@@ -451,6 +466,11 @@ enum DebriefScoring {
         let classification = reading.kind.classification
         let relevance = min(max(reading.relevanceConfidence, 0), 100)
         let relFactor = relevanceFactor(for: relevance)
+        var cue: [Stat: [String]] = [:]
+        for (stat, raw) in reading.cueWords {
+            let grounded = groundedWords(raw, in: answer)
+            if !grounded.isEmpty { cue[stat] = grounded }
+        }
 
         guard classification.isAssessable else {
             return ValidatedTurnReading(
@@ -458,7 +478,8 @@ enum DebriefScoring {
                 observation: "",
                 skillReadings: [:],
                 relevanceConfidence: relevance,
-                note: cleanText(reading.note)
+                note: cleanText(reading.note),
+                skillWords: cue
             )
         }
 
@@ -485,7 +506,8 @@ enum DebriefScoring {
             observation: cleanText(reading.whatHappened),
             skillReadings: validated,
             relevanceConfidence: relevance,
-            note: cleanText(reading.note)
+            note: cleanText(reading.note),
+            skillWords: cue
         )
     }
 

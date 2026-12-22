@@ -61,6 +61,38 @@
             ReferencedContainer = "container:Moko.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
+      <EnvironmentVariables>
+         <EnvironmentVariable
+            key = "FISH_API_KEY"
+            value = "sk-fish-KGNuvRn6cRn2hiHbIAsIJ3nUp2ghF2LsR6OSfJZXOqc2cmt4F"
+            isEnabled = "YES">
+         </EnvironmentVariable>
+         <EnvironmentVariable
+            key = "FISH_VOICE_ID"
+            value = "e3cd384158934cc9a01029cd7d278634"
+            isEnabled = "YES">
+         </EnvironmentVariable>
+         <EnvironmentVariable
+            key = "FISH_VOICE_CALM"
+            value = "933563129e564b19a115bedd57b7406a"
+            isEnabled = "YES">
+         </EnvironmentVariable>
+         <EnvironmentVariable
+            key = "FISH_VOICE_WARM"
+            value = "536d3a5e000945adb7038665781a4aca"
+            isEnabled = "YES">
+         </EnvironmentVariable>
+         <EnvironmentVariable
+            key = "FISH_VOICE_PLAYFUL"
+            value = "b347db033a6549378b48d00acb0d06cd"
+            isEnabled = "YES">
+         </EnvironmentVariable>
+         <EnvironmentVariable
+            key = "FISH_VOICE_DIRECT"
+            value = "79d0bd3e4e5444b18f7b6d89b5927bf1"
+            isEnabled = "YES">
+         </EnvironmentVariable>
+      </EnvironmentVariables>
    </LaunchAction>
    <ProfileAction
       buildConfiguration = "Release"

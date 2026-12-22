@@ -268,28 +268,26 @@ struct Overview: View {
 
     // MARK: - Mission
 
-    /// The premium quest card: label, category, title, effort and a quick-open arrow.
+    /// Today's quest card, like the reference: header row, big title, chips,
+    /// then the quest image with a yellow Details pill.
     private func missionCard(for quest: Quest) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
                 Image(systemName: "sparkles")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(MokoColor.night)
-                    .frame(width: 38, height: 38)
+                    .frame(width: 40, height: 40)
                     .background(MokoColor.skyTint, in: Circle())
                     .accessibilityHidden(true)
 
-                Text("Today's quest")
-                    .mokoText(MokoFont.Typeface.body)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(MokoColor.night)
-
-                Text(quest.category.rawValue)
-                    .mokoText(MokoFont.Typeface.caption)
-                    .foregroundStyle(MokoColor.nightMuted)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background(MokoColor.skyTint, in: Capsule())
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Today's quest")
+                        .mokoText(MokoFont.Typeface.cardTitle)
+                        .foregroundStyle(MokoColor.night)
+                    Text(quest.category.rawValue)
+                        .mokoText(MokoFont.Typeface.caption)
+                        .foregroundStyle(MokoColor.nightMuted)
+                }
 
                 Spacer(minLength: 4)
 
@@ -298,34 +296,72 @@ struct Overview: View {
                     QuestDetailScreen(quest: quest)
                 } label: {
                     Image(systemName: "arrow.up.right")
-                        .font(.system(size: 17, weight: .bold))
+                        .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(MokoColor.night)
-                        .frame(width: 46, height: 46)
+                        .frame(width: 42, height: 42)
                         .background(MokoColor.tangerine, in: Circle())
                 }
                 .buttonStyle(MokoPressStyle())
                 .accessibilityLabel("Open \(quest.title)")
             }
 
+            // Big quest title, like the large heading in the reference.
             Text(quest.title)
-                .mokoText(MokoFont.Typeface.profileName)
+                .mokoText(MokoFont.Typeface.title2)
                 .foregroundStyle(MokoColor.night)
                 .fixedSize(horizontal: false, vertical: true)
 
-            HStack(spacing: 6) {
-                Text(quest.intensity.rawValue)
-                    .mokoText(MokoFont.Typeface.body)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(MokoColor.night)
-
-                Text("· +\(quest.awardedXP) XP")
-                    .mokoText(MokoFont.Typeface.body)
-                    .foregroundStyle(MokoColor.nightMuted)
-
+            // Small info chips: intensity, XP and effort dots.
+            HStack(spacing: 8) {
+                missionChip(text: quest.intensity.rawValue)
+                missionChip(text: "+\(quest.awardedXP) XP")
+                HStack(spacing: 5) {
+                    effortDots(for: quest)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Capsule().fill(MokoColor.surface))
+                .overlay(Capsule().strokeBorder(MokoColor.night.opacity(0.14), lineWidth: 1))
+                .accessibilityLabel("Effort")
                 Spacer(minLength: 0)
-
-                effortDots(for: quest)
             }
+
+            // The same category image used on the quest card, with a Details pill.
+            NavigationLink {
+                QuestDetailScreen(quest: quest)
+            } label: {
+                ZStack(alignment: .bottomTrailing) {
+                    Image(quest.category.bannerImageName)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 196)
+                        .clipped()
+
+                    // Yellow Details pill with a dark arrow circle.
+                    HStack(spacing: 6) {
+                        Text("Details")
+                            .mokoText(MokoFont.Typeface.caption)
+                            .fontWeight(.bold)
+                            .foregroundStyle(MokoColor.night)
+                        Image(systemName: "arrow.right")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 26, height: 26)
+                            .background(Circle().fill(MokoColor.night))
+                    }
+                    .padding(.leading, 14)
+                    .padding(.trailing, 5)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(MokoColor.sunshine))
+                    .padding(12)
+                }
+                .frame(height: 196)
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            }
+            .buttonStyle(MokoPressStyle())
+            .accessibilityLabel("Details for \(quest.title)")
 
             // Keeps the gentle "pause" option without crowding the card's main action.
             Button("Skip for today") {
@@ -336,6 +372,18 @@ struct Overview: View {
             .buttonStyle(.plain)
         }
         .accessibilityElement(children: .contain)
+    }
+
+    /// One small bordered chip, like the info chips in the reference card.
+    private func missionChip(text: String) -> some View {
+        Text(text)
+            .mokoText(MokoFont.Typeface.caption)
+            .fontWeight(.semibold)
+            .foregroundStyle(MokoColor.night)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(Capsule().fill(MokoColor.surface))
+            .overlay(Capsule().strokeBorder(MokoColor.night.opacity(0.14), lineWidth: 1))
     }
 
     /// Five small dots that show how much effort the quest asks for.
@@ -636,25 +684,22 @@ struct OverviewScaffold<MissionCard: View, Footer: View>: View {
 
     // MARK: - Greeting
 
+    /// Big two-line welcome, like the reference heading.
     private var greetingSection: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text("Hi \(displayName)")
-                    .mokoText(MokoFont.Typeface.title1)
-                    .foregroundStyle(MokoColor.night)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Hey \(displayName),")
+                .mokoText(MokoFont.Typeface.title1)
+                .foregroundStyle(MokoColor.night)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
 
-                Text("One small step today?")
-                    .mokoText(MokoFont.Typeface.body)
-                    .foregroundStyle(MokoColor.nightMuted)
-            }
-
-            Spacer(minLength: 0)
-
-            MokoMascot(mood: .wave, size: 78)
-                .accessibilityHidden(true)
+            Text("Welcome here")
+                .mokoText(MokoFont.Typeface.title1)
+                .foregroundStyle(MokoColor.night)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var displayName: String {
@@ -667,7 +712,7 @@ struct OverviewScaffold<MissionCard: View, Footer: View>: View {
 
     private var missionSection: some View {
         missionCard
-            .padding(20)
+            .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .mokoCard(fill: MokoColor.surface, radius: 28)
     }
@@ -694,14 +739,6 @@ struct OverviewScaffold<MissionCard: View, Footer: View>: View {
 
     private var patternsSection: some View {
         HStack(alignment: .top, spacing: MokoLayout.Space.gapCard) {
-            Button {
-                showRadarInfo = true
-            } label: {
-                insightsMiniCard
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint("Explains your radar chart")
-
             NavigationLink {
                 SummaryView()
             } label: {
@@ -709,61 +746,111 @@ struct OverviewScaffold<MissionCard: View, Footer: View>: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint("Opens your calm-down summary")
+
+            Button {
+                showRadarInfo = true
+            } label: {
+                insightsMiniCard
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Explains your radar chart")
         }
         // Lets both cards stretch to the taller one, so they line up.
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// A compact radar card with the same scores as the full Insights screen.
+    /// Blue Insights card, like the blue card in the reference.
     private var insightsMiniCard: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            miniCardHeader(title: "Insights", symbol: "scope")
+        VStack(alignment: .leading, spacing: 8) {
+            Text(Date.now.formatted(.dateTime.day().month(.wide).year()))
+                .mokoText(MokoFont.Typeface.caption)
+                .foregroundStyle(.white.opacity(0.88))
 
-            // The Insights screen's own radar, shrunk and without labels, so both match.
-            InsightsAxisRadar(courage: data.insights.courage,
-                              warmth: data.insights.warmth,
-                              clarity: data.insights.clarity,
-                              presence: data.insights.presence,
-                              showsLabels: false)
-                .frame(maxWidth: .infinity)
-                .frame(height: 104)
-                .padding(.top, 8)
-                .accessibilityHidden(true)
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, minHeight: 178, maxHeight: .infinity, alignment: .topLeading)
-        .mokoCard(fill: MokoColor.surface, radius: 24)
-    }
+            Text("Your Insights")
+                .mokoText(MokoFont.Typeface.title2)
+                .foregroundStyle(.white)
+                .fixedSize(horizontal: false, vertical: true)
 
-    /// A compact calm-down card showing a bar graph of breathing exercises done.
-    private var calmDownMiniCard: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            miniCardHeader(title: "Calm down", symbol: "wind")
-
-            Spacer(minLength: 10)
-
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text("\(data.calmDownMinutes)")
-                    .mokoText(MokoFont.Typeface.journeyValue)
-                    .foregroundStyle(MokoColor.night)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-
-                Text("min today")
-                    .mokoText(MokoFont.Typeface.caption)
-                    .foregroundStyle(MokoColor.nightMuted)
-                    .lineLimit(1)
-            }
+            Text("See how your skills grow")
+                .mokoText(MokoFont.Typeface.caption)
+                .foregroundStyle(.white.opacity(0.88))
+                .fixedSize(horizontal: false, vertical: true)
 
             Spacer(minLength: 8)
 
-            // Small 6-day bar graph showing breathing exercise minutes done.
-            calmDownBarGraph
-                .frame(height: 54)
+            // White Start pill with a dark arrow circle, like the reference.
+            HStack {
+                Text("Start")
+                    .mokoText(MokoFont.Typeface.cardTitle)
+                    .foregroundStyle(MokoColor.night)
+                Spacer(minLength: 4)
+                Image(systemName: "arrow.right")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 38, height: 38)
+                    .background(Circle().fill(MokoColor.night))
+            }
+            .padding(.leading, 14)
+            .padding(.trailing, 5)
+            .padding(.vertical, 5)
+            .background(Capsule().fill(MokoColor.surface))
         }
         .padding(16)
-        .frame(maxWidth: .infinity, minHeight: 178, maxHeight: .infinity, alignment: .topLeading)
-        .mokoCard(fill: MokoColor.surface, radius: 24)
+        .frame(maxWidth: .infinity, minHeight: 214, maxHeight: .infinity, alignment: .topLeading)
+        .background(MokoColor.sky, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+    }
+
+    /// Orange Calm card with dashed rows and bars, like the orange card in the reference.
+    private var calmDownMiniCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top) {
+                Text("Calm\ndown")
+                    .mokoText(MokoFont.Typeface.title2)
+                    .foregroundStyle(.white)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Spacer(minLength: 4)
+
+                Image(systemName: "wind")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(.white.opacity(0.24)))
+            }
+
+            Spacer(minLength: 4)
+
+            // Dashed capsule row with a check circle, like the reference rows.
+            HStack(spacing: 8) {
+                Image(systemName: data.calmDownMinutes > 0 ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.white)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("\(data.calmDownMinutes) min today")
+                        .mokoText(MokoFont.Typeface.caption)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.white)
+                    Text(data.calmDownMinutes > 0 ? "Steady and calm" : "Pick a calm card")
+                        .mokoText(MokoFont.Typeface.caption)
+                        .foregroundStyle(.white.opacity(0.85))
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 9)
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(.white.opacity(0.5), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+            )
+
+            // Six-day bars in white tones.
+            calmDownBarGraph
+                .frame(height: 30)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, minHeight: 214, maxHeight: .infinity, alignment: .topLeading)
+        .background(MokoColor.tangerine, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
     }
 
     /// Six small bars for recent breathing exercise minutes, oldest on the left.
@@ -776,57 +863,7 @@ struct OverviewScaffold<MissionCard: View, Footer: View>: View {
                 let value = bars[index]
                 let isToday = index == bars.count - 1
                 Capsule()
-                    .fill(value == 0 ? MokoColor.skyTint : (isToday ? MokoColor.tangerine : MokoColor.sky))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: max(6, 50 * CGFloat(value / peak)))
-            }
-        }
-        .frame(maxHeight: .infinity, alignment: .bottom)
-        .accessibilityHidden(true)
-    }
-
-    private func miniCardHeader(title: String, symbol: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: symbol)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(MokoColor.night)
-                .frame(width: 34, height: 34)
-                .background(MokoColor.skyTint, in: Circle())
-
-            Text(title)
-                .mokoText(MokoFont.Typeface.cardTitle)
-                .foregroundStyle(MokoColor.night)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-
-            Spacer(minLength: 2)
-
-            Image(systemName: "chevron.right")
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(MokoColor.nightMuted.opacity(0.6))
-                .accessibilityHidden(true)
-        }
-    }
-
-    private var xp: Int {
-        max(0, profiles.first?.xp ?? 0)
-    }
-
-    private var completedQuestCount: Int {
-        quests.filter { $0.ownerID == CurrentUser.localID && $0.isCompleted }.count
-    }
-
-    /// Seven small bars, one per day, oldest on the left. Empty days stay as pale stubs.
-    private var progressSparkline: some View {
-        let values = weeklyActivityValues
-        let peak = max(values.max() ?? 1, 1)
-
-        return HStack(alignment: .bottom, spacing: 5) {
-            ForEach(values.indices, id: \.self) { index in
-                let value = values[index]
-                let isToday = index == values.count - 1
-                Capsule()
-                    .fill(value == 0 ? MokoColor.skyTint : (isToday ? MokoColor.tangerine : MokoColor.sky))
+                    .fill(value == 0 ? Color.white.opacity(0.35) : (isToday ? Color.white : Color.white.opacity(0.7)))
                     .frame(maxWidth: .infinity)
                     .frame(height: max(6, 28 * CGFloat(value / peak)))
             }
@@ -835,75 +872,68 @@ struct OverviewScaffold<MissionCard: View, Footer: View>: View {
         .accessibilityHidden(true)
     }
 
-    private var weeklyActivityValues: [Double] {
-        let calendar = Calendar.current
-        let today = calendar.startOfDay(for: .now)
-
-        return (0..<7).reversed().map { offset in
-            guard let day = calendar.date(byAdding: .day, value: -offset, to: today) else { return 0 }
-            let count = activityRecords.filter {
-                $0.isCompleted && calendar.isDate($0.activityDate, inSameDayAs: day)
-            }.count
-            return Double(count)
-        }
+    private var xp: Int {
+        max(0, profiles.first?.xp ?? 0)
     }
 
-    // MARK: - Progress (horizontal block with XP earned)
+    private var level: Int { xp / xpPerLevel + 1 }
+    private var levelXP: Int { xp % xpPerLevel }
+    private var xpPerLevel: Int { 400 }
+    private var remainingXP: Int { max(0, xpPerLevel - levelXP) }
 
+    // How much of the current level is done, kept between 0 and 1.
+    private var levelProgress: Double {
+        min(max(Double(levelXP) / Double(xpPerLevel), 0), 1)
+    }
+
+    // MARK: - Level card (ring loader)
+
+    /// White level card with an icon circle and a ring loader, like the reference.
     private var progressSection: some View {
         Button {
             showProfile = true
         } label: {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 12) {
-                    Image(systemName: "waveform.path.ecg")
-                        .font(.system(size: 18, weight: .semibold))
+            HStack(spacing: 16) {
+                Image(systemName: "bolt.fill")
+                    .font(.system(size: 24, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 64, height: 64)
+                    .background(Circle().fill(MokoColor.tangerine))
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Level \(level)")
+                        .mokoText(MokoFont.Typeface.title2)
                         .foregroundStyle(MokoColor.night)
-                        .frame(width: 44, height: 44)
-                        .background(MokoColor.skyTint, in: Circle())
-
-                    Text("Progress")
-                        .mokoText(MokoFont.Typeface.cardTitle)
-                        .foregroundStyle(MokoColor.night)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-
-                    Text("\(xp) XP earned")
-                        .mokoText(MokoFont.Typeface.caption)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(MokoColor.night)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(MokoColor.skyTint, in: Capsule())
-
-                    Spacer(minLength: 4)
-
-                    Image(systemName: "arrow.up.right")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(MokoColor.night)
-                        .frame(width: 42, height: 42)
-                        .background(MokoColor.tangerine, in: Circle())
-                }
-
-                HStack(alignment: .bottom, spacing: 16) {
-                    Text(completedQuestCount == 1 ? "1 quest completed" : "\(completedQuestCount) quests completed")
+                    Text("\(levelXP) of \(xpPerLevel) XP · \(remainingXP) to Level \(level + 1)")
                         .mokoText(MokoFont.Typeface.caption)
                         .foregroundStyle(MokoColor.nightMuted)
-                        .lineLimit(1)
-
-                    Spacer(minLength: 8)
-
-                    progressSparkline
-                        .frame(width: 112, height: 28)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+
+                Spacer(minLength: 4)
+
+                // Ring loader showing how full this level is.
+                ZStack {
+                    Circle()
+                        .stroke(MokoColor.sunshineTint, lineWidth: 8)
+                    Circle()
+                        .trim(from: 0, to: levelProgress)
+                        .stroke(MokoColor.tangerine, style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                    Text("\(Int((levelProgress * 100).rounded()))%")
+                        .mokoText(MokoFont.Typeface.caption)
+                        .fontWeight(.bold)
+                        .foregroundStyle(MokoColor.night)
+                }
+                .frame(width: 74, height: 74)
+                .accessibilityHidden(true)
             }
             .padding(18)
             .frame(maxWidth: .infinity, alignment: .leading)
             .mokoCard(fill: MokoColor.surface, radius: 26)
         }
         .buttonStyle(MokoPressStyle())
+        .accessibilityLabel("Level \(level), \(levelXP) of \(xpPerLevel) XP")
         .accessibilityHint("Opens your profile progress")
     }
 
@@ -1530,7 +1560,7 @@ struct InsightsView: View {
             }
         }
         .task(id: scores.overall) {
-            await analysisStore.refreshAnalysisIfNeeded(scores: scores)
+            await analysisStore.refreshAnalysisIfNeeded(courage: scores.courage, clarity: scores.clarity, presence: scores.presence, warmth: scores.warmth)
         }
     }
 

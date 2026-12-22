@@ -329,9 +329,9 @@ struct OnboardingIntroView: View {
 
     // MARK: - Moko
 
-    /// Moko's short dance makes the first welcome feel warm.
+    /// The capybara welcome keeps one moving character on this screen.
     private func wavingMoko(width: CGFloat) -> some View {
-        MokoAnimatedMascotView(mood: .wave, size: width)
+        Capy(name: "capy_chill")
             .frame(width: width, height: width * 1.25)
             .accessibilityHidden(true)
     }
@@ -546,6 +546,8 @@ struct OnboardingAuthView: View {
                         .font(.custom("DM Sans", size: 14))
                         .foregroundStyle(MokoColor.error)
                         .fixedSize(horizontal: false, vertical: true)
+                        // Shake once each time a sign-in mistake happens.
+                        .modifier(Shiver(trigger: errorTick))
                 }
             }
 

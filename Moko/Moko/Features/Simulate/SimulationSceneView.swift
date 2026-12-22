@@ -32,6 +32,8 @@ struct SimulationSceneView: View {
     @State private var harderSituation: SimulationSituation?
     // Stops one practice from counting twice.
     @State private var didRecordPractice = false
+    // True once the scene has opened, so the art and close-up fade in.
+    @State private var sceneOpen = false
     @FocusState private var isTypingFocused: Bool
 
     init(situation: SimulationSituation) {
@@ -51,6 +53,8 @@ struct SimulationSceneView: View {
                     SimulationDebriefCard(
                         situation: situation,
                         timeline: session.timeline,
+                        report: session.report,
+                        isScoring: session.isScoring,
                         nervesBefore: $nervesBefore,
                         nervesAfter: $nervesAfter,
                         onRetry: restart,
@@ -67,6 +71,12 @@ struct SimulationSceneView: View {
                     if showTypeField {
                         typedReplyBar
                     }
+                    if let hint = session.inputHint, !session.isRecording {
+                        Text(hint)
+                            .mokoText(MokoFont.Typeface.caption)
+                            .foregroundStyle(DebriefStyle.danger)
+                            .multilineTextAlignment(.center)
+                    }
                     bottomDock
                 }
             }
@@ -79,6 +89,12 @@ struct SimulationSceneView: View {
         // `.task` starts Moko's spoken greeting as soon as the scene opens.
         .task {
             session.start()
+        }
+        // Open the scene with a soft fade and scale when the screen appears.
+        .onAppear {
+            withAnimation(.easeOut(duration: 0.45)) {
+                sceneOpen = true
+            }
         }
         .onDisappear {
             session.stop()
@@ -142,9 +158,27 @@ struct SimulationSceneView: View {
                 )
                 .frame(maxWidth: .infinity)
                 .frame(height: 520)
+                // Fade the art in so the scene feels like it opens.
+                .opacity(sceneOpen ? 1 : 0)
                 Spacer(minLength: 0)
             }
             .ignoresSafeArea(edges: .top)
+
+            // Close-up of the speaker: blinks and talks with the voice.
+            // It opens with the scene and closes when the practice ends.
+            if sceneOpen && session.phase != .wrapUp && session.phase != .finished {
+                SimCapyCloseUp(
+                    mood: activeMood,
+                    isTalking: session.isTalking,
+                    size: 112
+                )
+                .scaleEffect(session.isTalking ? 1.06 : 1)
+                .animation(.spring(response: 0.4, dampingFraction: 0.8), value: session.isTalking)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                .padding(.trailing, 18)
+                .padding(.top, 64)
+                .transition(.scale(scale: 0.5).combined(with: .opacity))
+            }
 
             // Soft gradient blends the illustrated lower edge into the clean UI dock.
             LinearGradient(

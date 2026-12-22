@@ -1244,30 +1244,11 @@ struct MokoInlineLoader: View {
     // Optional tint override; when nil uses the active theme's primary/accent.
     var tint: Color? = nil
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     var body: some View {
-        Group {
-            if reduceMotion {
-                ProgressView()
-                    .tint(tint ?? MokoColor.sky)
-                    .scaleEffect(max(0.6, size / 44))
-            } else if let animation = MokoAnimationManager.shared.inlineLoader ?? MokoAnimationAssets.inlineLoaderAnimation {
-                LottieView(animation: animation)
-                    .configure { view in
-                        view.loopMode = .loop
-                        view.backgroundBehavior = .pauseAndRestore
-                        view.shouldRasterizeWhenIdle = true
-                    }
-                    .play()
-                    .colorMultiply(tint ?? MokoColor.sky)
-            } else {
-                ProgressView()
-                    .tint(tint ?? MokoColor.sky)
-            }
-        }
-        .frame(width: size, height: size)
-        .accessibilityLabel("Loading")
+        // The capybara bath loops only while something is really loading.
+        Capy(name: "capy_bath")
+            .frame(width: size, height: size)
+            .accessibilityLabel("Loading")
     }
 }
 
@@ -1293,100 +1274,25 @@ struct MokoFullScreenLoader: View {
 
 // MARK: - Loading screen
 
-/// Full-screen loading animation showing the SVG capybara with waving and pulsing dots.
-/// Displays immediately without zoom effects - just shows the full SVG from the start.
+/// Full-screen loading: the capybara bath loops while the app or a large library loads.
 struct MokoLoadingView: View {
-
     var message: String? = "Getting things ready…"
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    @State private var idle = false                // waving / bobbing
-
-    @State private var showDots = false
-
-    private let side: CGFloat = 260
-
     var body: some View {
+        VStack(spacing: 18) {
+            Capy(name: "capy_bath")
+                .frame(width: 260, height: 260)
 
-        GeometryReader { geo in
-
-            let screen = geo.size
-
-            ZStack {
-
-                MokoColor.surface
-
-                MokoCapybara(faceOpacity: 1, isIdle: idle)
-                    .frame(width: side, height: side)
-                    .position(x: screen.width / 2, y: screen.height / 2 - 60)
-
-                VStack(spacing: 18) {
-
-                    HStack(spacing: 10) {
-
-                        ForEach(0..<3, id: \.self) { index in
-
-                            PulsingDot(delay: Double(index) * 0.15, animates: !reduceMotion)
-
-                        }
-
-                    }
-
-                    if let message {
-
-                        Text(message)
-                            .mokoText(MokoFont.Typeface.body)
-                            .foregroundStyle(MokoColor.nightMuted)
-
-                    }
-
-                }
-                .position(x: screen.width / 2, y: screen.height / 2 + side / 2 + 56)
-                .opacity(showDots ? 1 : 0)
-
+            if let message {
+                Text(message)
+                    .mokoText(MokoFont.Typeface.body)
+                    .foregroundStyle(MokoColor.nightMuted)
             }
-            .frame(width: screen.width, height: screen.height)
-
         }
-        .ignoresSafeArea()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(MokoColor.surface.ignoresSafeArea())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(message ?? "Loading")
-        .task { await play() }
-
-    }
-
-    private func play() async {
-
-        guard !reduceMotion else {
-            idle = true
-            showDots = true
-            return
-        }
-
-        // Start animations immediately
-        idle = true
-        
-        withAnimation(.easeOut(duration: 0.4)) { showDots = true }
-
-    }
-
-}
-
-private struct PulsingDot: View {
-    let delay: Double
-    let animates: Bool
-    @State private var on = false
-
-    var body: some View {
-        Circle()
-            .fill(MokoColor.nightMuted)
-            .frame(width: 11, height: 11)
-            .scaleEffect(on ? 1 : 0.6)
-            .opacity(on ? 1 : 0.5)
-            .animation(animates ? .easeInOut(duration: 0.6).repeatForever(autoreverses: true).delay(delay) : nil,
-                       value: on)
-            .onAppear { on = true }
     }
 }
 
@@ -2635,6 +2541,7 @@ struct MokoPrimaryButton: View {
                     )
                 }
         }
+        .buttonStyle(SquishButtonStyle())
         .disabled(!isEnabled)
         .opacity(isEnabled ? 1 : 0.4)
         .accessibilityLabel(title)

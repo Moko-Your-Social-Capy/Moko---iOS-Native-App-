@@ -175,6 +175,33 @@ enum AFM {
         }
     }
 
+    /// One tool-calling generation under the same gate as all other AFM work.
+    /// Used by the Simulate scorer: the model calls tools and writes a short reply.
+    static func runWithTools(_ tools: [any Tool],
+                             instructions: String,
+                             prompt: String,
+                             temperature: Double = 0.1) async throws -> String {
+        guard isAvailable else {
+            throw AFMError.unavailable(reason: availabilityDescription)
+        }
+
+        await AFMGenerationGate.shared.acquire(.interactive)
+        do {
+            // A fresh session with the tools and the rubric instructions.
+            let session = LanguageModelSession(tools: tools, instructions: instructions)
+            let response = try await session.respond(
+                to: prompt,
+                options: GenerationOptions(temperature: temperature)
+            )
+            await AFMGenerationGate.shared.release()
+            return response.content
+        } catch {
+            await AFMGenerationGate.shared.release()
+            Logger.afm.error("AFM tools failed: \(String(describing: error), privacy: .public)")
+            throw error
+        }
+    }
+
     /// Runs the attempts. Only reachable while this task holds `AFMGenerationGate`.
     private static func runAttempts<T: Generable>(_ type: T.Type,
                                                   instructions: String,

@@ -181,11 +181,13 @@ struct RelaxScreen: View {
                             .mokoScrollEffect()
                             .padding(.horizontal, MokoLayout.Space.page)
 
-                        LazyVGrid(columns: gridColumns, spacing: MokoLayout.Space.gapCard) {
-                            ForEach(RelaxSession.allCases) { session in
-                                tileCard(session)
-                                    .mokoScrollEffect()
-                            }
+                        // Bento grid of calm cards, each with a photo and its own colour.
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Choose a calm moment")
+                                .mokoText(MokoFont.Typeface.section)
+                                .foregroundStyle(ink)
+
+                            tileGrid
                         }
                         .padding(.horizontal, MokoLayout.Space.page)
                     }
@@ -413,13 +415,13 @@ struct RelaxScreen: View {
         VStack(spacing: MokoLayout.Space.gapCard) {
             RoundedRectangle(cornerRadius: 30, style: .continuous)
                 .fill(MokoColor.skyTint.opacity(0.6))
-                .frame(height: 380)
+                .frame(height: 260)
 
             LazyVGrid(columns: gridColumns, spacing: MokoLayout.Space.gapCard) {
                 ForEach(0..<4, id: \.self) { _ in
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    RoundedRectangle(cornerRadius: 26, style: .continuous)
                         .fill(MokoColor.skyTint.opacity(0.6))
-                        .frame(height: 168)
+                        .frame(height: 170)
                 }
             }
         }
@@ -429,119 +431,169 @@ struct RelaxScreen: View {
 
     // MARK: - Featured breathing card
 
-    /// A compact square breathing card at the top: tap anywhere on it to open the breathing sheet.
+    /// A wide photo hero card at the top: tap anywhere on it to open the breathing sheet.
     private var breathingHero: some View {
         Button {
             activeSheet = .breathing
         } label: {
-            VStack(spacing: 0) {
-                HStack {
-                    iconBadge(symbol: "wind",
-                              tint: MokoColor.surface,
-                              ring: MokoColor.surface.opacity(0.35))
-
-                    Spacer(minLength: 0)
+            ZStack(alignment: .bottomLeading) {
+                // HD mountain photo fills the card behind the text.
+                GeometryReader { geo in
+                    Image("relax_hero")
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: geo.size.width, height: 260)
+                        .clipped()
                 }
 
-                Spacer(minLength: 4)
-
-                // Two soft rings give the card its calm, compact centre.
-                ZStack {
-                    Circle()
-                        .stroke(MokoColor.surface.opacity(0.20), lineWidth: 1.5)
-                        .frame(width: 108, height: 108)
-
-                    Circle()
-                        .stroke(MokoColor.surface.opacity(0.12), lineWidth: 1.5)
-                        .frame(width: 78, height: 78)
-                }
-                .frame(maxWidth: .infinity)
-                .accessibilityHidden(true)
-
-                Spacer(minLength: 6)
-
-                Text("Breathing")
-                    .mokoText(MokoFont.Typeface.title2)
-                    .foregroundStyle(MokoColor.surface)
-
-                Text("1–60 min timer")
-                    .mokoText(MokoFont.Typeface.caption)
-                    .foregroundStyle(MokoColor.surface.opacity(0.72))
-                    .padding(.top, 2)
-            }
-            .padding(18)
-            .frame(width: 248, height: 248)
-            // A slow gradient from deep to soft indigo makes the card feel rich, not flat.
-            .background {
+                // Dark scrim at the bottom keeps the white words easy to read.
                 LinearGradient(
-                    colors: [MokoColor.night, MokoColor.nightMuted],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
+                    colors: [Color.black.opacity(0.05), MokoColor.night.opacity(0.85)],
+                    startPoint: .top,
+                    endPoint: .bottom
                 )
+
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Image(systemName: "wind")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 40, height: 40)
+                            .background(Circle().fill(.white.opacity(0.22)))
+
+                        Text("Breathing · 1–60 min")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.92))
+
+                        Spacer(minLength: 0)
+
+                        // White plus circle, like the featured card in the reference.
+                        Image(systemName: "plus")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 40, height: 40)
+                            .background(Circle().fill(.white.opacity(0.22)))
+                    }
+
+                    Spacer(minLength: 26)
+
+                    Text("\(minutes) min")
+                        .mokoText(MokoFont.Typeface.numeral)
+                        .foregroundStyle(.white)
+
+                    Text("Breathe in slowly. Breathe out gently.")
+                        .mokoText(MokoFont.Typeface.caption)
+                        .foregroundStyle(.white.opacity(0.88))
+                }
+                .padding(20)
             }
-            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .frame(height: 260)
+            .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
         }
         .buttonStyle(MokoPressStyle())
-        .frame(maxWidth: .infinity)
-        .accessibilityLabel("Breathing, 1–60 min timer")
+        .accessibilityLabel("Breathing, \(minutes) minute timer")
         .accessibilityHint("Opens the breathing timer")
     }
 
     // MARK: - Choice tiles
 
-    /// One square tile: round symbol badge, title and a short hint.
-    private func tileCard(_ session: RelaxSession) -> some View {
+    /// The bento grid: two columns with staggered heights like the reference.
+    @ViewBuilder
+    private var tileGrid: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(spacing: MokoLayout.Space.gapCard) {
+                ForEach(RelaxSession.allCases) { session in
+                    tileCard(session, height: 190)
+                }
+            }
+        } else {
+            HStack(alignment: .top, spacing: MokoLayout.Space.gapCard) {
+                VStack(spacing: MokoLayout.Space.gapCard) {
+                    tileCard(.boxBreathing, height: 154)
+                    tileCard(.grounding, height: 196)
+                }
+                VStack(spacing: MokoLayout.Space.gapCard) {
+                    tileCard(.imagery, height: 196)
+                    tileCard(.mirror, height: 154)
+                }
+            }
+        }
+    }
+
+    /// One photo tile: symbol badge, title and a short hint on a colour wash.
+    private func tileCard(_ session: RelaxSession, height: CGFloat) -> some View {
         Button {
             activeSheet = .session(session)
         } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                iconBadge(symbol: session.symbol,
-                          tint: ink,
-                          ring: ink.opacity(0.22))
+            ZStack(alignment: .bottomLeading) {
+                // HD photo fills the tile behind the colour wash.
+                GeometryReader { geo in
+                    Image(session.bannerImageName)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: geo.size.width, height: height)
+                        .clipped()
+                }
 
-                Spacer(minLength: 20)
+                // Each session has its own colour, like the bright tiles in the reference.
+                LinearGradient(
+                    colors: [sessionAccent(session).opacity(0.45), sessionAccent(session).opacity(0.94)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
 
-                Text(session.title)
-                    .mokoText(MokoFont.Typeface.cardTitle)
-                    .foregroundStyle(ink)
-                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack {
+                        Image(systemName: session.symbol)
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 38, height: 38)
+                            .background(Circle().fill(.black.opacity(0.24)))
 
-                Text(session.quickHint)
-                    .mokoText(MokoFont.Typeface.caption)
-                    .foregroundStyle(bodyText)
-                    .padding(.top, 3)
-                    .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+
+                        // Small arrow circle shows the tile opens something.
+                        Image(systemName: "arrow.up.right")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 32, height: 32)
+                            .background(Circle().fill(.white.opacity(0.24)))
+                    }
+
+                    Spacer(minLength: 12)
+
+                    Text(session.title)
+                        .mokoText(MokoFont.Typeface.cardTitle)
+                        .foregroundStyle(.white)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Text(session.quickHint)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Capsule().fill(.white.opacity(0.24)))
+                        .padding(.top, 6)
+                }
+                .padding(16)
             }
-            .padding(18)
-            .frame(maxWidth: .infinity, minHeight: 168, alignment: .topLeading)
-            .background(sessionTileTint(session), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .frame(height: height)
+            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         }
         .buttonStyle(MokoPressStyle())
         .accessibilityLabel("\(session.title), \(session.quickHint)")
     }
 
-    /// A pale theme colour per session, so each tile has its own gentle identity.
-    private func sessionTileTint(_ session: RelaxSession) -> Color {
+    /// A bright colour per session, so each tile has its own identity.
+    private func sessionAccent(_ session: RelaxSession) -> Color {
         switch session {
-        case .grounding:    return MokoColor.skyTint
-        case .mirror:       return MokoColor.sunshineTint
-        case .imagery:      return MokoColor.night.opacity(0.06)
-        case .boxBreathing: return MokoColor.skyTint
+        case .boxBreathing: return MokoColor.sky
+        case .grounding:    return Color(hex: 0x2E7D5B)
+        case .imagery:      return Color(hex: 0x6B46C1)
+        case .mirror:       return MokoColor.tangerine
         }
-    }
-
-    /// A round outline badge with a small symbol inside.
-    private func iconBadge(symbol: String, tint: Color, ring: Color) -> some View {
-        Image(systemName: symbol)
-            .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(tint)
-            .frame(width: 42, height: 42)
-            .overlay {
-                Circle().strokeBorder(ring, lineWidth: 1)
-            }
-            .accessibilityHidden(true)
     }
 
     /// The "−  5 min  +" control. Used on the card and in the breathing sheet.

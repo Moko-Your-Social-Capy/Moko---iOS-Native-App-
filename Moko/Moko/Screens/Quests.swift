@@ -1269,10 +1269,49 @@ struct DebriefContext {
     var previousScores: [DebriefParameter: Int] = [:]
 }
 
+/// A small check-in shown with a follow-up question: a nervousness slider or a quick choice.
+struct DebriefCheckIn: Equatable {
+    enum Kind: Equatable {
+        /// "How nervous did you feel?" slider from 0 to 10.
+        case anxietyMeter
+        /// Quick answers the user can tap.
+        case choices([String])
+    }
+
+    var kind: Kind
+    var prompt: String
+
+    /// Picks the check-in for a follow-up number: question 2 gets the meter, question 4 gets choices.
+    static func forQuestion(number: Int, focus: DebriefParameter) -> DebriefCheckIn? {
+        if number == 2 {
+            return DebriefCheckIn(kind: .anxietyMeter, prompt: "How nervous did you feel in that moment?")
+        }
+        if number == 4 {
+            let options: [String]
+            switch focus {
+            case .courage:
+                options = ["I went for it right away", "I hesitated, then did it", "I held back"]
+            case .clarity:
+                options = ["One clear sentence", "A few tries to get it out", "I stumbled or trailed off"]
+            case .presence:
+                options = ["I noticed their reaction", "I caught some of it", "I was in my own head"]
+            case .warmth:
+                options = ["I asked about them", "I shared something too", "I kept it short"]
+            }
+            return DebriefCheckIn(kind: .choices(options), prompt: "Pick the closest one, or type your own answer.")
+        }
+        return nil
+    }
+}
+
 /// A follow-up question and the parameter it is about.
 struct DebriefQuestion {
     var text: String
     var focus: DebriefParameter
+    /// Words to show in orange inside the bubble.
+    var emphasis: [String] = []
+    /// Optional small check-in shown under the question.
+    var checkIn: DebriefCheckIn? = nil
 }
 
 /// The coach's verdict on one answer.
@@ -1295,6 +1334,8 @@ struct DebriefGrade: Equatable {
     var parameterEvidenceLevels: [DebriefParameter: String] = [:]
     /// Internal calibration signal only; never shown to users.
     var relevanceConfidence: Int? = nil
+    /// Grounded cue words per parameter that the user said in this reply.
+    var parameterWords: [DebriefParameter: [String]] = [:]
 }
 
 /// Anything that can run a debrief. `AFMDebriefCoach` and `DummyDebriefCoach` both follow it.
@@ -1360,7 +1401,8 @@ struct DummyDebriefCoach: DebriefCoaching {
         }
 
         let q = template.followUps[stat.stat] ?? "What is one specific thing you did or noticed in that moment?"
-        return DebriefQuestion(text: q, focus: stat)
+        return DebriefQuestion(text: q, focus: stat,
+                               checkIn: DebriefCheckIn.forQuestion(number: number, focus: stat))
     }
 
     func grade(answer: String, focus: DebriefParameter?, context: DebriefContext,
@@ -1396,7 +1438,7 @@ struct DummyDebriefCoach: DebriefCoaching {
 /// One row in the chat: a coach bubble, a user bubble, or a "Question n of 3" header.
 struct DebriefMessage: Identifiable {
     enum Kind {
-        case ai(String)
+        case ai(String, emphasis: [String])
         case user(text: String, grade: DebriefGrade?)
         case divider(question: Int)
     }
@@ -1422,7 +1464,7 @@ struct DebriefResult {
 @MainActor
 @Observable
 final class DebriefSession {
-    static let followUpCount = 3
+    static let followUpCount = 4
 
     var context: DebriefContext
     private let coach: any DebriefCoaching
@@ -1443,11 +1485,15 @@ final class DebriefSession {
     // Recording display: seconds, the words heard so far, waveform bars and orb size (0...1).
     var elapsed = 0
     var transcript = ""
+    // A short note shown under the chat when no words were transcribed.
+    var hint: String?
     var levels: [Double] = Array(repeating: 0.08, count: 34)
     var orbLevel: Double = 0
 
     /// What the current question is about (nil for the opening story).
     var focus: DebriefParameter?
+    /// The optional slider or quick choices shown under the current question.
+    var checkIn: DebriefCheckIn?
     /// 0 = the opening story, 1...3 = follow-ups.
     var questionNumber = 0
     var result: DebriefResult?
@@ -1525,7 +1571,7 @@ final class DebriefSession {
         let text = await coach.greeting(for: context)
         guard !Task.isCancelled, answers.isEmpty else { return }
         isCoachTyping = false
-        append(.ai(text))
+        append(.ai(text, emphasis: []))
     }
 
     /// A warm, subtle, encouraging closure line tailored to what the user accomplished in this situation.
@@ -1562,7 +1608,10 @@ final class DebriefSession {
     func startRecording() async {
         guard canAnswer, !isRecording else { return }
 
+        // Moko stops talking while the mic is on, so the voice is not recorded.
+        CoachSpeech.shared.stop()
         isRecording = true
+        hint = nil
         elapsed = 0
         transcript = ""
         // Reset waveform bars to a quiet resting state.
@@ -1610,6 +1659,13 @@ final class DebriefSession {
             }
             if !text.isEmpty {
                 self.submit(text)
+            } else {
+                // Nothing was heard. Tell the user so the tap does not look ignored.
+                #if targetEnvironment(simulator)
+                self.hint = "Speech-to-text does not work in the iPhone simulator. Type your answer, or use a real iPhone."
+                #else
+                self.hint = "I could not hear words in that recording. Please try again, or type your answer."
+                #endif
             }
         }
     }
@@ -1649,7 +1705,7 @@ final class DebriefSession {
         var lastCoach = ""
         for message in messages {
             switch message.kind {
-            case .ai(let text): lastCoach = text
+            case .ai(let text, _): lastCoach = text
             case .user(let text, _): turns.append(DebriefTurn(coach: lastCoach, user: text))
             case .divider: break
             }
@@ -1665,6 +1721,10 @@ final class DebriefSession {
         guard !text.isEmpty, canAnswer else { return }
 
         let answeredFocus = focus
+        // The user is answering now: stop Moko's voice and hide the old check-in.
+        CoachSpeech.shared.stop()
+        hint = nil
+        checkIn = nil
         append(.user(text: text, grade: nil))
         let messageID = messages.last?.id
         isGrading = true
@@ -1699,7 +1759,7 @@ final class DebriefSession {
                 }
                 guard !Task.isCancelled else { return }
                 self.isCoachTyping = false
-                self.append(.ai(reply))
+                self.append(.ai(reply, emphasis: []))
                 return
             }
 
@@ -1722,7 +1782,7 @@ final class DebriefSession {
                 )
                 guard !Task.isCancelled else { return }
                 self.isCoachTyping = false
-                self.append(.ai(closingMessage))
+                self.append(.ai(closingMessage, emphasis: []))
 
                 // Short pause so the user can read the coach's encouraging words before the score panel appears.
                 try? await Task.sleep(for: .milliseconds(1400))
@@ -1744,7 +1804,8 @@ final class DebriefSession {
         guard !Task.isCancelled else { return }
         isCoachTyping = false
         focus = next.focus
-        append(.ai(next.text))
+        checkIn = next.checkIn
+        append(.ai(next.text, emphasis: next.emphasis))
     }
 
     /// Shows a grade on its answer bubble without counting it (used for off-track replies).
@@ -1810,6 +1871,7 @@ final class DebriefSession {
             observations: observations
         )
         focus = nil
+        checkIn = nil
 
         withAnimation(.spring(response: 0.55, dampingFraction: 0.85)) {
             isComplete = true
@@ -1831,6 +1893,10 @@ final class DebriefSession {
         withAnimation(.spring(response: 0.5, dampingFraction: 0.82)) {
             messages.append(DebriefMessage(kind: kind))
         }
+        // Speak new coach lines out loud when auto-speak is on.
+        if case .ai(let text, _) = kind, let id = messages.last?.id {
+            CoachSpeech.shared.speakIfEnabled(text, messageID: id)
+        }
         persist()
     }
 
@@ -1847,7 +1913,7 @@ final class DebriefSession {
         messages = draft.messages.map { stored in
             switch stored.role {
             case .coach:
-                return DebriefMessage(kind: .ai(stored.text))
+                return DebriefMessage(kind: .ai(stored.text, emphasis: stored.emphasis ?? []))
             case .user:
                 return DebriefMessage(kind: .user(text: stored.text, grade: stored.grade?.restored))
             case .divider:
@@ -1866,7 +1932,7 @@ final class DebriefSession {
             finish(save: false)
         } else if let last = messages.last {
             switch last.kind {
-            case .divider:
+            case .divider(question: _):
                 // The coach was still thinking about this follow-up.
                 resumeStep = .ask(number: questionNumber, divider: false)
             case .user(_, let grade) where grade?.isOffTrack == true:
@@ -1875,7 +1941,7 @@ final class DebriefSession {
             case .user:
                 // The answer landed but its follow-up never started.
                 resumeStep = .ask(number: questionNumber + 1, divider: true)
-            case .ai:
+            case .ai(_, _):
                 resumeStep = .none
             }
         }
@@ -1892,8 +1958,8 @@ final class DebriefSession {
         DebriefDraft(
             messages: messages.map { message in
                 switch message.kind {
-                case .ai(let text):
-                    return DebriefDraft.Message(role: .coach, text: text)
+                case .ai(let text, let emphasis):
+                    return DebriefDraft.Message(role: .coach, text: text, emphasis: emphasis)
                 case .user(let text, let grade):
                     return DebriefDraft.Message(
                         role: .user,
@@ -1932,6 +1998,8 @@ struct QuestDebriefScreen: View {
     @State private var showLeave = false
     // Shows an alert if microphone permission was denied.
     @State private var showMicSettingsAlert = false
+    // Opens the coach voice and tone sheet.
+    @State private var showVoiceSheet = false
     // True while the keyboard is up for the answer box.
     @FocusState private var isTyping: Bool
 
@@ -2071,10 +2139,13 @@ struct QuestDebriefScreen: View {
 
     // MARK: Header
 
-    /// Single-line top header bar displaying the quest title.
+    /// Single-line top header bar with the quest title and the coach voice button.
     private var headerBar: some View {
-        HStack {
-            Spacer(minLength: 16)
+        HStack(spacing: 12) {
+            // Keeps the title centered while the voice button sits on the right.
+            Color.clear.frame(width: 40, height: 40)
+
+            Spacer(minLength: 0)
 
             Text(session.context.questTitle)
                 .font(.system(size: 18, weight: .bold))
@@ -2082,11 +2153,27 @@ struct QuestDebriefScreen: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
 
-            Spacer(minLength: 16)
+            Spacer(minLength: 0)
+
+            Button {
+                CoachSpeech.shared.stop()
+                showVoiceSheet = true
+            } label: {
+                Image(systemName: "speaker.wave.2.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(MokoColor.tangerine)
+                    .frame(width: 40, height: 40)
+                    .background(Circle().fill(MokoColor.surface))
+            }
+            .buttonStyle(MokoPressStyle())
+            .accessibilityLabel("Coach voice and tone")
         }
         .padding(.horizontal, 16)
         .padding(.top, 8)
         .padding(.bottom, 6)
+        .sheet(isPresented: $showVoiceSheet) {
+            CoachToneSheet()
+        }
     }
 
     private func scrollToBottom(_ proxy: ScrollViewProxy) {
@@ -2208,8 +2295,8 @@ struct QuestDebriefScreen: View {
     @ViewBuilder
     private func messageView(_ message: DebriefMessage) -> some View {
         switch message.kind {
-        case .ai(let text):
-            DebriefCoachBubble(text: text)
+        case .ai(let text, let emphasis):
+            DebriefCoachBubble(text: text, emphasis: emphasis, messageID: message.id)
         case .user(let text, let grade):
             DebriefUserBubble(text: text, grade: grade)
         case .divider(let number):
@@ -2228,6 +2315,23 @@ struct QuestDebriefScreen: View {
                     DebriefOrb(level: session.orbLevel)
                         .frame(height: 128)
                         .transition(.scale(scale: 0.6).combined(with: .opacity))
+                }
+
+                // A quick check-in (nervousness slider or choices) can sit under the question.
+                if let checkIn = session.checkIn, session.canAnswer, !session.isRecording {
+                    DebriefCheckInView(checkIn: checkIn) { answer in
+                        isTyping = false
+                        session.submit(answer)
+                    }
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                }
+
+                if let hint = session.hint, !session.isRecording {
+                    Text(hint)
+                        .mokoText(MokoFont.Typeface.caption)
+                        .foregroundStyle(DebriefStyle.danger)
+                        .multilineTextAlignment(.center)
+                        .transition(.opacity)
                 }
 
                 composer
@@ -2409,6 +2513,10 @@ struct DebriefPressStyle: ButtonStyle {
 /// The coach's message. The letters type in one by one (all at once with Reduce Motion).
 struct DebriefCoachBubble: View {
     let text: String
+    // Words to show in orange inside the bubble.
+    var emphasis: [String] = []
+    // The chat row id. The bubble waits for this message's audio before typing.
+    var messageID: UUID? = nil
 
     // The phone setting "Reduce Motion". If it is on, the text appears instantly.
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -2421,7 +2529,8 @@ struct DebriefCoachBubble: View {
         HStack(spacing: 0) {
             ZStack(alignment: .topLeading) {
                 Text(text).opacity(0) // reserves the final size so the bubble doesn't jump
-                Text(String(text.prefix(shownCount)))
+                // Orange emphasis words help key words of the question stand out.
+                Text(DebriefEmphasis.attributed(String(text.prefix(shownCount)), extra: emphasis))
             }
             .mokoText(MokoFont.Typeface.body)
             .foregroundStyle(DebriefStyle.title)
@@ -2444,9 +2553,19 @@ struct DebriefCoachBubble: View {
                 return
             }
             hasTyped = true
+            // Wait for the voice to start first, so the words appear in step with the audio.
+            if let messageID, CoachAudioSettings.shared.autoSpeak {
+                let deadline = Date().addingTimeInterval(4)
+                while CoachSpeech.shared.startedMessageID != messageID
+                        && CoachSpeech.shared.isBusy
+                        && Date() < deadline {
+                    try? await Task.sleep(for: .milliseconds(50))
+                    if Task.isCancelled { return }
+                }
+            }
             shownCount = 0
             while shownCount < text.count {
-                try? await Task.sleep(for: .milliseconds(14))
+                try? await Task.sleep(for: .milliseconds(28))
                 if Task.isCancelled { return }
                 shownCount += 1
             }
@@ -2535,6 +2654,23 @@ struct DebriefUserBubble: View {
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
 
+            // Small word chips: the grounded courage, clarity, presence and warmth words.
+            let words = grade.parameterWords.flatMap { key, value in value.map { (key, $0) } }
+            if !words.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(Array(words.enumerated()), id: \.offset) { _, item in
+                            Text(item.1)
+                                .mokoText(MokoFont.Typeface.caption)
+                                .foregroundStyle(DebriefStyle.title)
+                                .padding(.horizontal, 8)
+                                .frame(height: 24)
+                                .background(Capsule().fill(MokoColor.tangerine.opacity(0.14)))
+                        }
+                    }
+                }
+            }
+
             HStack(spacing: 8) {
                 // Nil score means no grounded evidence for that skill.
                 if let focus = grade.focus, let score = grade.score {
@@ -2588,6 +2724,76 @@ struct DebriefQuestionHeader: View {
         .padding(.horizontal, 4)
         .padding(.top, 10)
         .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Check-in
+
+/// A small card under a follow-up question: a nervousness slider or tap-able choices.
+struct DebriefCheckInView: View {
+    let checkIn: DebriefCheckIn
+    var onSubmit: (String) -> Void
+
+    // Slider value from 0 (calm) to 10 (very nervous).
+    @State private var level: Double = 5
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(checkIn.prompt)
+                .mokoText(MokoFont.Typeface.slider)
+                .foregroundStyle(DebriefStyle.title)
+
+            switch checkIn.kind {
+            case .anxietyMeter:
+                VStack(spacing: 8) {
+                    Text("\(Int(level)) / 10")
+                        .mokoText(MokoFont.Typeface.section)
+                        .foregroundStyle(MokoColor.tangerine)
+                    Slider(value: $level, in: 0...10, step: 1)
+                        .tint(MokoColor.tangerine)
+                        .accessibilityLabel("Nervousness from 0 to 10")
+                    HStack {
+                        Text("Calm")
+                        Spacer()
+                        Text("Very nervous")
+                    }
+                    .mokoText(MokoFont.Typeface.caption)
+                    .foregroundStyle(DebriefStyle.subtext)
+
+                    Button {
+                        onSubmit("I felt about \(Int(level)) out of 10 nervous.")
+                    } label: {
+                        Text("Send \(Int(level)) / 10")
+                            .mokoText(MokoFont.Typeface.button)
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 44)
+                            .background(DebriefStyle.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                    .buttonStyle(DebriefPressStyle())
+                }
+
+            case .choices(let options):
+                VStack(spacing: 8) {
+                    ForEach(options, id: \.self) { option in
+                        Button {
+                            onSubmit(option)
+                        } label: {
+                            Text(option)
+                                .mokoText(MokoFont.Typeface.slider)
+                                .foregroundStyle(DebriefStyle.title)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 14)
+                                .frame(height: 44)
+                                .background(DebriefStyle.soft.opacity(0.7), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+                        .buttonStyle(DebriefPressStyle())
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .mokoCard()
     }
 }
 

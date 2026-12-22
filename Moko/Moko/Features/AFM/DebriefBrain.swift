@@ -67,7 +67,7 @@ enum DebriefBrain {
         } ?? DebriefPrompts.storyPrompt(context, question: question, answer: answer)
         let r = try await AFM.generate(
             ReplyReading.self,
-            instructions: DebriefPrompts.readingInstructions,
+            instructions: DebriefPrompts.readingInstructions(tone: context.tone),
             prompt: prompt,
             temperature: 0.1
         )
@@ -80,7 +80,8 @@ enum DebriefBrain {
                 observation: validated.observation,
                 skillReadings: validated.skillReadings,
                 relevanceConfidence: validated.relevanceConfidence,
-                note: trimmedNote(validated.note, best: best)
+                note: trimmedNote(validated.note, best: best),
+                skillWords: validated.skillWords
             )
         }
         return validated
@@ -109,13 +110,14 @@ enum DebriefBrain {
     }
 
     /// The next question about `target`, written by the model from the mission and the user's replies.
+    /// Returns the question and 1-2 emphasis words to show in orange.
     /// Throws when the model can't help or its question fails the checks; callers use `bankQuestion`.
     static func followUpQuestion(context: AFMDebriefContext, turns: [DebriefTurn], target: Stat,
-                                 observations: [String]) async throws -> String {
+                                 observations: [String]) async throws -> (question: String, emphasis: [String]) {
         let example = bankQuestion(context: context, target: target, missionSkipped: false)
         let reply = try await AFM.generate(
             FollowUpQuestion.self,
-            instructions: DebriefPrompts.followUpQuestionInstructions,
+            instructions: DebriefPrompts.followUpQuestionInstructions(tone: context.tone),
             prompt: DebriefPrompts.followUpQuestionPrompt(context, turns: turns, target: target, example: example,
                                                           observations: observations),
             temperature: 0.3
@@ -134,7 +136,11 @@ enum DebriefBrain {
         if asked.contains(where: { $0.count >= 3 && Double($0.intersection(words).count) >= Double($0.count) * 0.5 }) {
             throw AFMError.generationFailed("Follow-up repeats an earlier question: \(question)")
         }
-        return question
+        let emphasis = reply.emphasis
+            .split(whereSeparator: { !$0.isLetter && $0 != "'" })
+            .map(String.init)
+            .filter { $0.count >= 3 && loweredQuestion.contains($0.lowercased()) }
+        return (question, Array(emphasis.prefix(2)))
     }
 
     /// A reaction to the last reply plus the next question about `target`. The reaction is plain Swift
@@ -160,7 +166,7 @@ enum DebriefBrain {
     static func redirect(context: AFMDebriefContext, turns: [DebriefTurn], kind: ReplyClassification) async throws -> String {
         let reply = try await AFM.generate(
             RedirectReply.self,
-            instructions: DebriefPrompts.redirectInstructions,
+            instructions: DebriefPrompts.redirectInstructions(tone: context.tone),
             prompt: DebriefPrompts.redirectPrompt(context, turns: turns, kind: kind),
             temperature: 0.4
         )
@@ -189,7 +195,7 @@ enum DebriefBrain {
                         missionSkipped: Bool = false) async throws -> String {
         let line = try await AFM.generate(
             ClosingReflection.self,
-            instructions: DebriefPrompts.closingInstructions,
+            instructions: DebriefPrompts.closingInstructions(tone: context.tone),
             prompt: DebriefPrompts.closingPrompt(context, turns: turns, observations: observations,
                                                  missionSkipped: missionSkipped),
             temperature: 0.4
@@ -221,15 +227,15 @@ extension DebriefBrain {
 
     // MARK: - Opening (plain Swift)
 
-    /// Warm, conversational ways to open the debrief (plain Swift so it's instant and never
-    /// presumes how it went or asks "how did it feel?").
+    /// Warm, conversational ways to open the debrief. They start with the setting, not the quest title,
+    /// so Moko first learns where the user was and what was around them.
     static let openers = [
-        "Glad you're here. Walk me through %@ — what happened?",
-        "Welcome back. Tell me a bit about %@ — how did the moment play out?",
-        "Good to see you. Whenever you're ready, tell me how %@ went.",
+        "Glad you're here. Let's set the scene first: where were you for %@, and what was going on around you?",
+        "Welcome back. Before we talk about %@ — where were you, and what was the place like?",
+        "Good to see you. Start with the setting: where did %@ happen, and who or what was around you?",
     ]
 
-    /// Moko's first message, e.g. "Hey Ankit! Glad you're here. Walk me through introducing yourself — what happened?".
+    /// Moko's first message, e.g. "Hey Ankit! Glad you're here. Let's set the scene first: where were you for introducing yourself, and what was going on around you?".
     static func opening(context: AFMDebriefContext) -> String {
         greeting(name: context.userName) + " " + String(format: openers[pick(context.title, openers.count)],
                                                         casualName(of: context.title))

@@ -1278,6 +1278,8 @@ struct OnboardingEmailSignUpView: View {
     @State private var errorMessage: String?
     // This stops a second Apple or Google sign-in while one is running.
     @State private var isAuthenticating = false
+    // Goes up on each account error so the message shivers.
+    @State private var errorTick = 0
 
     private let googleAuth = GoogleAuthService()
 
@@ -1292,6 +1294,7 @@ struct OnboardingEmailSignUpView: View {
             let user = try await AuthService().getCurrentUser()
             onContinue(user.email ?? "User")
         } catch {
+            errorTick += 1
             errorMessage = error.localizedDescription
         }
     }
@@ -1322,6 +1325,7 @@ struct OnboardingEmailSignUpView: View {
                             },
                             onFailure: { message in
                                 isAuthenticating = false
+                                errorTick += 1
                                 errorMessage = message
                             },
                             onCancelled: { isAuthenticating = false }
@@ -1443,6 +1447,8 @@ struct OnboardingEmailSignUpView: View {
                             .font(.custom("DM Sans", size: 14))
                             .foregroundStyle(MokoColor.error)
                             .fixedSize(horizontal: false, vertical: true)
+                            // Shake once each time the form has an invalid input.
+                            .modifier(Shiver(trigger: errorTick))
                     }
                 }
 
@@ -1481,10 +1487,12 @@ struct OnboardingEmailSignUpView: View {
     private func submitAccount() async {
         let trimmedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmedEmail.contains("@") else {
+            errorTick += 1
             errorMessage = "Please enter a valid email address."
             return
         }
         guard password.count >= 8 else {
+            errorTick += 1
             errorMessage = "Your password must be at least 8 characters."
             return
         }
@@ -1505,6 +1513,7 @@ struct OnboardingEmailSignUpView: View {
                 errorMessage = nil
             }
         } catch {
+            errorTick += 1
             errorMessage = error.localizedDescription
         }
     }

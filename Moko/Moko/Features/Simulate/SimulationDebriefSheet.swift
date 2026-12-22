@@ -11,6 +11,10 @@ import SwiftUI
 struct SimulationDebriefCard: View {
     let situation: SimulationSituation
     let timeline: [String]
+    // Skill report from the scorer, ready when the scene has ended.
+    var report: SimulationReport? = nil
+    // True while the scorer is still reading the answers.
+    var isScoring: Bool = false
     @Binding var nervesBefore: Int
     @Binding var nervesAfter: Int
     let onRetry: () -> Void
@@ -28,7 +32,16 @@ struct SimulationDebriefCard: View {
                         Text("Nice practice")
                             .mokoText(MokoFont.Typeface.section)
                             .foregroundStyle(MokoColor.night)
-                        Text("No score. Just a calm run-through in \(situation.locationTitle).")
+                        Text("Practice notes from \(situation.locationTitle). Skills and nerves stay separate.")
+                            .mokoText(MokoFont.Typeface.caption)
+                            .foregroundStyle(MokoColor.nightMuted)
+                    }
+                }
+
+                if isScoring {
+                    HStack(spacing: 10) {
+                        MokoInlineLoader(size: 22)
+                        Text("Reading your answers...")
                             .mokoText(MokoFont.Typeface.caption)
                             .foregroundStyle(MokoColor.nightMuted)
                     }
@@ -38,7 +51,7 @@ struct SimulationDebriefCard: View {
                     Text("What went well")
                         .mokoText(MokoFont.Typeface.caption)
                         .foregroundStyle(MokoColor.nightMuted)
-                    Text(wentWell)
+                    Text(report?.strength ?? wentWell)
                         .mokoText(MokoFont.Typeface.body)
                         .foregroundStyle(MokoColor.night)
                 }
@@ -47,9 +60,32 @@ struct SimulationDebriefCard: View {
                     Text("Try next time")
                         .mokoText(MokoFont.Typeface.caption)
                         .foregroundStyle(MokoColor.nightMuted)
-                    Text(situation.beats.first?.suggestions.first ?? situation.goal)
+                    Text(report?.improvement ?? situation.beats.first?.suggestions.first ?? situation.goal)
                         .mokoText(MokoFont.Typeface.body)
                         .foregroundStyle(MokoColor.night)
+                }
+
+                // One row per skill, with the score and the number of answers behind it.
+                if let report, !report.skills.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Speaking skills")
+                            .mokoText(MokoFont.Typeface.caption)
+                            .foregroundStyle(MokoColor.nightMuted)
+                        ForEach(report.skills) { item in
+                            HStack(spacing: 8) {
+                                Text(SimulationRubrics.title(for: item.skill))
+                                    .mokoText(MokoFont.Typeface.caption)
+                                    .foregroundStyle(MokoColor.night)
+                                Spacer()
+                                Text("\(Int(item.score.rounded())) / 100")
+                                    .mokoText(MokoFont.Typeface.caption)
+                                    .foregroundStyle(SimArtPalette.sageDark)
+                                Text("\(item.count) \(item.count == 1 ? "answer" : "answers")")
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(MokoColor.nightMuted)
+                            }
+                        }
+                    }
                 }
 
                 if !timeline.isEmpty {
@@ -76,6 +112,9 @@ struct SimulationDebriefCard: View {
                             .foregroundStyle(MokoColor.nightMuted)
                         Text("Before: \(nervesBefore)  •  Now: \(nervesAfter)")
                             .mokoText(MokoFont.Typeface.caption)
+                            .foregroundStyle(MokoColor.nightMuted)
+                        Text("Your own rating. Not part of the skill score.")
+                            .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(MokoColor.nightMuted)
                     }
                     Spacer()

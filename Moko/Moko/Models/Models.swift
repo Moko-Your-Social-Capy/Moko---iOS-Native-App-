@@ -832,12 +832,15 @@ struct DebriefDraft: Codable {
         var text: String
         var grade: Grade?
         var question: Int
+        /// Orange emphasis words for a coach line. Optional so older drafts still load.
+        var emphasis: [String]?
 
-        init(role: Role, text: String = "", grade: Grade? = nil, question: Int = 0) {
+        init(role: Role, text: String = "", grade: Grade? = nil, question: Int = 0, emphasis: [String]? = nil) {
             self.role = role
             self.text = text
             self.grade = grade
             self.question = question
+            self.emphasis = emphasis
         }
     }
 
@@ -854,6 +857,8 @@ struct DebriefDraft: Codable {
         var parameterQuotes: [String: String]?
         var parameterEvidenceLevels: [String: String]?
         var relevanceConfidence: Int?
+        /// Grounded cue words per parameter. Optional so older drafts still load.
+        var parameterWords: [String: [String]]?
     }
 
     /// The conversation exactly as it was, including a trailing "FOLLOW-UP QUESTIONS" divider
@@ -888,6 +893,9 @@ extension DebriefDraft.Grade {
             uniqueKeysWithValues: grade.parameterEvidenceLevels.map { ($0.key.rawValue, $0.value) }
         )
         self.relevanceConfidence = grade.relevanceConfidence
+        self.parameterWords = Dictionary(
+            uniqueKeysWithValues: grade.parameterWords.map { ($0.key.rawValue, $0.value) }
+        )
     }
 
     var restored: DebriefGrade {
@@ -916,7 +924,12 @@ extension DebriefDraft.Grade {
                     DebriefParameter(rawValue: key).map { ($0, value) }
                 }
             ),
-            relevanceConfidence: relevanceConfidence
+            relevanceConfidence: relevanceConfidence,
+            parameterWords: Dictionary(
+                uniqueKeysWithValues: (parameterWords ?? [:]).compactMap { key, value in
+                    DebriefParameter(rawValue: key).map { ($0, value) }
+                }
+            )
         )
     }
 }

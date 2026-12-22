@@ -19,10 +19,22 @@
 		<string>Fredoka</string>
 		<string>DMSans</string>
 	</array>
+	<key>FISH_API_KEY</key>
+	<string>$(FISH_API_KEY)</string>
+	<key>FISH_VOICE_ID</key>
+	<string>$(FISH_VOICE_ID)</string>
+	<key>FISH_VOICE_CALM</key>
+	<string>$(FISH_VOICE_CALM)</string>
+	<key>FISH_VOICE_WARM</key>
+	<string>$(FISH_VOICE_WARM)</string>
+	<key>FISH_VOICE_PLAYFUL</key>
+	<string>$(FISH_VOICE_PLAYFUL)</string>
+	<key>FISH_VOICE_DIRECT</key>
+	<string>$(FISH_VOICE_DIRECT)</string>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>
-		<string>MokoLaunchBackground</string>
+		<string>LaunchBackground</string>
 	</dict>
 </dict>
 </plist>

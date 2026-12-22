@@ -3536,6 +3536,8 @@ struct ProfileOverViewAchievementDetailUnlocked: View {
     let achievement: Achievement
     // Closes this page; it always opens as a full-screen page.
     @Environment(\.dismiss) private var dismiss
+    // True while the one-time capybara unlock card is on screen.
+    @State private var showCapyCard = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -3576,6 +3578,24 @@ struct ProfileOverViewAchievementDetailUnlocked: View {
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 24)
         .background(MokoBackdrop())
+        // Show the capybara card once for each unlocked achievement.
+        .overlay {
+            if showCapyCard {
+                ZStack {
+                    Color.black.opacity(0.25).ignoresSafeArea()
+                    AchievementCard(title: achievement.title)
+                        .padding(24)
+                }
+                .onTapGesture { showCapyCard = false }
+            }
+        }
+        // Remember that this unlock card was already shown, so it appears only once.
+        .task {
+            let key = "moko.capy.achievement.\(achievement.id)"
+            guard achievement.unlocked, !UserDefaults.standard.bool(forKey: key) else { return }
+            UserDefaults.standard.set(true, forKey: key)
+            showCapyCard = true
+        }
         .navigationBarTitleDisplayMode(.inline)
         // Full-screen pages cannot be swiped away, so give them a close cross.
         .toolbar {
@@ -4080,33 +4100,13 @@ struct StreakDetailView: View {
                 .foregroundStyle(MokoColor.night)
 
             VStack(alignment: .leading, spacing: 16) {
-                // Horizontal progress track with milestone badges.
-                ZStack(alignment: .leading) {
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Capsule()
-                                .fill(MokoColor.skyTint)
-                                .frame(height: 12)
+                // Shared progress bar with the streak number below it.
+                ProgressHeader(progress: progress, streak: currentStreak)
 
-                            Capsule()
-                                .fill(
-                                    LinearGradient(
-                                        colors: [MokoColor.tangerine, MokoColor.tangerineEdge],
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
-                                )
-                                .frame(width: max(0, geo.size.width * progress), height: 12)
-                        }
-                        .frame(maxHeight: .infinity, alignment: .center)
-                    }
-                    .frame(height: 40)
-
-                    HStack {
-                        ForEach(Array(milestones.enumerated()), id: \.element) { index, milestone in
-                            if index > 0 { Spacer() }
-                            goalBadge(milestone: milestone, isCompleted: currentStreak >= milestone)
-                        }
+                HStack {
+                    ForEach(Array(milestones.enumerated()), id: \.element) { index, milestone in
+                        if index > 0 { Spacer() }
+                        goalBadge(milestone: milestone, isCompleted: currentStreak >= milestone)
                     }
                 }
 

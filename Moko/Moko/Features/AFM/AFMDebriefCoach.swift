@@ -54,7 +54,8 @@ extension DebriefContext {
             who: briefWho ?? template.who,
             goal: briefGoal ?? (notes.isEmpty ? template.goal : ""),
             template: template,
-            userName: userName
+            userName: userName,
+            tone: CoachTone.current
         )
     }
 }
@@ -128,6 +129,7 @@ final class AFMDebriefCoach: DebriefCoaching {
             var parameterEvidence: [DebriefParameter: Double] = [:]
             var parameterQuotes: [DebriefParameter: String] = [:]
             var parameterEvidenceLevels: [DebriefParameter: String] = [:]
+            var parameterWords: [DebriefParameter: [String]] = [:]
 
             for (stat, validated) in reading.skillReadings {
                 let param = stat.parameter
@@ -135,6 +137,9 @@ final class AFMDebriefCoach: DebriefCoaching {
                 parameterEvidence[param] = validated.turnWeight
                 parameterQuotes[param] = validated.quote
                 parameterEvidenceLevels[param] = validated.evidence == .partial ? "partial" : "clear"
+            }
+            for (stat, words) in reading.skillWords {
+                parameterWords[stat.parameter] = words
             }
 
             let fallbackNote = reading.classification.isAssessable
@@ -150,7 +155,8 @@ final class AFMDebriefCoach: DebriefCoaching {
                 parameterEvidence: parameterEvidence,
                 parameterQuotes: parameterQuotes,
                 parameterEvidenceLevels: parameterEvidenceLevels,
-                relevanceConfidence: reading.relevanceConfidence
+                relevanceConfidence: reading.relevanceConfidence,
+                parameterWords: parameterWords
             )
         } catch {
             // Fail closed: never substitute fallback or guessed scores on model/validation error.
@@ -172,7 +178,7 @@ final class AFMDebriefCoach: DebriefCoaching {
         return await fallbackCoach.redirect(context: context, transcript: transcript)
     }
 
-    /// Follow-up 1...3: a reaction to the last reply, then a question about the skill with the
+    /// Follow-up 1...4: a reaction to the last reply, then a question about the skill with the
     /// least evidence so far, i.e. the one the coach can't score yet.
     func question(number: Int, context: DebriefContext, transcript: [DebriefTurn],
                   grades: [DebriefGrade]) async -> DebriefQuestion {
@@ -187,11 +193,14 @@ final class AFMDebriefCoach: DebriefCoaching {
         // A skipped mission keeps the vetted "next time" questions: the model kept asking
         // about the event that never happened.
         var written: String?
+        var emphasis: [String] = []
         if AFM.isAvailable, !missionSkipped {
             do {
-                written = try await DebriefBrain.followUpQuestion(
+                let reply = try await DebriefBrain.followUpQuestion(
                     context: context.afmContext, turns: transcript, target: target,
                     observations: observations)
+                written = reply.question
+                emphasis = reply.emphasis
             } catch {
                 Logger.afm.warning("Debrief question fell back: \(error.localizedDescription, privacy: .public)")
             }
@@ -208,7 +217,12 @@ final class AFMDebriefCoach: DebriefCoaching {
             question: written,
             alreadySaid: transcript.map(\.coach).joined(separator: " ")
         )
-        return DebriefQuestion(text: message, focus: target.parameter)
+        return DebriefQuestion(
+            text: message,
+            focus: target.parameter,
+            emphasis: emphasis.filter { message.localizedCaseInsensitiveContains($0) },
+            checkIn: DebriefCheckIn.forQuestion(number: number, focus: target.parameter)
+        )
     }
 
     /// Moko's last message: a reflection on what the user did, plus a send-off.
