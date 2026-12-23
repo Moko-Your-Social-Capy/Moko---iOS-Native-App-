@@ -74,6 +74,7 @@ final class FishAudioPlayer {
 
         var request = URLRequest(url: URL(string: "https://api.fish.audio/v1/tts") ?? URL(fileURLWithPath: "/"))
         request.httpMethod = "POST"
+        request.timeoutInterval = 8
         request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         request.setValue("s3-pro-free", forHTTPHeaderField: "model")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -181,6 +182,70 @@ final class FishAudioPlayer {
         return true
     }
 }
+
+// MARK: - Prefetch helpers
+
+extension FishAudioPlayer {
+    /// Downloads the full audio bytes for a text without playing them.
+    static func fetchAudio(text: String, voiceID: String, apiKey: String) async throws -> Data {
+        var request = URLRequest(url: URL(string: "https://api.fish.audio/v1/tts") ?? URL(fileURLWithPath: "/"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 15
+        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        request.setValue("s3-pro-free", forHTTPHeaderField: "model")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        var body: [String: Any] = [
+            "text": text,
+            "format": "pcm",
+            "sample_rate": 44100,
+            "latency": "balanced"
+        ]
+        if !voiceID.isEmpty { body["reference_id"] = voiceID }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        let (bytes, response) = try await URLSession.shared.bytes(for: request)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+            throw FishAudioError.badResponse((response as? HTTPURLResponse)?.statusCode ?? 0)
+        }
+        var data = Data()
+        for try await byte in bytes {
+            data.append(byte)
+        }
+        guard !data.isEmpty else { throw FishAudioError.noAudio }
+        return data
+    }
+
+    /// Plays already-downloaded PCM bytes without any network call.
+    func playCached(_ data: Data, onStart: @escaping @MainActor () -> Void) async {
+        stop()
+        streamID += 1
+        let myID = streamID
+
+        var pending: [UInt8] = Array(data)
+        var didPlay = false
+        // Feed in 4096-byte chunks, like the streaming path.
+        while pending.count >= 4096 {
+            if Task.isCancelled || myID != streamID { return }
+            let chunk = Array(pending.prefix(4096))
+            pending.removeFirst(4096)
+            if schedule(chunk, myID: myID) {
+                if !didPlay {
+                    didPlay = true
+                    onStart()
+                }
+            }
+        }
+        if pending.count >= 2, !Task.isCancelled, myID == streamID {
+            let evenCount = pending.count - (pending.count % 2)
+            if schedule(Array(pending.prefix(evenCount)), myID: myID), !didPlay {
+                didPlay = true
+                onStart()
+            }
+        }
+        if !didPlay { /* no audio */ }
+    }
+}
+
 
 // MARK: - Key lookup
 

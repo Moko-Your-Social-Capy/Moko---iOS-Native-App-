@@ -1,5 +1,9 @@
 # Changelog
 
+- 2026-12-23 — `Features/Simulate/SimulationPrewarm.swift` (new), `SimulationSession.swift`, `AFM/CoachSpeech.swift`, `AFM/FishAudioPlayer.swift`, `SimulationTabView.swift`: prewarm every scene's opening line (AFM) and Fish Audio bytes in the background; cache and play from cache so a scene speaks at once. Build passed.
+
+- 2026-12-23 — `Features/Simulate/SimulationSession.swift`, `Features/AFM/FishAudioPlayer.swift`: parallelised the signal + conversation-check AFM calls per turn, and added an 8 s timeout to Fish Audio requests, to reduce lag and hanging audio. Build passed.
+
 - 2026-12-23 — `Features/Simulate/SimulationSceneView.swift`: Finish now shows the final score, a "Nice work!" thank-you with a confetti Lottie, then auto-exits to the Simulate screen after ~2.5 s instead of staying on the scene. Build passed.
 
 - 2026-12-23 — `Features/Simulate/SimulationSession.swift`, `Features/Simulate/SimulationSceneView.swift`: Fixed Finish button not ending: added an `isWrappingUp` guard so tapping Finish repeatedly no longer starts overlapping wrap-ups; the closing text and voice now start together; the debrief card (with "Reading your answers...") shows during scoring instead of leaving the old dialogue on screen. Build passed.

@@ -126,6 +126,27 @@ final class PracticeCallSession {
         return max(Int(digits) ?? 2, 1)
     }
 
+    /// Generates the opening line for a scene without starting a session.
+    /// Used by the prewarm pass so the line is ready before the scene opens.
+    static func generateOpeningLine(for situation: SimulationSituation) async -> String {
+        guard AFM.isAvailable else { return situation.beats.first?.line ?? "" }
+        let prompt = """
+        SCENE: \(situation.locationTitle). You are \(situation.speakerRole).
+        USER GOAL: \(situation.goal)
+        Move cue: open the scene with one small question.
+        """
+        if let reply = try? await AFM.generate(
+            SimulationOpeningLine.self,
+            instructions: SimulationPrompts.instructions(persona: situation),
+            prompt: prompt,
+            temperature: 0.8,
+            priority: .interactive
+        ), !reply.line.isEmpty {
+            return reply.line
+        }
+        return situation.beats.first?.line ?? ""
+    }
+
     func start() {
         transcriber.onAudioLevelUpdate = { [weak self] value in
             self?.level = value
@@ -136,6 +157,15 @@ final class PracticeCallSession {
         }
         history = [(situation.speakerRole, currentLine)]
         Task {
+            // Use the prewarmed opening line when it is ready, so the scene speaks at once.
+            if let cached = SimulationOpeningCache.shared.line(for: situation.id) {
+                currentLine = cached
+                history = [(situation.speakerRole, cached)]
+                await speak(cached)
+                guard isActive else { return }
+                phase = .ready
+                return
+            }
             // Let AFM write a fresh opening when it is available.
             if AFM.isAvailable {
                 await generateOpening()
@@ -217,8 +247,10 @@ final class PracticeCallSession {
         if let reply, !reply.line.isEmpty {
             currentLine = reply.line
             history = [(situation.speakerRole, reply.line)]
+            SimulationOpeningCache.shared.store(reply.line, for: situation.id)
             await speak(reply.line)
         } else {
+            SimulationOpeningCache.shared.store(currentLine, for: situation.id)
             await speak(currentLine)
         }
         guard isActive else { return }
@@ -278,9 +310,12 @@ final class PracticeCallSession {
             return
         }
 
-        let signal = await SimulationJudge.signal(question: question, answer: answer)
+        // Run the two independent AFM labels in parallel to cut the wait for the next question.
+        async let signalTask = SimulationJudge.signal(question: question, answer: answer)
+        async let flowTask = SimulationJudge.conversationCheck(question: question, answer: answer, history: history)
+        let signal = await signalTask
         guard isActive else { return }
-        let flow = await SimulationJudge.conversationCheck(question: question, answer: answer, history: history)
+        let flow = await flowTask
         guard isActive else { return }
         // If the user is satisfied, end the scene on this response, not on the next step.
         if flow.isUserSatisfied {

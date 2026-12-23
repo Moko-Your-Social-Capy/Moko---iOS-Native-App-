@@ -62,6 +62,10 @@ struct SimulationTabView: View {
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
+            // Prepare every scene's first line and audio in the background.
+            .task {
+                await SimulationPrewarm.prewarmAll(situations: SimulationSituation.all)
+            }
             // Pushes the full-screen illustrated practice scene when a card is tapped.
             .navigationDestination(item: $activeSituation) { situation in
                 SimulationSceneView(situation: situation)

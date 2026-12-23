@@ -63,6 +63,23 @@ final class CoachSpeech {
         // The sheet pick comes first, then the tone's env variable, then the shared env variable.
         let pickedVoice = settings.fishVoice(for: pickedTone)
         let voice = pickedVoice.isEmpty ? FishAudioService.voiceID(for: pickedTone) : pickedVoice
+
+        // If the audio was prewarmed, play it from cache with no network wait.
+        if let cached = FishAudioPrefetchCache.shared.data(for: clean, voiceID: voice) {
+            isBusy = true
+            streamTask = Task { [weak self] in
+                guard let self else { return }
+                await self.fishPlayer.playCached(cached) { [weak self] in
+                    guard let self, myID == self.speakID else { return }
+                    self.startedMessageID = messageID
+                }
+                if myID == self.speakID {
+                    self.isBusy = self.synthesizer.isSpeaking || self.fishPlayer.isPlaying
+                }
+            }
+            return
+        }
+
         isBusy = true
         streamTask = Task { [weak self] in
             guard let self else { return }
