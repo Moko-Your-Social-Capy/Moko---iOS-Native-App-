@@ -285,6 +285,26 @@ struct SimulationSceneView: View {
             }
             .buttonStyle(MokoPressStyle())
             .accessibilityLabel("Finish practice")
+
+            // Ends the whole practice session without scoring and goes back to scenes.
+            Button {
+                session.stop()
+                dismiss()
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12, weight: .bold))
+                    Text("End session")
+                        .font(.system(size: 12, weight: .semibold))
+                }
+                .foregroundStyle(MokoColor.night)
+                .padding(.horizontal, 12)
+                .frame(height: 36)
+                .background(MokoColor.surface.opacity(0.94), in: Capsule())
+                .shadow(color: MokoColor.night.opacity(0.08), radius: 6, y: 2)
+            }
+            .buttonStyle(MokoPressStyle())
+            .accessibilityLabel("End session")
         }
         .padding(.top, 6)
     }

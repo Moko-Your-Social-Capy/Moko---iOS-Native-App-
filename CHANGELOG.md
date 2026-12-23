@@ -1,5 +1,7 @@
 # Changelog
 
+- 2026-12-23 — `Features/Simulate/SimulationSceneView.swift`: Added an “End session” button to the Simulate practice scene top bar. It stops the practice session and returns to the scenes list without scoring. Build passed.
+
 - 2026-12-22 — `Screens/Profile.swift`, `Screens/Home.swift`: Removed the "Theme & Appearance" screen (`AppearanceSettingsView`, which only showed colour swatches) and its two links in Profile settings. Home now opens on the Overview tab instead of Relax, including right after onboarding. Build passed.
 
 - 2026-12-22 — `App/AppState.swift`: Undid the second strengths screen. Done goes straight to home again, because the "Your snapshot" step already shows strengths and areas to grow. Removed the `.reflection` route, which nothing used. `ReflectionView` stays in `Screens/Onboarding.swift` but is not shown anywhere. The earlier fixes stay: the result is kept across sign-out, unanswered cards count as "No", and the Boundary Awareness icon is fixed. Build passed.
