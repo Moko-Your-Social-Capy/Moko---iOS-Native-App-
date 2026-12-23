@@ -1,5 +1,7 @@
 # Changelog
 
+- 2026-12-23 — `Playground/` (new folder): `PlaygroundHomeView.swift`, `AFMPlaygroundView.swift`, `AFMToolCallingPlaygroundView.swift`, `AFMFollowupPlaygroundView.swift`, `FishAudioPlaygroundView.swift`, `SystemVoicePlaygroundView.swift`, plus a debug-only `-MokoPlayground` launch-arg entry point in `App/AppState.swift`: simple views to test AFM generation, tool calling with restrictions and an array store, follow-up clarification, and AV speech/Fish Audio playback. Build passed.
+
 - 2026-12-23 — `Features/Simulate/SimulationPrewarm.swift` (new), `SimulationSession.swift`, `AFM/CoachSpeech.swift`, `AFM/FishAudioPlayer.swift`, `SimulationTabView.swift`: prewarm every scene's opening line (AFM) and Fish Audio bytes in the background; cache and play from cache so a scene speaks at once. Build passed.
 
 - 2026-12-23 — `Features/Simulate/SimulationSession.swift`, `Features/AFM/FishAudioPlayer.swift`: parallelised the signal + conversation-check AFM calls per turn, and added an 8 s timeout to Fish Audio requests, to reduce lag and hanging audio. Build passed.

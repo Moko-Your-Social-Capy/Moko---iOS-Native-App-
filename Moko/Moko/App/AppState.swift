@@ -89,7 +89,20 @@ struct AppRootView: View {
 
     // MARK: - Body
 
+    @ViewBuilder
     var body: some View {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-MokoPlayground") {
+            PlaygroundHomeView()
+        } else {
+            mainContent
+        }
+        #else
+        mainContent
+        #endif
+    }
+
+    private var mainContent: some View {
         ZStack {
             MokoBackdrop()
 
