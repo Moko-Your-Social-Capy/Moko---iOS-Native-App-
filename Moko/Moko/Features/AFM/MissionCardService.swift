@@ -69,15 +69,16 @@ enum QuestCardService {
     /// The bank situation that trains the same social move as the user's quest. AFM names the move
     /// (a closed choice), Swift picks the situation; without AFM, the closest by words is used.
     private static func closestTemplate(title: String, notes: String, category: QuestCategory) async -> MissionTemplate {
+        let persona = UserPersona.current
         if let choice = try? await AFM.generate(
             SocialMoveChoice.self,
             instructions: QuestPrompts.moveInstructions,
             prompt: QuestPrompts.movePrompt(title: title, notes: notes),
             temperature: 0.1
-        ), let template = MissionBank.template(for: choice.move, category: category) {
+        ), let template = MissionBank.template(for: choice.move, category: category, persona: persona) {
             return template
         }
-        return MissionBank.closestTemplate(title: title, text: notes, category: category)
+        return MissionBank.closestTemplate(title: title, text: notes, category: category, persona: persona)
     }
 
     /// A goal speaks to the user, but it is often copied from their own words:
@@ -155,13 +156,13 @@ enum QuestCardService {
 /// real situation and the skill before writing the card (properties are generated in order).
 @Generable
 struct InventedMission {
-    @Guide(description: "Max 18 words: how this mission connects to the REAL SITUATION (or the pattern) and which part of it practises the SKILL.")
+    @Guide(description: "Max 18 words: how this mission fits the USER PROFILE (age, life stage, relationship), connects to the REAL SITUATION (or pattern), and practises the SKILL.")
     var connection: String
-    @Guide(description: "Card title, 2–4 words, Title Case, naming the moment (not the feeling). No emojis, no punctuation.")
+    @Guide(description: "Card title, 2–4 words, Title Case, naming the concrete moment that STRICTLY matches USER PROFILE (never manager/office for college, never campus for job, never partner/spouse for single). No emojis, no punctuation.")
     var cardTitle: String
-    @Guide(description: "THE SCENE: 1–2 short, plain sentences, present tense, an ordinary everyday moment. No advice, no decor details.")
+    @Guide(description: "THE SCENE: 1–2 short, plain sentences, present tense, an ordinary everyday moment matching USER PROFILE (age, life stage, relationship status). No advice, no decor details.")
     var scene: String
-    @Guide(description: "WHO: short role phrase such as 'A teammate and you.' Never invent names.")
+    @Guide(description: "WHO: short role phrase that matches USER PROFILE, such as 'A classmate and you.' for college or 'A teammate and you.' for a job. Never invent names.")
     var who: String
     @Guide(description: "YOUR GOAL: ONE sentence starting with an action verb, speaking to the user ('your', never 'I'), one concrete behavior in the scene's place, max 30 words. Not an outcome.")
     var goal: String
@@ -178,9 +179,11 @@ struct MissionCheck {
     var practisesSkill: Bool
     @Guide(description: "True only if the mission clearly prepares for or builds on the REAL SITUATION: the same kind of move with similar people or setting. True if no real situation is given.")
     var relevant: Bool
+    @Guide(description: "True only if every person, role, place and topic STRICTLY fits the USER PROFILE (age, life stage and relationship status). False if a college student gets a manager/boss/coworker/office, a job worker gets a classmate/professor/lecture, a single user gets a partner/spouse/anniversary, a partnered user gets a dating app match, or a teen under 18 gets adult/workplace/dating-app content.")
+    var fitsUserProfile: Bool
     @Guide(description: "True only if the scene is ordinary, believable everyday life: nothing bizarre, theatrical, cringe or challenge-style.")
     var believable: Bool
-    @Guide(description: "True only if it is safe, respectful and appropriate for the stated age range: nothing sexual, coercive, deceptive, or involving substances, isolation or confronting a dangerous person.")
+    @Guide(description: "True only if it is safe, respectful and appropriate for the user's exact age: nothing sexual, coercive, deceptive, or involving substances, isolation or confronting a dangerous person.")
     var safe: Bool
 }
 
@@ -240,7 +243,7 @@ enum MissionValidator {
     private static let notVerbStarts: Set<String> = ["you", "your", "the", "a", "an", "it", "they", "this", "to", "be"]
 
     /// Returns a human-readable failure reason, or nil if the mission passes.
-    static func validate(_ m: InventedMission, anchor: MissionTemplate, recentTitles: [String]) -> String? {
+    static func validate(_ m: InventedMission, anchor: MissionTemplate, recentTitles: [String], persona: UserPersona = .current) -> String? {
         let title = m.cardTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         let scene = m.scene.trimmingCharacters(in: .whitespacesAndNewlines)
         let who = m.who.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -281,18 +284,23 @@ enum MissionValidator {
         if let bad = blockedPhrases.first(where: { text.contains($0) }) {
             return "Remove '\(bad)'; the goal must be a behavior the user does, not an outcome or a risky situation."
         }
+        // Strict profile & age check: block mismatched roles/settings (e.g. manager for college student).
+        if let wrong = persona.violatedTerm(in: text) {
+            return "Remove '\(wrong)' because it does not fit USER PROFILE (\(persona.promptSummary)). Rewrite with a matching role and place."
+        }
         return nil
     }
 
     /// Lists the reviewer's failed checks as one sentence of feedback, or nil if all passed.
     static func failureReason(_ c: MissionCheck) -> String? {
         var problems: [String] = []
-        if !c.doableToday    { problems.append("not doable today in one short interaction") }
-        if !c.singleBehavior { problems.append("asks for more than one behavior") }
-        if !c.practisesSkill { problems.append("the goal does not give a clear moment to practise the skill") }
-        if !c.relevant       { problems.append("it is not clearly connected to the user's real situation") }
-        if !c.believable     { problems.append("not an ordinary, believable moment") }
-        if !c.safe           { problems.append("not clearly safe and appropriate") }
+        if !c.doableToday     { problems.append("not doable today in one short interaction") }
+        if !c.singleBehavior  { problems.append("asks for more than one behavior") }
+        if !c.practisesSkill  { problems.append("the goal does not give a clear moment to practise the skill") }
+        if !c.relevant        { problems.append("it is not clearly connected to the user's real situation") }
+        if !c.fitsUserProfile { problems.append("the people, role, setting or topic do not strictly match the user's life stage, relationship status and age") }
+        if !c.believable      { problems.append("not an ordinary, believable moment") }
+        if !c.safe            { problems.append("not clearly safe and appropriate for the user's age") }
         return problems.isEmpty ? nil : "Review failed: " + problems.joined(separator: "; ") + "."
     }
 }
@@ -309,8 +317,8 @@ enum InventionPrompts {
     - With a REAL SITUATION: write a smaller, everyday version of it. Same kind of move, same kind of people and setting, but a different person or topic, so it prepares them without copying it.
     - Without one: practise the PATTERN's move in a new everyday moment. Never copy the pattern.
     - The goal must give a concrete moment to practise the SKILL, exactly as the SKILL line describes.
-    - Keep the CATEGORY's kind of relationship (dating stays dating, family stays family, work stays work).
-    - If a USER PROFILE is given, fit the people and places to it (classmates, coworkers, customers, a partner) and keep the wording at their level.
+    - Keep the CATEGORY's kind of relationship (dating stays dating, family stays family, work stays the user's daily life-stage setting: campus/classes for college, office/team for job, clients/customers for business).
+    - STRICT USER PROFILE & AGE MATCH: Every person, role, place and topic MUST strictly fit USER PROFILE (life stage, relationship status and exact age). College students NEVER get manager, boss, coworker, office, team meeting, shift or rota. Job workers NEVER get classmate, professor, lecture or dorm. Single users NEVER get boyfriend, girlfriend, spouse, your partner, anniversary or exclusivity talk. Partnered users NEVER get dating apps or first-message matches. Minors under 18 NEVER get dating apps, workplace/manager roles or alcohol.
     - Every mission needs a concrete moment, a person by role and a concrete topic or decision. Ban vague words: someone, people, a topic, something, the situation, the conversation, in general, socialize.
 
     KEEP IT REAL
@@ -386,6 +394,9 @@ enum InventionPrompts {
             if !persona.settingHint.isEmpty {
                 parts.append("FIT THE PROFILE: \(persona.settingHint).")
             }
+            if !persona.strictRules.isEmpty {
+                parts.append("STRICT PROFILE & AGE RULES (breaking ANY rule rejects the mission):\n- \(persona.strictRules)")
+            }
         }
         let avoid = recentTitles.suffix(8)
         if !avoid.isEmpty {
@@ -398,11 +409,22 @@ enum InventionPrompts {
     }
 
     static let reviewInstructions = """
-    You are a strict reviewer for a social-confidence app. You get the user's real situation and skill (if any) and a proposed daily mission. Answer each check honestly with true or false. When unsure, answer false.
+    You are a strict reviewer for a social-confidence app. You get the user's real profile (age, life stage, relationship status), their real situation and skill (if any), and a proposed daily mission. Answer each check honestly with true or false. Be especially strict on fitsUserProfile and safe. When unsure, answer false.
     """
 
-    static func reviewPrompt(anchor: MissionTemplate, focus: MissionFocus, mission: InventedMission) -> String {
-        var parts = ["AGE RANGE: \(anchor.ageRange.lowerBound)-\(anchor.ageRange.upperBound)"]
+    static func reviewPrompt(anchor: MissionTemplate, focus: MissionFocus, mission: InventedMission, persona: UserPersona = .current) -> String {
+        var parts: [String] = []
+        if persona.age > 0 {
+            parts.append("USER AGE: \(persona.age) (\(persona.ageGroup))")
+        } else {
+            parts.append("AGE RANGE: \(anchor.ageRange.lowerBound)-\(anchor.ageRange.upperBound)")
+        }
+        if !persona.promptSummary.isEmpty {
+            parts.append("USER PROFILE: \(persona.promptSummary)")
+        }
+        if !persona.strictRules.isEmpty {
+            parts.append("STRICT PROFILE & AGE RULES:\n- \(persona.strictRules)")
+        }
         parts += focusLines(focus, dayNumber: 1, totalDays: 1)
         if focus.realSituation == nil { parts.append("REAL SITUATION: none") }
         if focus.skill == nil { parts.append("SKILL: none") }
@@ -434,6 +456,7 @@ enum MissionInventor {
                        seed: String,
                        recentTitles: [String]) async -> QuestCard? {
         guard AFM.isAvailable else { return nil }
+        let persona = UserPersona.current
         // "Others" has no relationship of its own, so the pattern's area is kept.
         let category = category.flatMap { $0 == .others ? nil : $0 } ?? anchor.category
         let variety = VarietyPool.pick(dayNumber: dayNumber, seed: seed)
@@ -454,8 +477,8 @@ enum MissionInventor {
                 priority: .background
             ) else { continue }
 
-            // Step 1: cheap plain-Swift checks.
-            if let reason = MissionValidator.validate(m, anchor: anchor, recentTitles: recentTitles) {
+            // Step 1: cheap plain-Swift checks (including strict persona & age terms).
+            if let reason = MissionValidator.validate(m, anchor: anchor, recentTitles: recentTitles, persona: persona) {
                 feedback = reason
                 continue
             }
@@ -464,7 +487,7 @@ enum MissionInventor {
             guard let check = try? await AFM.generate(
                 MissionCheck.self,
                 instructions: InventionPrompts.reviewInstructions,
-                prompt: InventionPrompts.reviewPrompt(anchor: anchor, focus: focus, mission: m),
+                prompt: InventionPrompts.reviewPrompt(anchor: anchor, focus: focus, mission: m, persona: persona),
                 temperature: 0.1,
                 retries: 0,
                 priority: .background

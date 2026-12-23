@@ -69,6 +69,10 @@ struct MissionTemplate: Identifiable, Hashable, Sendable {
     let tierLow: Int
     /// Ages this situation suits.
     let ageRange: ClosedRange<Int>
+    /// Which life stages this situation fits (empty = any life stage).
+    let lifeStages: Set<LifeStage>
+    /// Which relationship statuses this situation fits (empty = any status).
+    let relationships: Set<RelationshipStatus>
     let title: String
     let scene: String
     let who: String
@@ -82,6 +86,32 @@ struct MissionTemplate: Identifiable, Hashable, Sendable {
         if tierLow <= 7 { return .medium }
         return .hard
     }
+
+    /// True when this template is appropriate for the user's life stage, relationship and age.
+    func fits(_ persona: UserPersona) -> Bool {
+        // Age check: minors must always be inside the template's age range.
+        if persona.age > 0 {
+            if persona.isMinor && !ageRange.contains(persona.age) { return false }
+            if !ageRange.contains(persona.age) { return false }
+        }
+        // Life stage check: if the template targets specific stages, the user must match one.
+        if !lifeStages.isEmpty, let stage = persona.lifeStage, stage != .preferNotToSay {
+            if !lifeStages.contains(stage) { return false }
+        }
+        // Skip office/manager/college-specific templates when the user chose "prefer not to say".
+        if !lifeStages.isEmpty, (persona.lifeStage == nil || persona.lifeStage == .preferNotToSay) {
+            return false
+        }
+        // Relationship check: block committed-partner templates for single users and vice versa.
+        if !relationships.isEmpty, let status = persona.relationship, status != .preferNotToSay {
+            if !relationships.contains(status) { return false }
+        }
+        // Minors should never receive dating templates.
+        if persona.isMinor && category == .dating {
+            return false
+        }
+        return true
+    }
 }
 
 // MARK: - Bank
@@ -92,21 +122,33 @@ enum MissionBank {
 
     /// The bank situation closest to a quest: an exact title match, else the one in `category`
     /// sharing the most words with the title and notes. Used when no saved briefing names it.
-    static func closestTemplate(title: String, text: String, category: QuestCategory) -> MissionTemplate {
-        if let exact = all.first(where: { $0.title.caseInsensitiveCompare(title) == .orderedSame }) {
+    static func closestTemplate(
+        title: String,
+        text: String,
+        category: QuestCategory,
+        persona: UserPersona? = nil
+    ) -> MissionTemplate {
+        let pool = persona.map { eligibleTemplates(for: $0, category: category) } ?? templates(in: category)
+        let candidates = pool.isEmpty ? all : pool
+        if let exact = candidates.first(where: { $0.title.caseInsensitiveCompare(title) == .orderedSame }) {
             return exact
         }
-        return ranked(title: title, text: text, category: category).first ?? all[0]
+        return ranked(title: title, text: text, category: category, persona: persona).first ?? candidates[0]
     }
 
     /// Templates in `category` (all of them for `.others`), best word match first.
-    static func ranked(title: String, text: String, category: QuestCategory) -> [MissionTemplate] {
+    static func ranked(
+        title: String,
+        text: String,
+        category: QuestCategory,
+        persona: UserPersona? = nil
+    ) -> [MissionTemplate] {
         // Words of 4+ letters, cut to 5 letters so "declining" matches "decline".
         func stems(_ s: String) -> Set<Substring> {
             Set(s.lowercased().split(whereSeparator: { !$0.isLetter }).filter { $0.count >= 4 }.map { $0.prefix(5) })
         }
         let wanted = stems(title + " " + text)
-        let pool = templates(in: category)
+        let pool = persona.map { eligibleTemplates(for: $0, category: category) } ?? templates(in: category)
         let scored = (pool.isEmpty ? all : pool).enumerated().map { index, t in
             (t, stems("\(t.title) \(t.scene) \(t.who) \(t.goal)").intersection(wanted).count, index)
         }
@@ -122,31 +164,65 @@ enum MissionBank {
         }
     }
 
+    /// Templates filtered strictly by the user's persona (life stage, relationship and age).
+    /// When `category` is `.others` or nil, all allowed daily categories are searched.
+    /// If age alone empties the pool (for example, a 32-year-old college student), relaxes
+    /// the age cap while ALWAYS keeping life-stage, relationship and minor-safety checks.
+    static func eligibleTemplates(for persona: UserPersona, category: QuestCategory? = nil) -> [MissionTemplate] {
+        let base: [MissionTemplate]
+        if let category, category != .others {
+            base = all.filter { $0.category == category }
+        } else {
+            let allowed = Set(persona.allowedDailyCategories)
+            base = all.filter { allowed.contains($0.category) }
+        }
+        let strict = base.filter { $0.fits(persona) }
+        if !strict.isEmpty { return strict }
+
+        // Age-relaxed fallback: keep lifeStage, relationship and minor-safety rules strict.
+        var noAge = persona
+        noAge.age = persona.isMinor ? persona.age : 0
+        let personaOnly = base.filter { $0.fits(noAge) }
+        if !personaOnly.isEmpty { return personaOnly }
+
+        // Last resort: safe general friends/family pool (never leak mismatched work/dating cards).
+        return all.filter { ($0.category == .friends || $0.category == .family) && $0.fits(noAge) }
+    }
+
     /// Which situations train each social move, so a custom quest can be matched by what the user
     /// has to DO, not by its words. Every template appears exactly once.
     static let templateIDsByMove: [SocialMove: [String]] = [
         .askFor: ["family-ask-help", "dating-exclusivity", "friends-admit-dont-know"],
-        .sayNo: ["work-decline-extra", "friends-turn-down-plan", "family-visit-boundary", "dating-end-it"],
-        .speakUp: ["work-speak-up-meeting"],
-        .startConversation: ["work-introduce-new-job", "dating-first-message"],
+        .sayNo: ["work-decline-extra", "college-decline-extra-task", "business-decline-scope-creep",
+                 "friends-turn-down-plan", "family-visit-boundary", "dating-end-it"],
+        .speakUp: ["work-speak-up-meeting", "college-speak-up-seminar", "business-follow-up-client"],
+        .startConversation: ["work-introduce-new-job", "college-introduce-new-class", "dating-first-message"],
         .invite: ["friends-suggest-hangout", "dating-suggest-place"],
-        .shareFeeling: ["family-share-small", "dating-name-what-you-felt"],
-        .correctSomeone: ["work-correct-boss", "family-correct-narrative"],
-        .raiseProblem: ["friends-say-hurt", "work-feedback-after-mistake", "friends-bring-up-distance", "family-unspoken-thing"],
+        .shareFeeling: ["family-share-small", "dating-name-what-you-felt", "dating-partner-appreciation"],
+        .correctSomeone: ["work-correct-boss", "college-clarify-project-role", "business-clarify-delivery",
+                          "family-correct-narrative"],
+        .raiseProblem: ["friends-say-hurt", "work-feedback-after-mistake", "college-feedback-professor",
+                        "friends-bring-up-distance", "family-unspoken-thing"],
     ]
 
-    /// The situation that trains `move`: one in the user's own life area if there is one, else the
-    /// move list's first (most general) entry. Shared words were tried and picked narrow situations.
-    static func template(for move: SocialMove, category: QuestCategory) -> MissionTemplate? {
+    /// The situation that trains `move`: one in the user's own life area and persona if there is one,
+    /// else the first fitting candidate. Never picks an office card for a college student.
+    static func template(for move: SocialMove, category: QuestCategory, persona: UserPersona? = nil) -> MissionTemplate? {
         let candidates = (templateIDsByMove[move] ?? []).compactMap { template(id: $0) }
+        if let persona {
+            let fitting = candidates.filter { $0.fits(persona) }
+            if let exact = fitting.first(where: { $0.category == category }) { return exact }
+            if let first = fitting.first { return first }
+        }
         return candidates.first { $0.category == category } ?? candidates.first
     }
 
     /// Every situation. Follow-up labels: c = Courage, cl = Clarity, p = Presence, w = Warmth.
     static let all: [MissionTemplate] = [
 
-        // ───────── WORK ─────────
-        t("work-speak-up-meeting", .work, 1, 18...28, "Speak Up in a Meeting",
+        // ───────── WORK (JOB) ─────────
+        t("work-speak-up-meeting", .work, 1, 18...100, "Speak Up in a Meeting",
+          stages: [.job],
           scene: "A small team meeting; you have an idea forming.",
           who: "3–4 coworkers.",
           goal: "Say one idea out loud before the meeting ends.",
@@ -155,7 +231,8 @@ enum MissionBank {
           p: "What's one thing a teammate did right after you spoke (nodded, wrote it down, asked a question)?",
           w: "Did you credit or build on anyone else's earlier comment when you spoke?"),
 
-        t("work-decline-extra", .work, 4, 18...28, "Decline Extra Work",
+        t("work-decline-extra", .work, 4, 18...100, "Decline Extra Work",
+          stages: [.job],
           scene: "Your manager asks you to take on one more task at 5pm.",
           who: "Your manager.",
           goal: "Say no without a long justification.",
@@ -164,7 +241,8 @@ enum MissionBank {
           p: "What was your manager's reaction right after you said no?",
           w: "Did you acknowledge their situation before or after declining?"),
 
-        t("work-introduce-new-job", .work, 4, 18...28, "Introduce Yourself at a New Job",
+        t("work-introduce-new-job", .work, 4, 18...100, "Introduce Yourself at a New Job",
+          stages: [.job],
           scene: "First day in an open office.",
           who: "A teammate you haven't met.",
           goal: "Introduce yourself first, before they do.",
@@ -173,7 +251,8 @@ enum MissionBank {
           p: "What's one detail you noticed about them before you spoke?",
           w: "Did you ask them a question about themselves within the first minute?"),
 
-        t("work-correct-boss", .work, 8, 20...28, "Correct Your Boss",
+        t("work-correct-boss", .work, 8, 20...100, "Correct Your Boss",
+          stages: [.job],
           scene: "Your manager misstates a fact about your work in front of the team.",
           who: "Your manager and team.",
           goal: "Correct the record once, calmly.",
@@ -182,7 +261,8 @@ enum MissionBank {
           p: "How did your manager react right after you corrected them?",
           w: "Did you phrase it to protect their standing (“I think what happened was…”) or state it flatly?"),
 
-        t("work-feedback-after-mistake", .work, 13, 20...28, "Ask for Feedback After a Mistake",
+        t("work-feedback-after-mistake", .work, 13, 20...100, "Ask for Feedback After a Mistake",
+          stages: [.job],
           scene: "You made a visible error on a project.",
           who: "Your manager.",
           goal: "Bring it up yourself and ask how to improve.",
@@ -191,8 +271,91 @@ enum MissionBank {
           p: "What was their first reaction when you brought it up?",
           w: "Did you ask how it affected them or the team, not just how to fix it for you?"),
 
+        // ───────── WORK (COLLEGE) ─────────
+        t("college-speak-up-seminar", .work, 1, 16...35, "Speak Up in a Seminar",
+          stages: [.college],
+          scene: "A small class or seminar discussion; you have one thought on the reading.",
+          who: "3–4 classmates and your professor.",
+          goal: "Share one idea or question out loud before class ends.",
+          c: "Did you raise your hand before someone else jumped in, or wait for a pause?",
+          cl: "How many sentences did it take to share your thought?",
+          p: "What's one thing a classmate or your professor did right after you spoke?",
+          w: "Did you build on what another classmate said before adding your point?"),
+
+        t("college-decline-extra-task", .work, 4, 16...35, "Decline Extra Group Work",
+          stages: [.college],
+          scene: "A group-project classmate asks you to finish their slides the night before the deadline.",
+          who: "A classmate from your project group.",
+          goal: "Say no clearly without a long excuse.",
+          c: "Did you say no in your first sentence, or agree first and walk it back?",
+          cl: "What exact words did you use to hold your limit?",
+          p: "How did your classmate react right after you said no?",
+          w: "Did you suggest a fair split or check-in alongside declining?"),
+
+        t("college-introduce-new-class", .work, 4, 16...35, "Meet Someone in a New Class",
+          stages: [.college],
+          scene: "Finding a seat before a lecture starts.",
+          who: "A classmate sitting next to you.",
+          goal: "Introduce yourself first before the lecture begins.",
+          c: "Who said their name first — you or them?",
+          cl: "Did you share your name and major in one simple sentence?",
+          p: "What's one detail you noticed about them or the class before you spoke?",
+          w: "Did you ask them one question about the class or their week?"),
+
+        t("college-clarify-project-role", .work, 8, 16...35, "Clarify a Group Project Mix-Up",
+          stages: [.college],
+          scene: "During a group check-in, a classmate mixes up which section is yours.",
+          who: "Your project group.",
+          goal: "Correct which part you're covering once, calmly.",
+          c: "Did you speak up in the group check-in, or wait to text them later?",
+          cl: "Did you state the correction in one clear sentence?",
+          p: "How did the group respond right after you spoke?",
+          w: "Did you keep the tone collaborative instead of sharp?"),
+
+        t("college-feedback-professor", .work, 13, 17...35, "Ask for Feedback After Class",
+          stages: [.college],
+          scene: "You got a lower grade than expected on an assignment.",
+          who: "Your professor or TA.",
+          goal: "Ask them what specific part to improve next time.",
+          c: "Did you walk up after class or wait until the next assignment?",
+          cl: "Did you ask about one specific section, or ask vaguely how to do better?",
+          p: "What was the first thing they pointed out when you asked?",
+          w: "Did you thank them specifically for the feedback?"),
+
+        // ───────── WORK (BUSINESS) ─────────
+        t("business-follow-up-client", .work, 1, 18...100, "Share a Proposal Update",
+          stages: [.business],
+          scene: "A client or customer has been quiet since you sent a quote.",
+          who: "A client or customer.",
+          goal: "Send one short check-in asking where things stand.",
+          c: "Did you send the follow-up today instead of waiting another week?",
+          cl: "Did you state the question in one or two direct sentences?",
+          p: "What specific detail from their reply did you notice?",
+          w: "Did you give them an easy out if the timing isn't right?"),
+
+        t("business-decline-scope-creep", .work, 4, 18...100, "Set a Boundary on Extra Scope",
+          stages: [.business],
+          scene: "A client asks for one extra request outside what you agreed to.",
+          who: "A client or customer.",
+          goal: "Say no or quote it separately in one clear sentence.",
+          c: "Did you state the boundary directly instead of agreeing out of guilt?",
+          cl: "What exact sentence did you use to name the limit?",
+          p: "How did the client respond right after you said it?",
+          w: "Did you acknowledge their goal while holding your boundary?"),
+
+        t("business-clarify-delivery", .work, 8, 18...100, "Clarify a Supplier Mix-Up",
+          stages: [.business],
+          scene: "A supplier sends the wrong detail on an upcoming order.",
+          who: "Your supplier.",
+          goal: "Correct the order detail calmly in one message or call.",
+          c: "Did you raise it right away instead of hoping it fixes itself?",
+          cl: "Did you state what was wrong and what you need in one sentence?",
+          p: "What was their first reaction when you flagged it?",
+          w: "Did you keep the tone calm and solution-focused?"),
+
         // ───────── DATING ─────────
-        t("dating-first-message", .dating, 1, 18...28, "Send the First Message",
+        t("dating-first-message", .dating, 1, 18...100, "Send the First Message",
+          relationships: [.single],
           scene: "You matched with someone on an app.",
           who: "The match.",
           goal: "Send an opener within 10 minutes of matching.",
@@ -201,26 +364,39 @@ enum MissionBank {
           p: "What detail from their profile did you mention?",
           w: "Did your message ask them a question, or only state something about you?"),
 
-        t("dating-suggest-place", .dating, 4, 18...28, "Suggest the Place",
-          scene: "Planning where to meet for a date.",
-          who: "Your date.",
+        t("dating-suggest-place", .dating, 4, 18...100, "Suggest the Place",
+          relationships: [.single, .inRelationship],
+          scene: "Planning where to meet for coffee or dinner.",
+          who: "Your date or partner.",
           goal: "Propose one specific place instead of “wherever you want.”",
           c: "Did you name a specific place, or ask them to choose?",
           cl: "Did you suggest one place, or list several options?",
           p: "Did you pick the place based on something they'd mentioned?",
           w: "Did you check the time/place worked for them, or just state it?"),
 
-        t("dating-name-what-you-felt", .dating, 4, 18...28, "Name What You Felt",
-          scene: "The date went well.",
-          who: "Your date.",
+        t("dating-name-what-you-felt", .dating, 4, 18...100, "Name What You Felt",
+          relationships: [.single, .inRelationship],
+          scene: "Time together went really well.",
+          who: "Your date or partner.",
           goal: "Tell them directly you enjoyed it, not just “haha yeah, good night.”",
           c: "Did you say it out loud, or only text it afterward?",
           cl: "What exact words did you use to say you enjoyed it?",
-          p: "What's one specific thing from the date you mentioned enjoying?",
+          p: "What's one specific thing from the hangout you mentioned enjoying?",
           w: "Did you ask if they felt the same, or only state your own feeling?"),
 
-        t("dating-exclusivity", .dating, 8, 20...28, "Ask the Exclusivity Question",
-          scene: "A few dates in.",
+        t("dating-partner-appreciation", .dating, 1, 18...100, "Share One Real Appreciation",
+          relationships: [.inRelationship],
+          scene: "An ordinary moment with your partner today.",
+          who: "Your partner.",
+          goal: "Name one specific thing they did this week that you appreciated.",
+          c: "Did you say it out loud in the moment, or save it for later?",
+          cl: "Did you name the exact thing they did instead of just saying 'thanks for everything'?",
+          p: "How did your partner react right after you said it?",
+          w: "Did you ask how their week has been going too?"),
+
+        t("dating-exclusivity", .dating, 8, 20...100, "Ask the Exclusivity Question",
+          relationships: [.single],
+          scene: "A few dates in with someone new.",
           who: "The person you're seeing.",
           goal: "Ask directly where things stand.",
           c: "Did you ask directly, or hint and wait for them to bring it up?",
@@ -228,8 +404,9 @@ enum MissionBank {
           p: "How did they react in the moment?",
           w: "Did you share your own feelings first, or only ask about theirs?"),
 
-        t("dating-end-it", .dating, 13, 20...28, "End It Clearly",
-          scene: "It isn't working.",
+        t("dating-end-it", .dating, 13, 20...100, "End It Clearly",
+          relationships: [.single],
+          scene: "A few dates in, and it isn't working.",
           who: "The person you're seeing.",
           goal: "Say it's over directly rather than going quiet.",
           c: "Did you say it was over in words, or let the conversation trail off?",
@@ -238,7 +415,7 @@ enum MissionBank {
           w: "Did you acknowledge the good parts, or only the ending?"),
 
         // ───────── FRIENDS ─────────
-        t("friends-suggest-hangout", .friends, 1, 16...28, "Suggest the Hangout",
+        t("friends-suggest-hangout", .friends, 1, 13...100, "Suggest the Hangout",
           scene: "You want to see a friend but haven't initiated in a while.",
           who: "A friend.",
           goal: "Be the one to suggest plans.",
@@ -247,7 +424,7 @@ enum MissionBank {
           p: "Did you reference something they'd mentioned wanting to do?",
           w: "Did you ask what they'd want to do, or just state your plan?"),
 
-        t("friends-admit-dont-know", .friends, 1, 16...28, "Admit You Don't Know",
+        t("friends-admit-dont-know", .friends, 1, 13...100, "Admit You Don't Know",
           scene: "A group conversation references something you don't know.",
           who: "A friend group.",
           goal: "Ask instead of nodding along.",
@@ -256,7 +433,7 @@ enum MissionBank {
           p: "Did you notice who in the group was talking when you asked?",
           w: "Did your question invite them to explain, or did you move past it quickly?"),
 
-        t("friends-say-hurt", .friends, 4, 16...28, "Say You're Hurt",
+        t("friends-say-hurt", .friends, 4, 13...100, "Say You're Hurt",
           scene: "A friend said something that stung.",
           who: "That friend.",
           goal: "Name the specific comment instead of letting it slide.",
@@ -265,7 +442,7 @@ enum MissionBank {
           p: "Did you notice their reaction as you said it?",
           w: "Did you also say what you valued about the friendship, or only the hurt?"),
 
-        t("friends-turn-down-plan", .friends, 8, 16...28, "Turn Down the Plan",
+        t("friends-turn-down-plan", .friends, 8, 13...100, "Turn Down the Plan",
           scene: "Invited somewhere you don't want to go.",
           who: "A friend group.",
           goal: "Decline without a long excuse.",
@@ -274,7 +451,7 @@ enum MissionBank {
           p: "Did you notice how the group reacted to your decline?",
           w: "Did you suggest an alternative time, or just decline?"),
 
-        t("friends-bring-up-distance", .friends, 13, 18...28, "Bring Up the Distance",
+        t("friends-bring-up-distance", .friends, 13, 16...100, "Bring Up the Distance",
           scene: "A friendship has been quietly fading.",
           who: "That friend.",
           goal: "Name it directly and ask if they want to reconnect.",
@@ -284,7 +461,7 @@ enum MissionBank {
           w: "Did you ask if they wanted to reconnect, or just state the observation?"),
 
         // ───────── FAMILY ─────────
-        t("family-share-small", .family, 1, 16...28, "Share Something Small",
+        t("family-share-small", .family, 1, 13...100, "Share Something Small",
           scene: "Family dinner, small talk.",
           who: "A parent or sibling.",
           goal: "Volunteer one real detail about your week, not just “fine.”",
@@ -293,7 +470,7 @@ enum MissionBank {
           p: "Did you notice who was listening when you shared it?",
           w: "Did you ask them something back about their week?"),
 
-        t("family-ask-help", .family, 4, 16...28, "Ask for Help",
+        t("family-ask-help", .family, 4, 13...100, "Ask for Help",
           scene: "You need something practical.",
           who: "A family member.",
           goal: "Ask directly instead of hinting.",
@@ -302,7 +479,7 @@ enum MissionBank {
           p: "Did you notice their reaction when you asked?",
           w: "Did you thank them specifically, or just accept the help?"),
 
-        t("family-correct-narrative", .family, 8, 16...28, "Correct a Family Narrative",
+        t("family-correct-narrative", .family, 8, 13...100, "Correct a Family Narrative",
           scene: "A relative retells an old story about you inaccurately.",
           who: "Extended family.",
           goal: "Gently correct it once.",
@@ -311,7 +488,7 @@ enum MissionBank {
           p: "What was the relative's reaction when you corrected them?",
           w: "Did you keep it light (a joke, a smile) or was it flat and clinical?"),
 
-        t("family-visit-boundary", .family, 8, 18...28, "Set a Visit Boundary",
+        t("family-visit-boundary", .family, 8, 18...100, "Set a Visit Boundary",
           scene: "A relative wants more time or contact than you're ready for.",
           who: "A parent or relative.",
           goal: "State a limit clearly.",
@@ -320,7 +497,7 @@ enum MissionBank {
           p: "Did you notice their reaction to the boundary?",
           w: "Did you offer an alternative (a call, a shorter visit) alongside the limit?"),
 
-        t("family-unspoken-thing", .family, 13, 18...28, "Bring Up the Unspoken Thing",
+        t("family-unspoken-thing", .family, 13, 18...100, "Bring Up the Unspoken Thing",
           scene: "There's a topic the family avoids.",
           who: "The relevant family member.",
           goal: "Name it in one sentence, even if it doesn't resolve.",
@@ -333,9 +510,13 @@ enum MissionBank {
 
 // File-private builder to keep the table above readable.
 fileprivate func t(_ id: String, _ category: QuestCategory, _ tierLow: Int, _ ages: ClosedRange<Int>,
-                   _ title: String, scene: String, who: String, goal: String,
+                   _ title: String,
+                   stages: Set<LifeStage> = [],
+                   relationships: Set<RelationshipStatus> = [],
+                   scene: String, who: String, goal: String,
                    c: String, cl: String, p: String, w: String) -> MissionTemplate {
     MissionTemplate(id: id, category: category, tierLow: tierLow, ageRange: ages,
+                    lifeStages: stages, relationships: relationships,
                     title: title, scene: scene, who: who, goal: goal,
                     followUps: [.courage: c, .clarity: cl, .presence: p, .warmth: w])
 }

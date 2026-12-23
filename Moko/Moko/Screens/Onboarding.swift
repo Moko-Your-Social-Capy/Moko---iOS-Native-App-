@@ -2373,6 +2373,11 @@ struct OnboardingDoneView: View {
     /// Called when the user taps "Get started".
     var onContinue: () -> Void
 
+    // This setting skips the pop-in bounce when the user turns on Reduce Motion.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    // Flips to true when the screen opens so Moko and the welcome text ease in.
+    @State private var hasAppeared = false
+
     init(
         completed: Int = OnboardingCardQuestion.totalSteps,
         total: Int = OnboardingCardQuestion.totalSteps,
@@ -2387,132 +2392,82 @@ struct OnboardingDoneView: View {
 
     private var heading: String {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? "Welcome\naboard!" : "Welcome\naboard, \(trimmed)!"
+        return trimmed.isEmpty ? "Welcome aboard!" : "Welcome aboard, \(trimmed)!"
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Spacer(minLength: 44)
+        // GeometryReader lets the sky wave match the height of any iPhone screen.
+        GeometryReader { geometry in
+            let heroHeight = min(max(geometry.size.height * 0.48, 300), 420)
+            let mascotSize = min(geometry.size.width * 0.56, 230)
 
-            Text(heading)
-                .font(MokoFont.headlineLG)
-                .multilineTextAlignment(.center)
-                .foregroundStyle(MokoColor.night)
+            VStack(spacing: 0) {
+                ZStack(alignment: .bottom) {
+                    // Uses the same smooth blue wave curve as splash and intro.
+                    WaveBottom(amplitude: 22)
+                        .fill(MokoColor.sky)
+                        .ignoresSafeArea(edges: .top)
 
-            // Full-screen Rive scene when available; a clean emblem otherwise.
-            celebration
-                .frame(maxWidth: .infinity, minHeight: 340, maxHeight: 420)
-                .overlay(alignment: .bottomTrailing) {
-                    OnboardingRocketLaunchView()
-                        .frame(width: 84, height: 128)
-                        .padding(.trailing, 54)
-                        .padding(.bottom, 16)
+                    // A soft warm circle behind Moko helps the happy character stand out.
+                    Circle()
+                        .fill(MokoColor.sunshineTint.opacity(0.45))
+                        .frame(width: mascotSize * 0.96, height: mascotSize * 0.96)
+                        .offset(y: -26)
+                        .accessibilityHidden(true)
+
+                    // Shows the clean, transparent cheering Moko with a gentle idle bob.
+                    MokoAnimatedMascotView(mood: .cheer, size: mascotSize)
+                        .padding(.bottom, 26)
+                        .scaleEffect(hasAppeared || reduceMotion ? 1 : 0.92)
+                        .opacity(hasAppeared || reduceMotion ? 1 : 0)
+                        .accessibilityLabel("Happy Moko waving")
                 }
+                .frame(height: heroHeight)
 
-            Text("You're ready")
-                .font(MokoFont.wordmark)
-                .foregroundStyle(MokoColor.night)
+                VStack(spacing: 12) {
+                    Text(heading)
+                        .font(MokoFont.headlineLG)
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(MokoColor.night)
+                        .fixedSize(horizontal: false, vertical: true)
 
-            Text("Your first small step is ready whenever you are.")
-                .font(MokoFont.bodyMD)
-                .foregroundStyle(MokoColor.night.opacity(0.8))
-                .multilineTextAlignment(.center)
-                .padding(.top, 8)
+                    Text("Your first small step is ready whenever you are.")
+                        .font(MokoFont.bodyMD)
+                        .foregroundStyle(MokoColor.nightMuted)
+                        .multilineTextAlignment(.center)
+                        .lineSpacing(4)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 28)
+                .padding(.top, 36)
+                .opacity(hasAppeared || reduceMotion ? 1 : 0)
+                .offset(y: hasAppeared || reduceMotion ? 0 : 12)
 
-            Spacer(minLength: 24)
+                Spacer(minLength: 24)
 
-            MokoPrimaryButton(title: "Get started", action: onContinue)
-            .padding(.horizontal, 20)
-            .padding(.bottom, 22)
+                MokoPrimaryButton(title: "Get started", action: onContinue)
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 24)
+            }
+            .frame(width: geometry.size.width, height: geometry.size.height)
         }
-        .background {
-            ZStack(alignment: .top) {
-                MokoColor.skyTint.ignoresSafeArea()
-                MokoWaveBand(color: MokoColor.sky, height: 150)
-                    .frame(height: 150)
-                    .frame(maxHeight: .infinity, alignment: .top)
-                    .ignoresSafeArea()
+        .background(MokoColor.skyTint.ignoresSafeArea())
+        // .task runs once when the welcome screen appears to trigger the soft entrance.
+        .task {
+            if reduceMotion {
+                hasAppeared = true
+                return
+            }
+            withAnimation(.spring(response: 0.55, dampingFraction: 0.82)) {
+                hasAppeared = true
             }
         }
         .accessibilityValue("\(completed) of \(total) reflections completed")
     }
-
-    @ViewBuilder
-    private var celebration: some View {
-        #if canImport(RiveRuntime)
-        OnboardingRideView()
-        #else
-        OnboardingCompletedEmblem()
-        #endif
-    }
-}
-
-/// Gives the first-time completion scene one small rocket launch.
-private struct OnboardingRocketLaunchView: View {
-    // Reduce Motion keeps the rocket still so the celebration remains calm.
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    // This switches the rocket from its starting spot to its short flight.
-    @State private var hasLaunched = false
-
-    var body: some View {
-        Image(systemName: "rocket.fill")
-            .font(.system(size: 34, weight: .semibold))
-            .foregroundStyle(MokoColor.sky)
-            .offset(y: hasLaunched && !reduceMotion ? -105 : 0)
-            .opacity(hasLaunched && !reduceMotion ? 0 : 1)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-            .accessibilityHidden(true)
-            // This one-time motion adds delight when onboarding finishes.
-            .task {
-                guard !reduceMotion else { return }
-                withAnimation(.easeOut(duration: 0.85)) {
-                    hasLaunched = true
-                }
-            }
-    }
-}
-
-#if canImport(RiveRuntime)
-/// Plays the bundled .riv. The scene is 393 × 852 so it fills the viewport.
-private struct OnboardingRideView: View {
-    var body: some View {
-        RiveViewModel(fileName: "OnboardingComplete", in: .main).view()
-            .aspectRatio(393 / 852, contentMode: .fit)
-            .allowsHitTesting(false)
-    }
-}
-#endif
-
-/// Quiet fallback when the Rive runtime is not linked.
-private struct OnboardingCompletedEmblem: View {
-
-    var body: some View {
-        ZStack {
-            Circle()
-                .fill(MokoColor.skyTint)
-
-            Circle()
-                .fill(MokoColor.sky)
-                .padding(12)
-
-            Circle()
-                .stroke(MokoColor.surface.opacity(0.35), lineWidth: 2)
-                .padding(16)
-
-            Circle()
-                .fill(MokoColor.surface)
-                .frame(width: 70, height: 70)
-
-            Image(systemName: "checkmark")
-                .font(.system(size: 38, weight: .bold))
-                .foregroundStyle(MokoColor.tangerine)
-        }
-        .frame(width: 168, height: 168)
-    }
 }
 
 #Preview {
-    OnboardingDoneView(name: "Sam")
+    OnboardingDoneView(name: "Mahik")
 }
 
 // ==========================================================================

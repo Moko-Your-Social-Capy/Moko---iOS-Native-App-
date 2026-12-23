@@ -27,21 +27,27 @@ import SwiftData
 @MainActor
 enum DailyMissionService {
 
-    /// The four life areas with Mission Bank templates, cycled one per day.
-    private static let categoryRotation: [QuestCategory] = [
-        .work, .friends, .dating, .family
-    ]
+    /// Life areas rotated per day for the given user profile (never work/dating where ineligible).
+    private static func categoryRotation(for persona: UserPersona) -> [QuestCategory] {
+        let allowed = persona.allowedDailyCategories
+        return allowed.isEmpty ? [.friends, .family] : allowed
+    }
 
-    /// Which bank missions practise each stat best.
+    /// Which bank missions practise each stat best across job, college, business, friends, dating and family.
     private static let templateIDsByStat: [Stat: [String]] = [
-        .courage: ["work-speak-up-meeting", "work-introduce-new-job", "dating-first-message",
+        .courage: ["college-speak-up-seminar", "college-introduce-new-class",
+                   "work-speak-up-meeting", "work-introduce-new-job",
+                   "business-follow-up-client", "dating-first-message", "dating-partner-appreciation",
                    "friends-suggest-hangout", "family-share-small"],
-        .clarity: ["work-decline-extra", "dating-suggest-place", "dating-end-it",
+        .clarity: ["college-decline-extra-task", "work-decline-extra", "business-decline-scope-creep",
+                   "dating-suggest-place", "dating-end-it",
                    "friends-turn-down-plan", "family-ask-help", "family-visit-boundary"],
-        .presence: ["work-correct-boss", "friends-admit-dont-know", "family-correct-narrative",
-                    "dating-exclusivity"],
-        .warmth: ["dating-name-what-you-felt", "friends-bring-up-distance", "family-unspoken-thing",
-                  "friends-say-hurt", "work-feedback-after-mistake"],
+        .presence: ["college-clarify-project-role", "work-correct-boss", "business-clarify-delivery",
+                    "friends-admit-dont-know", "family-correct-narrative",
+                    "dating-exclusivity", "dating-partner-appreciation"],
+        .warmth: ["college-feedback-professor", "dating-name-what-you-felt", "dating-partner-appreciation",
+                  "friends-bring-up-distance", "family-unspoken-thing",
+                  "friends-say-hurt", "work-feedback-after-mistake", "business-follow-up-client"],
     ]
 
     // MARK: - Date helpers
@@ -67,13 +73,26 @@ enum DailyMissionService {
 
     // MARK: - Template choice
 
-    /// The template for a day when there is nothing more specific to practise.
-    private static func templateForDay(_ dayOfYear: Int) -> MissionTemplate {
-        let all = MissionBank.all
-        let category = categoryRotation[dayOfYear % categoryRotation.count]
-        let pool = all.filter { $0.category == category }
-        guard !pool.isEmpty else { return all[dayOfYear % all.count] }
-        return pool[dayOfYear % pool.count]
+    /// Returns templates that fit `persona` and contain none of its forbidden role/relationship terms.
+    private static func safeTemplates(for persona: UserPersona, category: QuestCategory?) -> [MissionTemplate] {
+        let base = MissionBank.eligibleTemplates(for: persona, category: category)
+        let clean = base.filter {
+            persona.violatedTerm(in: "\($0.title) \($0.scene) \($0.who) \($0.goal)") == nil
+        }
+        return clean.isEmpty ? base : clean
+    }
+
+    /// The template for a day when there is nothing more specific to practise,
+    /// strictly filtered to the user's life stage, relationship status and age.
+    private static func templateForDay(_ dayOfYear: Int, persona: UserPersona = .current) -> MissionTemplate {
+        let rotation = categoryRotation(for: persona)
+        let category = rotation[dayOfYear % rotation.count]
+        let pool = safeTemplates(for: persona, category: category)
+        if !pool.isEmpty {
+            return pool[dayOfYear % pool.count]
+        }
+        let fallbackPool = safeTemplates(for: persona, category: nil)
+        return fallbackPool[dayOfYear % max(1, fallbackPool.count)]
     }
 
     /// The weakest stat and its average over the most recent `modelDebrief` observations,
@@ -118,12 +137,28 @@ enum DailyMissionService {
         return nearest[dayOfYear % nearest.count]
     }
 
-    /// A bank mission that practises `stat` at a difficulty that fits `score`, rotating day by day.
-    static func templateForStat(_ stat: Stat, score: Int, dayOfYear: Int) -> MissionTemplate {
-        let ids = templateIDsByStat[stat] ?? []
-        let matching = MissionBank.all.filter { ids.contains($0.id) }
+    /// A bank mission that practises `stat` at a difficulty that fits `score`,
+    /// filtered strictly to `persona` (life stage, relationship status and age).
+    static func templateForStat(_ stat: Stat, score: Int, dayOfYear: Int, persona: UserPersona = .current) -> MissionTemplate {
+        let ids = Set(templateIDsByStat[stat] ?? [])
+        let matching = safeTemplates(for: persona, category: nil)
+            .filter { ids.contains($0.id) }
         return pick(from: matching, near: difficulty(forScore: score), dayOfYear: dayOfYear)
-            ?? templateForDay(dayOfYear)
+            ?? templateForDay(dayOfYear, persona: persona)
+    }
+
+    /// True when an auto-generated daily mission contradicts the user's current profile or age.
+    /// Never flags user-written custom quests or completed/debriefed quests.
+    private static func isStalePersonaMismatch(_ quest: Quest, persona: UserPersona) -> Bool {
+        guard isDailyMission(quest), !quest.isCompleted, !quest.debriefRecorded else { return false }
+        if !persona.allowedDailyCategories.contains(quest.category) { return true }
+        if let brief = QuestBriefStore.load(for: quest.id),
+           let template = MissionBank.template(id: brief.templateID),
+           !template.lifeStages.isEmpty,
+           !template.fits(persona) {
+            return true
+        }
+        return persona.violatedTerm(in: "\(quest.title) \(quest.notes)") != nil
     }
 
     /// The soonest unfinished custom quest set for a later day (not today).
@@ -154,7 +189,12 @@ enum DailyMissionService {
     /// closest by words. Used by the instant fallback; the real run can ask AFM (`preparationAnchor`).
     static func savedOrClosestTemplate(for quest: Quest) -> MissionTemplate {
         QuestBriefStore.load(for: quest.id).flatMap { MissionBank.template(id: $0.templateID) }
-            ?? MissionBank.closestTemplate(title: quest.title, text: quest.notes, category: quest.category)
+            ?? MissionBank.closestTemplate(
+                title: quest.title,
+                text: quest.notes,
+                category: quest.category,
+                persona: .current
+            )
     }
 
     /// The bank situation behind a custom quest plus a one-line description of it.
@@ -212,15 +252,31 @@ enum DailyMissionService {
     private static func makeDailyMission(in modelContext: ModelContext, existingQuests: [Quest]) async -> Quest? {
         let calendar = Calendar.current
         let today = dayOfYear(calendar: calendar)
+        let persona = UserPersona.current
+
+        // Remove unfinished auto-generated daily missions that contradict the user's current
+        // persona or age (for example, old manager/office missions saved for a college student).
+        // Never touch user-written custom quests or completed/debriefed quests.
+        let staleQuests = existingQuests.filter {
+            calendar.isDateInToday($0.date) && isStalePersonaMismatch($0, persona: persona)
+        }
+        let staleIDs = Set(staleQuests.map(\.id))
+        if !staleQuests.isEmpty {
+            for stale in staleQuests {
+                modelContext.delete(stale)
+            }
+            modelContext.saveOrLog("stale mismatched daily missions")
+        }
+        let activeQuests = staleIDs.isEmpty ? existingQuests : existingQuests.filter { !staleIDs.contains($0.id) }
 
         // 1. A quest that is in progress or waiting for its debrief wins.
-        if let existing = Quest.overviewMission(from: existingQuests) {
+        if let existing = Quest.overviewMission(from: activeQuests) {
             return existing
         }
 
         // 2. A custom quest the user set for today.
-        if let todaysCustom = existingQuests.first(where: { calendar.isDateInToday($0.date) && !$0.isFromLibrary }) {
-            startSeeding(in: modelContext, existingQuests: existingQuests,
+        if let todaysCustom = activeQuests.first(where: { calendar.isDateInToday($0.date) && !$0.isFromLibrary }) {
+            startSeeding(in: modelContext, existingQuests: activeQuests,
                          featuredCategory: todaysCustom.category, dayOfYear: today)
             return todaysCustom
         }
@@ -236,7 +292,7 @@ enum DailyMissionService {
         var focus = MissionFocus(skill: weakest?.stat, skillScore: weakest?.score)
         let scoreDifficulty = weakest.map { self.difficulty(forScore: $0.score) }
 
-        if let upcoming = upcomingCustomQuest(from: existingQuests, calendar: calendar) {
+        if let upcoming = upcomingCustomQuest(from: activeQuests, calendar: calendar) {
             let daysRemaining = daysUntil(upcoming, calendar: calendar)
             totalDays = max(daysRemaining + 1, 3)
             dayNumber = max(1, totalDays - daysRemaining)
@@ -247,22 +303,23 @@ enum DailyMissionService {
             category = upcoming.category
             difficulty = preparationDifficulty(quest: Difficulty(intensity: upcoming.intensity),
                                                daysRemaining: daysRemaining)
-        } else if let recent = recentCustomQuest(from: existingQuests, calendar: calendar) {
+        } else if let recent = recentCustomQuest(from: activeQuests, calendar: calendar) {
             let anchor = await questAnchor(for: recent)
             template = anchor.template
             focus.realSituation = anchor.about
             category = recent.category
             difficulty = scoreDifficulty ?? Difficulty(intensity: recent.intensity)
         } else {
-            template = weakest.map { templateForStat($0.stat, score: $0.score, dayOfYear: today) } ?? templateForDay(today)
+            template = weakest.map { templateForStat($0.stat, score: $0.score, dayOfYear: today, persona: persona) }
+                ?? templateForDay(today, persona: persona)
             difficulty = scoreDifficulty ?? template.difficulty
         }
 
         // AFM writes the mission around `focus`; the bank text is shown only if every try fails.
         let card = await QuestCardService.freshDailyCard(
             from: template,
-            recentTitles: existingQuests.prefix(10).map(\.title),
-            seed: "moko-daily-\(today)-\(weakest?.stat.rawValue ?? "standard")",
+            recentTitles: activeQuests.prefix(10).map(\.title),
+            seed: "moko-daily-\(today)-\(persona.lifeStage?.rawValue ?? "any")-\(weakest?.stat.rawValue ?? "standard")",
             dayNumber: dayNumber,
             totalDays: totalDays,
             category: category,
@@ -274,7 +331,7 @@ enum DailyMissionService {
         modelContext.insert(dailyQuest)
         modelContext.saveOrLog("daily mission")
 
-        startSeeding(in: modelContext, existingQuests: existingQuests + [dailyQuest],
+        startSeeding(in: modelContext, existingQuests: activeQuests + [dailyQuest],
                      featuredCategory: card.category, dayOfYear: today)
         return dailyQuest
     }
@@ -296,8 +353,8 @@ enum DailyMissionService {
         }
     }
 
-    /// Creates one quest for each life area that has none today, so the Quests tab
-    /// shows variety and not just today's featured mission.
+    /// Creates one quest for each allowed life area that has none today, so the Quests tab
+    /// shows variety that matches the user's life stage, relationship status and age.
     private static func seedRemainingCategories(
         in modelContext: ModelContext,
         existingQuests: [Quest],
@@ -305,6 +362,7 @@ enum DailyMissionService {
         dayOfYear: Int
     ) async {
         let calendar = Calendar.current
+        let persona = UserPersona.current
         let todayCategories = Set(
             existingQuests
                 .filter { calendar.isDateInToday($0.date) && !$0.isFromLibrary }
@@ -313,19 +371,18 @@ enum DailyMissionService {
         let recentTitles = existingQuests.prefix(15).map(\.title)
         let weakest = weakestStat(in: modelContext)
         let difficulty = weakest.map { self.difficulty(forScore: $0.score) } ?? .easy
-        let remaining = categoryRotation.filter { !todayCategories.contains($0) }
+        let remaining = categoryRotation(for: persona).filter { !todayCategories.contains($0) }
         guard !remaining.isEmpty else { return }
 
         for (offset, category) in remaining.enumerated() {
-            let pool = MissionBank.all.filter { $0.category == category }
-            // A different offset per category, so each one gets a different bank mission.
-            // The difficulty follows the user's weakest score, like the daily mission.
+            let pool = safeTemplates(for: persona, category: category)
+            // A different offset per category, so each one gets a different fitting bank mission.
             guard let template = pick(from: pool, near: difficulty, dayOfYear: dayOfYear + offset + 1) else { continue }
 
             let card = await QuestCardService.freshDailyCard(
                 from: template,
                 recentTitles: recentTitles,
-                seed: "moko-variety-\(dayOfYear)-\(category.rawValue)",
+                seed: "moko-variety-\(dayOfYear)-\(persona.lifeStage?.rawValue ?? "any")-\(category.rawValue)",
                 dayNumber: dayOfYear + offset + 1,
                 difficulty: difficulty,
                 focus: MissionFocus(skill: weakest?.stat, skillScore: weakest?.score)
@@ -358,14 +415,15 @@ enum DailyMissionService {
     /// the real one is being made. NOT saved: it is a new, unsaved `Quest` on every call.
     static func todayFallbackQuest(existingQuests: [Quest] = [], lowestStat: (stat: Stat, score: Int)? = nil) -> Quest {
         let today = dayOfYear()
+        let persona = UserPersona.current
 
         let template: MissionTemplate
         if let upcoming = upcomingCustomQuest(from: existingQuests) {
             template = savedOrClosestTemplate(for: upcoming)
         } else if let lowestStat {
-            template = templateForStat(lowestStat.stat, score: lowestStat.score, dayOfYear: today)
+            template = templateForStat(lowestStat.stat, score: lowestStat.score, dayOfYear: today, persona: persona)
         } else {
-            template = templateForDay(today)
+            template = templateForDay(today, persona: persona)
         }
 
         return Quest(

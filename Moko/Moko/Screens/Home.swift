@@ -352,42 +352,14 @@ struct Overview: View {
                 Spacer(minLength: 0)
             }
 
-            // The same category image used on the quest card, with a Details pill.
-            NavigationLink {
-                QuestDetailScreen(quest: quest)
-            } label: {
-                ZStack(alignment: .bottomTrailing) {
-                    Image(quest.category.bannerImageName)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 196)
-                        .clipped()
-
-                    // Yellow Details pill with a dark arrow circle.
-                    HStack(spacing: 6) {
-                        Text("Details")
-                            .mokoText(MokoFont.Typeface.caption)
-                            .fontWeight(.bold)
-                            .foregroundStyle(MokoColor.night)
-                        Image(systemName: "arrow.right")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 26, height: 26)
-                            .background(Circle().fill(MokoColor.night))
-                    }
-                    .padding(.leading, 14)
-                    .padding(.trailing, 5)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(MokoColor.sunshine))
-                    .padding(12)
-                }
+            // The same category image used on the quest card.
+            Image(quest.category.bannerImageName)
+                .resizable()
+                .scaledToFill()
+                .frame(maxWidth: .infinity)
                 .frame(height: 196)
+                .clipped()
                 .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            }
-            .buttonStyle(MokoPressStyle())
-            .accessibilityLabel("Details for \(quest.title)")
 
             // A button that opens the five "How to do it" tip cards as a lined-up row.
             QuestTipsButton(isExpanded: showsMissionTips) {
@@ -462,14 +434,6 @@ struct Overview: View {
         .mokoFlatCard()
     }
 
-    /// A description built from the quest's notes or category and intensity.
-    private func missionDescription(for quest: Quest) -> String {
-        let trimmed = quest.notes.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmed.isEmpty {
-            return trimmed
-        }
-        return "A \(quest.intensity.rawValue.lowercased()) \(quest.category.rawValue.lowercased()) quest. Take your time and go at your pace."
-    }
 }
 
 #Preview {
