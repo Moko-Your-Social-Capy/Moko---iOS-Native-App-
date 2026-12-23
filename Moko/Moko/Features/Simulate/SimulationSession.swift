@@ -57,6 +57,8 @@ final class PracticeCallSession {
     private(set) var turnCount = 0
     // True while the scorer is reading the answers at the end.
     private(set) var isScoring = false
+    // True once the wrap-up has started, so it cannot run twice.
+    private(set) var isWrappingUp = false
     // The short report from the scorer, ready when the scene ends.
     private(set) var report: SimulationReport?
     // A short note shown when a recording has no words.
@@ -176,6 +178,13 @@ final class PracticeCallSession {
 
     /// Ends the scene when the user taps the check mark.
     func skipToWrapUp() {
+        guard !isWrappingUp, phase != .finished else { return }
+        // Cancel any in-progress recording so Finish works mid-speech.
+        if isRecording {
+            transcriber.cancel()
+            isRecording = false
+            level = 0
+        }
         CoachSpeech.shared.stop()
         Task { await showWrapUp() }
     }
@@ -368,13 +377,14 @@ final class PracticeCallSession {
 
     /// Speaks a short closing line, then scores the answers and shows the debrief.
     private func showWrapUp(goalReached: Bool = false) async {
-        guard isActive else { return }
-        phase = .wrapUp
-        currentLine = goalReached
+        guard isActive, !isWrappingUp else { return }
+        isWrappingUp = true
+        let closing = goalReached
             ? "That's exactly it — goal reached! Take one small piece of this into real life whenever you're ready."
             : "Let's pause here for now. Take one small piece of this into real life whenever you're ready."
-        await speak(currentLine)
-        guard isActive else { return }
+        // speak() sets the text and starts the voice together, so they stay in sync.
+        await speak(closing)
+        guard isActive else { isWrappingUp = false; return }
         // Back to wrap-up after the voice ends, so the mouth stops with the sound.
         phase = .wrapUp
 
@@ -382,6 +392,7 @@ final class PracticeCallSession {
         isScoring = true
         report = await SimulationScoreDebrief.score(turns: loggedTurns)
         isScoring = false
+        isWrappingUp = false
         guard isActive else { return }
         phase = .finished
     }
@@ -390,6 +401,8 @@ final class PracticeCallSession {
 
     /// Speaks a line with the coach voice while the text shows as a subtitle.
     private func speak(_ text: String) async {
+        // Set the text and the speaking phase together so the words and voice start as one.
+        currentLine = text
         guard !isVoiceMuted else {
             phase = .ready
             return

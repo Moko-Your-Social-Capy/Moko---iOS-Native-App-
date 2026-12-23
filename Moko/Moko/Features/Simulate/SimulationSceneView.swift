@@ -32,6 +32,8 @@ struct SimulationSceneView: View {
     @State private var harderSituation: SimulationSituation?
     // Stops one practice from counting twice.
     @State private var didRecordPractice = false
+    // True once the scene has finished, to show the celebration Lottie.
+    @State private var showCompletion = false
     // True once the scene has opened, so the art and close-up fade in.
     @State private var sceneOpen = false
     @FocusState private var isTypingFocused: Bool
@@ -53,7 +55,7 @@ struct SimulationSceneView: View {
                 }
                 Spacer(minLength: 16)
 
-                if session.phase == .finished {
+                if session.phase == .finished || session.isScoring {
                     SimulationDebriefCard(
                         situation: situation,
                         timeline: session.timeline,
@@ -83,6 +85,25 @@ struct SimulationSceneView: View {
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 12)
+        }
+        .overlay {
+            if showCompletion {
+                VStack(spacing: 12) {
+                    MokoLottieView(animation: .confetti2)
+                        .frame(width: 240, height: 240)
+                        .accessibilityHidden(true)
+                    Text("Nice work!")
+                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                        .foregroundStyle(MokoColor.night)
+                    Text("Thanks for practising. Taking you back to Simulate.")
+                        .font(.system(size: 15, weight: .medium, design: .rounded))
+                        .foregroundStyle(MokoColor.nightMuted)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(MokoColor.surface.opacity(0.6))
+                .transition(.opacity)
+            }
         }
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
@@ -114,7 +135,14 @@ struct SimulationSceneView: View {
             if phase == .finished {
                 nervesAfter = max(1, nervesBefore - 1)
                 recordPractice()
+                showCompletion = true
                 Task { await syncLiveActivity() }
+                // Congratulate, then exit to the Simulate screen automatically.
+                Task {
+                    try? await Task.sleep(for: .seconds(2.5))
+                    guard !Task.isCancelled else { return }
+                    dismiss()
+                }
             }
         }
         // Each new step updates the step and ring in the Dynamic Island.
@@ -219,28 +247,6 @@ struct SimulationSceneView: View {
     private var topFloatingBar: some View {
         VStack(spacing: 8) {
             HStack(spacing: 10) {
-                Button {
-                    session.stop()
-                    dismiss()
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 13, weight: .bold))
-                        Text("Scenes")
-                            .font(.system(size: 14, weight: .semibold))
-                            .lineLimit(1)
-                    }
-                    .foregroundStyle(MokoColor.night)
-                    .padding(.horizontal, 14)
-                    .frame(height: 40)
-                    .background(MokoColor.surface.opacity(0.95), in: Capsule())
-                    .contentShape(Capsule())
-                    .shadow(color: MokoColor.night.opacity(0.08), radius: 6, y: 2)
-                }
-                .fixedSize(horizontal: true, vertical: false)
-                .buttonStyle(MokoPressStyle())
-                .accessibilityLabel("Back to scenes")
-
                 Spacer(minLength: 4)
 
                 HStack(spacing: 6) {

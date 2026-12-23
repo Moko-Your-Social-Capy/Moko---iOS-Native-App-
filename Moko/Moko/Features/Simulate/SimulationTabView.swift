@@ -204,14 +204,18 @@ struct SimulationTabView: View {
                         Text(situation.speakerRole)
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(SimArtPalette.sageDark)
-                        Spacer()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                        Spacer(minLength: 4)
                         Label(situation.durationLabel, systemImage: "clock")
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(MokoColor.nightMuted)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                     }
                 }
-                .padding(10)
-                .frame(minHeight: 92, alignment: .topLeading)
+                .padding(12)
+                .frame(minHeight: 96, alignment: .topLeading)
             }
             .background(MokoColor.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             .shadow(color: MokoColor.night.opacity(0.05), radius: 8, y: 3)
