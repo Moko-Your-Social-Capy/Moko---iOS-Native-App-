@@ -104,14 +104,18 @@ struct SimulationTabView: View {
                     searchText = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(MokoColor.nightMuted.opacity(0.7))
+                        .frame(width: 32, height: 32)
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
             }
         }
-        .padding(.horizontal, 14)
-        .frame(height: 46)
+        .padding(.leading, 14)
+        .padding(.trailing, searchText.isEmpty ? 14 : 6)
+        .frame(height: 48)
         .background(MokoColor.surface, in: Capsule())
         .overlay(Capsule().stroke(SimArtPalette.sageSoft.opacity(0.45), lineWidth: 1))
     }
@@ -129,7 +133,10 @@ struct SimulationTabView: View {
                     }
                 }
             }
+            .padding(.horizontal, MokoLayout.Space.page)
+            .padding(.vertical, 2)
         }
+        .padding(.horizontal, -MokoLayout.Space.page)
     }
 
     private func filterPill(title: String, symbol: String?, isSelected: Bool, action: @escaping () -> Void) -> some View {
@@ -138,21 +145,24 @@ struct SimulationTabView: View {
                 action()
             }
         } label: {
-            HStack(spacing: 5) {
+            HStack(spacing: 6) {
                 if let symbol {
                     Image(systemName: symbol)
                         .font(.system(size: 11, weight: .semibold))
                 }
                 Text(title)
                     .mokoText(MokoFont.Typeface.caption)
+                    .lineLimit(1)
             }
             .foregroundStyle(isSelected ? .white : MokoColor.night)
-            .padding(.horizontal, 13)
-            .frame(height: 36)
+            .padding(.horizontal, 14)
+            .frame(height: 38)
             .background(isSelected ? SimArtPalette.sageDark : MokoColor.surface, in: Capsule())
             .overlay(Capsule().stroke(SimArtPalette.sageSoft.opacity(isSelected ? 0 : 0.4), lineWidth: 1))
+            .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .fixedSize(horizontal: true, vertical: false)
+        .buttonStyle(MokoPressStyle())
     }
 
     // MARK: - Situation Card

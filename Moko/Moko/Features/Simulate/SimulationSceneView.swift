@@ -174,7 +174,7 @@ struct SimulationSceneView: View {
             .ignoresSafeArea(edges: .top)
 
             // Close-up of the speaker: blinks and talks with the voice.
-            // It stays on screen through wrap-up and closes when the debrief shows.
+            // Positioned below the two-row header and goal card so buttons never overlap it.
             if sceneOpen && session.phase != .finished {
                 SimCapyCloseUp(
                     mood: activeMood,
@@ -185,7 +185,7 @@ struct SimulationSceneView: View {
                 .animation(.spring(response: 0.4, dampingFraction: 0.8), value: session.isTalking)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 .padding(.trailing, 18)
-                .padding(.top, 64)
+                .padding(.top, 168)
                 .transition(.scale(scale: 0.5).combined(with: .opacity))
             }
 
@@ -215,98 +215,120 @@ struct SimulationSceneView: View {
 
     // MARK: - Top Bar
 
+    /// Two clean rows keep every control roomy, single-line and easy to tap on all iPhone widths.
     private var topFloatingBar: some View {
-        HStack(spacing: 8) {
-            Button {
-                session.stop()
-                dismiss()
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 12, weight: .bold))
-                    Text("Scenes")
-                        .font(.system(size: 13, weight: .semibold))
-                }
-                .foregroundStyle(MokoColor.night)
-                .padding(.horizontal, 12)
-                .frame(height: 36)
-                .background(MokoColor.surface.opacity(0.94), in: Capsule())
-                .shadow(color: MokoColor.night.opacity(0.08), radius: 6, y: 2)
-            }
-            .buttonStyle(MokoPressStyle())
-            .accessibilityLabel("Back to scenes")
-
-            Spacer(minLength: 4)
-
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(SimArtPalette.sageMid)
-                    .frame(width: 7, height: 7)
-                Text(situation.locationTitle)
-                    .font(.system(size: 13, weight: .semibold))
+        VStack(spacing: 8) {
+            HStack(spacing: 10) {
+                Button {
+                    session.stop()
+                    dismiss()
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 13, weight: .bold))
+                        Text("Scenes")
+                            .font(.system(size: 14, weight: .semibold))
+                            .lineLimit(1)
+                    }
                     .foregroundStyle(MokoColor.night)
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 12)
-            .frame(height: 36)
-            .background(MokoColor.surface.opacity(0.94), in: Capsule())
-            .shadow(color: MokoColor.night.opacity(0.08), radius: 6, y: 2)
-
-            Spacer(minLength: 4)
-
-            Button {
-                showBriefing = true
-            } label: {
-                Image(systemName: "questionmark")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(MokoColor.night)
-                    .frame(width: 36, height: 36)
-                    .background(MokoColor.surface.opacity(0.94), in: Circle())
+                    .padding(.horizontal, 14)
+                    .frame(height: 40)
+                    .background(MokoColor.surface.opacity(0.95), in: Capsule())
+                    .contentShape(Capsule())
                     .shadow(color: MokoColor.night.opacity(0.08), radius: 6, y: 2)
-            }
-            .buttonStyle(MokoPressStyle())
-            .accessibilityLabel("Scene info and sound settings")
-
-            // The user can end the scene early with this button.
-            Button {
-                session.skipToWrapUp()
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 12, weight: .bold))
-                    Text("Finish")
-                        .font(.system(size: 12, weight: .semibold))
                 }
-                .foregroundStyle(MokoColor.night)
-                .padding(.horizontal, 12)
-                .frame(height: 36)
-                .background(MokoColor.surface.opacity(0.94), in: Capsule())
-                .shadow(color: MokoColor.night.opacity(0.08), radius: 6, y: 2)
-            }
-            .buttonStyle(MokoPressStyle())
-            .accessibilityLabel("Finish practice")
+                .fixedSize(horizontal: true, vertical: false)
+                .buttonStyle(MokoPressStyle())
+                .accessibilityLabel("Back to scenes")
 
-            // Ends the whole practice session without scoring and goes back to scenes.
-            Button {
-                session.stop()
-                dismiss()
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 12, weight: .bold))
-                    Text("End session")
-                        .font(.system(size: 12, weight: .semibold))
+                Spacer(minLength: 4)
+
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(SimArtPalette.sageMid)
+                        .frame(width: 7, height: 7)
+                    Text(situation.locationTitle)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(MokoColor.night)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                 }
-                .foregroundStyle(MokoColor.night)
-                .padding(.horizontal, 12)
-                .frame(height: 36)
-                .background(MokoColor.surface.opacity(0.94), in: Capsule())
+                .padding(.horizontal, 13)
+                .frame(height: 40)
+                .background(MokoColor.surface.opacity(0.95), in: Capsule())
                 .shadow(color: MokoColor.night.opacity(0.08), radius: 6, y: 2)
+
+                Spacer(minLength: 4)
+
+                Button {
+                    showBriefing = true
+                } label: {
+                    Image(systemName: "questionmark")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(MokoColor.night)
+                        .frame(width: 40, height: 40)
+                        .background(MokoColor.surface.opacity(0.95), in: Circle())
+                        .contentShape(Circle())
+                        .shadow(color: MokoColor.night.opacity(0.08), radius: 6, y: 2)
+                }
+                .fixedSize()
+                .buttonStyle(MokoPressStyle())
+                .accessibilityLabel("Scene info and sound settings")
             }
-            .buttonStyle(MokoPressStyle())
-            .accessibilityLabel("End session")
+
+            if session.phase != .finished {
+                HStack(spacing: 10) {
+                    // Ends the whole practice session without scoring and returns to scenes.
+                    Button {
+                        session.stop()
+                        dismiss()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 12, weight: .bold))
+                            Text("End session")
+                                .font(.system(size: 13, weight: .semibold))
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(MokoColor.nightMuted)
+                        .padding(.horizontal, 14)
+                        .frame(height: 38)
+                        .background(MokoColor.surface.opacity(0.95), in: Capsule())
+                        .overlay(Capsule().stroke(MokoColor.night.opacity(0.08), lineWidth: 1))
+                        .contentShape(Capsule())
+                        .shadow(color: MokoColor.night.opacity(0.06), radius: 4, y: 2)
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
+                    .buttonStyle(MokoPressStyle())
+                    .accessibilityLabel("End session")
+
+                    Spacer(minLength: 8)
+
+                    // Finishes the scene early and scores the user's practice.
+                    Button {
+                        session.skipToWrapUp()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 12, weight: .bold))
+                            Text("Finish")
+                                .font(.system(size: 13, weight: .bold))
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 16)
+                        .frame(height: 38)
+                        .background(SimArtPalette.sageDark, in: Capsule())
+                        .contentShape(Capsule())
+                        .shadow(color: MokoColor.night.opacity(0.1), radius: 5, y: 2)
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
+                    .buttonStyle(MokoPressStyle())
+                    .accessibilityLabel("Finish practice")
+                }
+            }
         }
-        .padding(.top, 6)
+        .padding(.top, 8)
     }
 
     // MARK: - Dialogue Card
@@ -385,9 +407,9 @@ struct SimulationSceneView: View {
 
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
-        .background(MokoColor.surface.opacity(0.94), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .background(MokoColor.surface.opacity(0.95), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .shadow(color: MokoColor.night.opacity(0.08), radius: 6, y: 2)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Goal: \(situation.goal). \(session.goalStepText).")
@@ -408,49 +430,58 @@ struct SimulationSceneView: View {
                 Image(systemName: "arrow.up")
                     .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(.white)
-                    .frame(width: 34, height: 34)
+                    .frame(width: 36, height: 36)
                     .background(SimArtPalette.sageDark, in: Circle())
+                    .contentShape(Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(MokoPressStyle())
+            .accessibilityLabel("Send typed reply")
         }
-        .padding(.horizontal, 14)
-        .frame(height: 46)
+        .padding(.leading, 16)
+        .padding(.trailing, 7)
+        .frame(height: 50)
         .background(MokoColor.surface, in: Capsule())
         .overlay(Capsule().stroke(MokoColor.night.opacity(0.08), lineWidth: 1))
     }
 
     private var bottomDock: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             Button {
                 showTypeField.toggle()
                 isTypingFocused = showTypeField
             } label: {
                 Label("Type", systemImage: "keyboard")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 14, weight: .semibold))
+                    .lineLimit(1)
                     .foregroundStyle(MokoColor.night)
-                    .padding(.horizontal, 14)
-                    .frame(height: 46)
+                    .padding(.horizontal, 18)
+                    .frame(height: 50)
                     .background(MokoColor.surface, in: Capsule())
                     .overlay(Capsule().stroke(MokoColor.night.opacity(0.08), lineWidth: 1))
+                    .contentShape(Capsule())
             }
+            .fixedSize(horizontal: true, vertical: false)
             .buttonStyle(MokoPressStyle())
 
             Button {
                 Task { await session.toggleListening() }
             } label: {
-                HStack(spacing: 7) {
+                HStack(spacing: 8) {
                     Image(systemName: session.isRecording ? "stop.fill" : "mic.fill")
                         .font(.system(size: 15, weight: .semibold))
                     Text(session.isRecording ? "Stop" : "Speak")
                         .font(.system(size: 15, weight: .bold))
+                        .lineLimit(1)
                 }
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
-                .frame(height: 46)
+                .frame(height: 50)
                 .background(session.isRecording ? MokoColor.tangerineEdge : SimArtPalette.sageDark, in: Capsule())
+                .contentShape(Capsule())
             }
             .buttonStyle(MokoPressStyle())
         }
+        .padding(.top, 2)
     }
 
     private func sendTyped() {

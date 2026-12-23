@@ -716,8 +716,16 @@ struct OverviewData {
                 warmth: scores[.warmth] ?? 0
             )
         } else {
+            // Match InsightsView: show today's average when available, otherwise fall back
+            // to the all-time average so the Overview radar matches the Insights screen.
             let todaysInsights = records.filter { calendar.isDate($0.date, inSameDayAs: now) }
-            insights = InsightsScores(records: todaysInsights)
+            if !todaysInsights.isEmpty {
+                insights = InsightsScores(records: todaysInsights)
+            } else if !records.isEmpty {
+                insights = InsightsScores(records: records)
+            } else {
+                insights = .zero
+            }
         }
 
         let todaysCalmDowns = calmDowns.filter { calendar.isDate($0.date, inSameDayAs: now) }

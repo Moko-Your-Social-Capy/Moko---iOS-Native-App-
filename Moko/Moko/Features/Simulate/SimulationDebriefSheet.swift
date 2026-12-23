@@ -105,7 +105,7 @@ struct SimulationDebriefCard: View {
                     }
                 }
 
-                HStack {
+                HStack(alignment: .center, spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("How nervous now?")
                             .mokoText(MokoFont.Typeface.caption)
@@ -116,8 +116,9 @@ struct SimulationDebriefCard: View {
                         Text("Your own rating. Not part of the skill score.")
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(MokoColor.nightMuted)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    Spacer()
+                    Spacer(minLength: 4)
                     HStack(spacing: 6) {
                         ForEach(1...5, id: \.self) { level in
                             Button {
@@ -125,45 +126,95 @@ struct SimulationDebriefCard: View {
                             } label: {
                                 Circle()
                                     .fill(level <= nervesAfter ? MokoColor.tangerine : MokoColor.night.opacity(0.1))
-                                    .frame(width: 28, height: 28)
+                                    .frame(width: 30, height: 30)
                                     .overlay {
                                         Text("\(level)")
-                                            .font(.system(size: 11, weight: .bold))
+                                            .font(.system(size: 12, weight: .bold))
                                             .foregroundStyle(MokoColor.night)
                                     }
+                                    .contentShape(Circle())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(MokoPressStyle())
+                            .accessibilityLabel("Nervous level \(level) of 5")
+                        }
+                    }
+                    .layoutPriority(1)
+                }
+
+                // Stack neatly so labels never wrap or clip and each entire capsule is tappable.
+                VStack(spacing: 10) {
+                    if let onTryHarder {
+                        HStack(spacing: 10) {
+                            Button(action: onRetry) {
+                                Text("Again")
+                                    .font(MokoFont.bodyBold)
+                                    .lineLimit(1)
+                                    .foregroundStyle(MokoColor.night)
+                                    .padding(.horizontal, 12)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 48)
+                                    .background(MokoColor.skyTint, in: Capsule())
+                                    .contentShape(Capsule())
+                            }
+                            .buttonStyle(MokoPressStyle())
+
+                            Button(action: onTryHarder) {
+                                Text("Try harder")
+                                    .font(MokoFont.bodyBold)
+                                    .lineLimit(1)
+                                    .foregroundStyle(MokoColor.night)
+                                    .padding(.horizontal, 12)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 48)
+                                    .background(MokoColor.tangerine.opacity(0.28), in: Capsule())
+                                    .contentShape(Capsule())
+                            }
+                            .buttonStyle(MokoPressStyle())
+                        }
+
+                        Button(action: onDone) {
+                            Text("Done")
+                                .font(MokoFont.bodyBold)
+                                .lineLimit(1)
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 16)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 50)
+                                .background(SimArtPalette.sageDark, in: Capsule())
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(MokoPressStyle())
+                    } else {
+                        HStack(spacing: 10) {
+                            Button(action: onRetry) {
+                                Text("Again")
+                                    .font(MokoFont.bodyBold)
+                                    .lineLimit(1)
+                                    .foregroundStyle(MokoColor.night)
+                                    .padding(.horizontal, 12)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 50)
+                                    .background(MokoColor.skyTint, in: Capsule())
+                                    .contentShape(Capsule())
+                            }
+                            .buttonStyle(MokoPressStyle())
+
+                            Button(action: onDone) {
+                                Text("Done")
+                                    .font(MokoFont.bodyBold)
+                                    .lineLimit(1)
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 16)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 50)
+                                    .background(SimArtPalette.sageDark, in: Capsule())
+                                    .contentShape(Capsule())
+                            }
+                            .buttonStyle(MokoPressStyle())
                         }
                     }
                 }
-
-                HStack(spacing: 10) {
-                    Button("Again", action: onRetry)
-                        .font(MokoFont.bodyBold)
-                        .foregroundStyle(MokoColor.night)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 48)
-                        .background(MokoColor.skyTint, in: Capsule())
-                        .buttonStyle(.plain)
-
-                    if let onTryHarder {
-                        Button("Try harder", action: onTryHarder)
-                            .font(MokoFont.bodyBold)
-                            .foregroundStyle(MokoColor.night)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 48)
-                            .background(MokoColor.tangerine.opacity(0.28), in: Capsule())
-                            .buttonStyle(.plain)
-                    }
-
-                    Button("Done", action: onDone)
-                        .font(MokoFont.bodyBold)
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 48)
-                        .background(SimArtPalette.sageDark, in: Capsule())
-                        .buttonStyle(.plain)
-                }
+                .padding(.top, 4)
             }
             .padding(18)
         }
@@ -210,12 +261,15 @@ struct SimulationBriefingSheet: View {
                 Button(action: onToggleMute) {
                     Label(isMuted ? "Voice off" : "Voice on", systemImage: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                         .mokoText(MokoFont.Typeface.caption)
+                        .lineLimit(1)
                         .foregroundStyle(SimArtPalette.sageDark)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
+                        .padding(.horizontal, 14)
+                        .frame(height: 36)
                         .background(SimArtPalette.wallSage, in: Capsule())
+                        .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .fixedSize(horizontal: true, vertical: false)
+                .buttonStyle(MokoPressStyle())
             }
 
             infoRow("Situation", value: situation.questTitle)
@@ -228,7 +282,7 @@ struct SimulationBriefingSheet: View {
                     .mokoText(MokoFont.Typeface.caption)
                     .foregroundStyle(MokoColor.nightMuted)
 
-                HStack(spacing: 8) {
+                HStack(spacing: 10) {
                     ForEach(1...5, id: \.self) { level in
                         Button {
                             nervesBefore = level
@@ -236,10 +290,12 @@ struct SimulationBriefingSheet: View {
                             Text("\(level)")
                                 .font(MokoFont.bodyBold)
                                 .foregroundStyle(MokoColor.night)
-                                .frame(width: 42, height: 42)
+                                .frame(width: 44, height: 44)
                                 .background(level == nervesBefore ? MokoColor.tangerine : MokoColor.skyTint, in: Circle())
+                                .contentShape(Circle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(MokoPressStyle())
+                        .accessibilityLabel("Nervous level \(level) of 5")
                     }
                 }
             }
@@ -247,13 +303,16 @@ struct SimulationBriefingSheet: View {
             Button(action: onClose) {
                 Text("Back to scene")
                     .font(MokoFont.bodyBold)
+                    .lineLimit(1)
                     .foregroundStyle(.white)
+                    .padding(.horizontal, 16)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 50)
+                    .frame(height: 52)
                     .background(SimArtPalette.sageDark, in: Capsule())
+                    .contentShape(Capsule())
             }
-            .buttonStyle(.plain)
-            .padding(.top, 4)
+            .buttonStyle(MokoPressStyle())
+            .padding(.top, 6)
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

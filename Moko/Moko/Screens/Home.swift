@@ -760,29 +760,36 @@ struct OverviewScaffold<MissionCard: View, Footer: View>: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// Soft blue Insights card with a prominent radar chart.
+    /// White Insights card matching the Insights screen's tangerine radar chart.
     private var insightsMiniCard: some View {
-        let accent = Color(hex: 0x1D6FD8)
-
         return VStack(alignment: .leading, spacing: 0) {
-            miniCardHeader(title: "Insights", symbol: "scope", iconColor: accent, plateColor: .white.opacity(0.75))
+            miniCardHeader(
+                title: "Insights",
+                symbol: "scope",
+                iconColor: MokoColor.tangerineEdge,
+                plateColor: MokoColor.tangerine.opacity(0.14)
+            )
 
-            // The Insights screen's own radar, shrunk and without labels, drawn in deep sky over soft blue.
+            // Same tangerine radar chart used on InsightsView (grid rings, axes, polygon and dots).
             InsightsAxisRadar(courage: data.insights.courage,
                               warmth: data.insights.warmth,
                               clarity: data.insights.clarity,
                               presence: data.insights.presence,
                               showsLabels: false,
-                              onColorBackground: true)
+                              onColorBackground: false)
                 .frame(maxWidth: .infinity)
-                .frame(height: 116)
+                .frame(height: 120)
                 .padding(.top, 8)
                 .accessibilityHidden(true)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 16)
         .frame(maxWidth: .infinity, minHeight: 184, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(hex: 0xD6EAFF), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .background(MokoColor.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .stroke(MokoColor.night.opacity(0.06), lineWidth: 1)
+        )
     }
 
     /// Soft peach Calm down card showing a prominent bar graph of breathing exercises done.
